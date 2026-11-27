@@ -122,18 +122,19 @@ def load_context(state: RunState) -> RunState:
     }
 
 
-def _invoke_with_fallbacks(messages: list[AnyMessage]) -> tuple[AIMessage, str]:
+def _invoke_with_fallbacks(messages: list[AnyMessage], run_id: str = "") -> tuple[AIMessage, str]:
     s = get_settings()
-    chain = [(s.llm_model, llm.chat_model(s))] + llm.fallback_models(s)
-    last: Exception | None = None
+    chain = [(s.llm_model, llm.chat_model(s)), *llm.fallback_models(s)]
+    errors: list[str] = []
     for name, model in chain:
         try:
             msg = model.bind_tools(T.TOOLS).invoke(messages)
             return msg, name  # type: ignore[return-value]
         except Exception as e:  # overloaded / rate-limited / timeout: try the next model
-            last = e
-            continue
-    raise RuntimeError(f"all models failed: {last}")
+            errors.append(f"{name}: {type(e).__name__}: {str(e)[:300]}")
+            if run_id:
+                emit(run_id, "error", name, f"{name} unavailable, trying the next model", output={"error": errors[-1]})
+    raise RuntimeError("all models failed: " + " | ".join(errors))
 
 
 def _replayed(state: RunState) -> tuple[AIMessage, str]:
@@ -152,7 +153,7 @@ def agent(state: RunState) -> RunState:
     if mode == "replay":
         msg, model_name = _replayed(state)
     else:
-        msg, model_name = _invoke_with_fallbacks(state["messages"])
+        msg, model_name = _invoke_with_fallbacks(state["messages"], run_id)
         if mode == "record":
             from opsagent import cassette
 
@@ -233,10 +234,24 @@ def _covered(state: RunState) -> set[str]:
     return {t for r in rows for t in r["task_ids"]}
 
 
+def _clients_without_update(state: RunState) -> list[str]:
+    asked = {q["client"] for q in T.client_questions(_ctx(state))}
+    if not asked:
+        return []
+    ids = state.get("proposal_ids") or []
+    rows = db.fetchall("SELECT to_name FROM proposals WHERE id = ANY(%s) AND kind='stakeholder_update'", (ids,)) if ids else []
+    return sorted(asked - {r["to_name"] for r in rows})
+
+
 def coverage_check(state: RunState) -> RunState:
     run_id = state["run_id"]
     due = [t for t in overdue(_tasks(state))]
     missing = [t.id for t in due if t.id not in _covered(state)]
+    waiting = _clients_without_update(state)
+    if waiting and state.get("nudges", 0) < MAX_NUDGES and state.get("steps", 0) < MAX_AGENT_STEPS:
+        emit(run_id, "step", "coverage_check", f"{', '.join(waiting)} asked a question and has no reply yet. Asking the agent")
+        return {"messages": [HumanMessage(prompts.NUDGE_CLIENT.format(missing=", ".join(waiting)))],
+                "nudges": state.get("nudges", 0) + 1}
     if not missing:
         emit(run_id, "step", "coverage_check", f"Every overdue task has a draft ({len(due)}/{len(due)})")
         return {}
@@ -264,7 +279,7 @@ def coverage_check(state: RunState) -> RunState:
 
 def route_after_coverage(state: RunState) -> Any:
     last = state["messages"][-1]
-    if isinstance(last, HumanMessage) and state.get("nudges", 0) <= MAX_NUDGES and last.content.startswith("These overdue"):
+    if isinstance(last, HumanMessage) and state.get("nudges", 0) <= MAX_NUDGES and last.content.startswith(("These overdue", "These clients")):
         return "agent"
     ids = list(dict.fromkeys(state.get("proposal_ids") or []))
     if not ids:

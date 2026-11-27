@@ -1,0 +1,142 @@
+{
+ "meta": {
+  "scenario": "01-single-overdue",
+  "model": "gemini-3.5-flash-lite",
+  "as_of": "2026-11-28"
+ },
+ "messages": [
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "summarize_project",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_1398031590426157083": "EpYBCpMBAVjVB3slmAuLk5F6KoIwwRZGZ0Nemp+vISt/mZDVDJTjHYRdgxK0I9q+0j3jMnNPbZpYwfqAC4JHsterX8Jxb7g7+IUFQVaCNf+Mst3JQyzIKYZhGXN1r5TznLntXNzEiLl655zdrsMqma4F7xUyDdk+Tbbd4zIhD87QmQ9GgaRDLXukH3x1nR+ixgeD9AN+nC1K"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f62-cd9f-71f1-8694-0364e5ad70fc-0",
+    "tool_calls": [
+     {
+      "name": "find_overdue_tasks",
+      "args": {},
+      "id": "call_1398031590426157083",
+      "type": "tool_call"
+     },
+     {
+      "name": "summarize_project",
+      "args": {},
+      "id": "call_1398031590426158886",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1639,
+     "output_tokens": 24,
+     "total_tokens": 1663,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "draft_followup_email",
+      "arguments": "{\"body\": \"Hi Priya,\\n\\nI noticed that Homepage hero copy was originally due on Tue 24 Nov and is now overdue. How are things looking on this? Could you let me know when you expect to have it finished and suggest a new realistic date?\\n\\nThanks,\\nJordan Lee\", \"to_name\": \"Priya Raman\", \"reason\": \"Task T-1 (Homepage hero copy) is overdue since Tue 24 Nov and needs a status check and new realistic completion date from its owner, Priya Raman.\", \"task_ids\": [\"T-1\"], \"subject\": \"Status check: Homepage hero copy\"}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_6944316787273349404": "EpYBCpMBAVjVB3uK3nkoND/mreNXi6OlEByA5ub08IWet659ILPUDTWCbMdH9sX4kLKPej5g/j8CsNtIoLM6q17rVqobj/V1oem9aIA2WX0oL+twLJLkdhwaGHe9z+k3MPKTezx5OMWLK8ttT22HVHb1Oaj6b+FdOZ+Cl6+xZNE72JX+1AvgPRgDa272QMKW7uGSn4sOf3Mk"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f62-d195-771d-885c-8cc72457ce06-0",
+    "tool_calls": [
+     {
+      "name": "draft_followup_email",
+      "args": {
+       "body": "Hi Priya,\n\nI noticed that Homepage hero copy was originally due on Tue 24 Nov and is now overdue. How are things looking on this? Could you let me know when you expect to have it finished and suggest a new realistic date?\n\nThanks,\nJordan Lee",
+       "to_name": "Priya Raman",
+       "reason": "Task T-1 (Homepage hero copy) is overdue since Tue 24 Nov and needs a status check and new realistic completion date from its owner, Priya Raman.",
+       "task_ids": [
+        "T-1"
+       ],
+       "subject": "Status check: Homepage hero copy"
+      },
+      "id": "call_6944316787273349404",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1950,
+     "output_tokens": 144,
+     "total_tokens": 2094,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I have prepared a follow-up email draft for Priya regarding her overdue task.",
+      "extras": {
+       "signature": "EpYBCpMBAVjVB3snaEcVtEKdHsMaJ31wjRBlyzzA+zDOu0nWiQTSf53AajMhKdKP0KtF0TCTeY1Yda0ylCLWvudKaYfOCX+7Knc0OOKYEgnL7pIj/DHl7AiU862esdBOH3cYJBDNlLnCtCLz7s+EMiR3ElUXvYPSnD9BfoK90jWxML+fkvxF+CzqcJ9PVcWUEKrR5qhJDsoC"
+      }
+     }
+    ],
+    "additional_kwargs": {},
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "stop",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f62-d5f1-7667-a614-eceb07aaa1c8-0",
+    "tool_calls": [],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 2142,
+     "output_tokens": 16,
+     "total_tokens": 2158,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  }
+ ]
+}

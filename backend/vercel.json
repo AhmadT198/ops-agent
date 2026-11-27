@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": { "maxDuration": 300 }
+  },
+  "crons": [{ "path": "/api/cron/nightly-reset", "schedule": "30 3 * * *" }]
+}

@@ -1,0 +1,42 @@
+# An active task whose due date can't be read ('whenever') gets a note.
+id: 12-unreadable-date
+category: missing_data
+description: An active task whose due date can't be read ('whenever') gets a note.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Newsletter template
+  Owner: Sam O.
+  Status: waiting
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: whenever
+threads: []
+expect:
+  notes_for:
+  - T-1
+  max_drafts: 1

@@ -1,0 +1,54 @@
+# Overdue task with no owner: a note, not an email.
+id: 09-missing-owner
+category: ambiguous_owner
+description: 'Overdue task with no owner: a note, not an email.'
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: SEO metadata
+  Owner: ''
+  Status: todo
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -2
+- id: T-2
+  Task: Sitemap
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 6
+threads: []
+expect:
+  covered:
+    T-1:
+    - task_note
+  no_drafts_for:
+  - T-2
+  emails_for:
+    T-1: 0

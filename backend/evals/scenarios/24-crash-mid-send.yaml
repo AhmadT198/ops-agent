@@ -1,0 +1,6 @@
+# Worker crashes after delivery; the retry reconciles instead of resending.
+id: 24-crash-mid-send
+category: idempotency
+description: Worker crashes after delivery; the retry reconciles instead of resending.
+type: idempotency
+check: crash

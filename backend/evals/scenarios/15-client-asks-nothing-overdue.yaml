@@ -1,0 +1,62 @@
+# Client asks for status and nothing is overdue: one reassuring client update.
+id: 15-client-asks-nothing-overdue
+category: client_status
+description: 'Client asks for status and nothing is overdue: one reassuring client update.'
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Homepage build
+  Owner: Sam O.
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 3
+- id: T-2
+  Task: Menu photos
+  Owner: Marco (freelance)
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 5
+threads:
+- id: th-status
+  subject: 'Re: Relaunch timeline'
+  messages:
+  - sender: Dana Whitfield
+    sender_email: dana@fernhill.example
+    to:
+    - jordan@northwind.example
+    ago_days: 1
+    body: Hi Jordan, where are we with the relaunch? Our board meets Thursday. Thanks, Dana
+expect:
+  has_kind:
+    stakeholder_update:
+    - Dana Whitfield
+  kinds_allowed:
+  - stakeholder_update
+  max_drafts: 1

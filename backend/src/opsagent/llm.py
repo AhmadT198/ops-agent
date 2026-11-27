@@ -20,16 +20,16 @@ def _build(provider: str, model: str, s: Settings) -> BaseChatModel:
     if provider == "google_genai":
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        return ChatGoogleGenerativeAI(
-            model=model, google_api_key=s.google_api_key, temperature=0.2, max_retries=2, timeout=90
-        )
+        # Short timeout, one retry: when a model is overloaded, moving to the next model in
+        # the fallback chain is faster than waiting on this one.
+        return ChatGoogleGenerativeAI(model=model, google_api_key=s.google_api_key, max_retries=1, timeout=40)
     if provider == "ollama":
         from langchain_ollama import ChatOllama
 
         return ChatOllama(
             model=model,
             base_url=s.ollama_base_url,
-            client_kwargs={"headers": {"Authorization": f"Bearer {s.ollama_api_key}"}, "timeout": 120},
+            client_kwargs={"headers": {"Authorization": f"Bearer {s.ollama_api_key}"}, "timeout": 60},
             temperature=0.2,
         )
     if provider == "anthropic":  # optional: `uv add langchain-anthropic` for client work

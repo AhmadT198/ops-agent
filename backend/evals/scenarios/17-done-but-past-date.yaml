@@ -1,0 +1,62 @@
+# A finished task with a past date is not overdue; only the real overdue task is drafted.
+id: 17-done-but-past-date
+category: skip_done
+description: A finished task with a past date is not overdue; only the real overdue task is drafted.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Logo
+  Owner: Sam O.
+  Status: shipped
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -9
+- id: T-2
+  Task: Hero copy
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -3
+- id: T-3
+  Task: Launch
+  Owner: Jordan
+  Status: todo
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 9
+threads: []
+expect:
+  covered:
+    T-2:
+    - followup_email
+  no_drafts_for:
+  - T-1
+  - T-3
+  max_drafts: 1

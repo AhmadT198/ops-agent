@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from importlib import resources
 from typing import Any
@@ -37,7 +37,7 @@ def render_rows(spec: dict[str, Any], as_of: date) -> list[TrackerRow]:
 
 
 def render_threads(spec: dict[str, Any], as_of: date) -> list[EmailThread]:
-    base = datetime.combine(as_of, time(9, 30), tzinfo=timezone.utc)
+    base = datetime.combine(as_of, time(9, 30), tzinfo=UTC)
     threads = []
     for t in spec.get("threads", []):
         msgs = [

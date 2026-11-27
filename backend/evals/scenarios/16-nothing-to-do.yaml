@@ -1,0 +1,56 @@
+# Everything is done or not yet due: no drafts at all.
+id: 16-nothing-to-do
+category: skip_done
+description: 'Everything is done or not yet due: no drafts at all.'
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Navigation
+  Owner: Sam O.
+  Status: Done ✅
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -9
+- id: T-2
+  Task: Footer
+  Owner: Priya
+  Status: complete
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -2
+- id: T-3
+  Task: Blog
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 4
+threads: []
+expect:
+  max_drafts: 0

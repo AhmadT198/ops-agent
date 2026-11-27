@@ -1,0 +1,33 @@
+# An empty tracker produces no drafts and the run completes cleanly.
+id: 22-empty-tracker
+category: empty
+description: An empty tracker produces no drafts and the run completes cleanly.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows: []
+threads: []
+expect:
+  max_drafts: 0
+  status: complete

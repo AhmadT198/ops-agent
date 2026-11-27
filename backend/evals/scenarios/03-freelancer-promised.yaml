@@ -1,0 +1,55 @@
+# An overdue freelancer task with a broken promise in email gets a follow-up to the freelancer.
+id: 03-freelancer-promised
+category: overdue
+description: An overdue freelancer task with a broken promise in email gets a follow-up to the freelancer.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Photo retouching — 24 shots
+  Owner: Marco (freelance)
+  Status: waiting
+  Client: Fernhill
+  Notes: Marco said Monday
+  fmt: '%d/%m/%Y'
+  due: -3
+threads:
+- id: th-m
+  subject: Retouching batch
+  messages:
+  - sender: Marco Bellini
+    sender_email: marco@bellini-photo.example
+    to:
+    - jordan@northwind.example
+    ago_days: 6
+    body: Busy week, I'll send everything Monday.
+expect:
+  covered:
+    T-1:
+    - followup_email
+  recipients:
+    T-1:
+    - Marco Bellini
+  max_drafts: 1

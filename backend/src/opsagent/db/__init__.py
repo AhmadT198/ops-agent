@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib import resources
-from typing import Any, Iterator
+from typing import Any
 
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -50,9 +51,8 @@ def conn() -> Iterator[Connection]:
 @contextmanager
 def tx() -> Iterator[Connection]:
     """A connection inside an explicit transaction."""
-    with pool().connection() as c:
-        with c.transaction():
-            yield c
+    with pool().connection() as c, c.transaction():
+        yield c
 
 
 def fetchone(sql: str, params: Any = None) -> dict | None:

@@ -1,0 +1,56 @@
+# One overdue task with a clear internal owner gets a follow-up to that owner.
+id: 01-single-overdue
+category: overdue
+description: One overdue task with a clear internal owner gets a follow-up to that owner.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Homepage hero copy
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -4
+- id: T-2
+  Task: Footer links
+  Owner: Sam
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 5
+threads: []
+expect:
+  covered:
+    T-1:
+    - followup_email
+  recipients:
+    T-1:
+    - Priya Raman
+  no_drafts_for:
+  - T-2
+  max_drafts: 1

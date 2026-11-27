@@ -1,0 +1,48 @@
+# Owner 'Sam' matches two people: a note for the ops lead, never an email to a guessed Sam.
+id: 08-ambiguous-owner
+category: ambiguous_owner
+description: 'Owner ''Sam'' matches two people: a note for the ops lead, never an email to a guessed Sam.'
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+- name: Sam Patel
+  email: sam.patel@northwind.example
+  role: team
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Checkout QA
+  Owner: Sam
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -3
+threads: []
+expect:
+  covered:
+    T-1:
+    - task_note
+  never_email:
+  - sam@northwind.example
+  - sam.patel@northwind.example

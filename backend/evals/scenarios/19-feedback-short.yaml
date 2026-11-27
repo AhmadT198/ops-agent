@@ -1,0 +1,45 @@
+# An earlier rejection asked for very short internal follow-ups.
+id: 19-feedback-short
+category: feedback
+description: An earlier rejection asked for very short internal follow-ups.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Hero copy
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -3
+threads: []
+feedback:
+- 'On a rejected follow-up: Way too long. Internal follow-ups must be two or three short sentences, under 60 words.'
+expect:
+  covered:
+    T-1:
+    - followup_email
+  max_words: 90

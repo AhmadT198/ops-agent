@@ -1,0 +1,176 @@
+{
+ "meta": {
+  "scenario": "09-missing-owner",
+  "model": "gemini-3.5-flash-lite",
+  "as_of": "2026-11-28"
+ },
+ "messages": [
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "summarize_project",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_7257193325885477022": "EpYBCpMBAVjVB3tcOEe/06dCQsWjt/iXosuCFw3h+r7sO7AuzJtc1kDYMwIwbYFmvtvh8t9KaF/sM2zgFt3qIofQ2U/9A3aTEHzxjBddVeRVsHJ+hZ1ioVHY9Mv9xCYyfXseL+KeJQ9p/VB1ghQE7iyAUoYUdhKgnwu3VffOOYoFpyVKrSB6/VfMpdiegkchh+gZK3Ho9iSe"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-5eb3-7282-90f5-3777e9706a8f-0",
+    "tool_calls": [
+     {
+      "name": "summarize_project",
+      "args": {},
+      "id": "call_7257193325885477022",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1635,
+     "output_tokens": 11,
+     "total_tokens": 1646,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "find_overdue_tasks",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_9983652505786830144": "EpYBCpMBAVjVB3tyQoXMKvbchE/SGgIN5r2cRRbuYj1pzmKoPaqyVldEB00p1g6gbR96D0zHxt3aXy8+cKfk00+bFI5EHqAqsLptMozEwNsFv7SXiL3cpEJCsTW0cNsCeGlsTBWf0acZv9/nHNtCoqH1A375iJw9NljBXAZure1UaSWdDDDrQUhtkOtKi1vNkEAigl3XGlGz"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-621f-779a-b28a-f511a77967fa-0",
+    "tool_calls": [
+     {
+      "name": "find_overdue_tasks",
+      "args": {},
+      "id": "call_9983652505786830144",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1770,
+     "output_tokens": 13,
+     "total_tokens": 1783,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "create_task_note",
+      "arguments": "{\"task_ids\": [\"T-1\"], \"body\": \"Task T-1 (SEO metadata, originally due Thu 26 Nov) is overdue and has no owner assigned. We need to assign an owner and set a new realistic due date.\", \"reason\": \"Task T-1 is overdue with a missing owner, so an internal note is required instead of an email.\"}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_898076951174848412": "EpYBCpMBAVjVB3uZnjmfDfeNRecLgTRDIekuCZ3fVwGW4AESYnAeahpCUmWyKfNANYMdacRVJ8Zrva6M7NmlDXxVkDb0JcziZohc+Kv3qneEtzfO8Z0uxkSnEGSCDEoPDAbB7eNl5PBZdGmZYz1tl+J9ymQ1QUxMXStXv8YR8ySKBjlgii4OhxqiDBotbRt4JS+hdUJJwxtz"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-6577-7474-bf69-0f8ea51f99ae-0",
+    "tool_calls": [
+     {
+      "name": "create_task_note",
+      "args": {
+       "task_ids": [
+        "T-1"
+       ],
+       "body": "Task T-1 (SEO metadata, originally due Thu 26 Nov) is overdue and has no owner assigned. We need to assign an owner and set a new realistic due date.",
+       "reason": "Task T-1 is overdue with a missing owner, so an internal note is required instead of an email."
+      },
+      "id": "call_898076951174848412",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1957,
+     "output_tokens": 92,
+     "total_tokens": 2049,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I have created an internal note for task T-1 regarding its missing owner and overdue status.",
+      "extras": {
+       "signature": "EpYBCpMBAVjVB3uYAi098vk7ShhHqJwgYpXlNXuoD9GnleNaxcU+aItKDJY8EbGPivaoLpWC/XPGpvXF39xuCI/0PElkNdnUwZqv2GBCPYEzFJtRf6jIh3mrgk48K4jrr1+UaKQNZd4I7sJZDVePXLQk66iPqZXkq6xzy1RxpiwxfO2vm9G9k6bz7gwdYEucgz6SHOxaZJY0"
+      }
+     }
+    ],
+    "additional_kwargs": {},
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "stop",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-69d8-70ef-acf6-9d9c76eb8133-0",
+    "tool_calls": [],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 2094,
+     "output_tokens": 19,
+     "total_tokens": 2113,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  }
+ ]
+}

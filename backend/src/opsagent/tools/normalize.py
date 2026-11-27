@@ -118,8 +118,8 @@ def _fix_year(d: date, as_of: date) -> date:
     return d
 
 
-_OWNER_SPLIT = re.compile(r"\s*(?:/|,|&|\+|\band\b)\s*", re.I)
-_OWNER_NOISE = re.compile(r"\(.*?\)|\b(client|freelance|freelancer|contractor)\b\s*[-:–]?\s*", re.I)
+_OWNER_SPLIT = re.compile(r"\s*(?:/|,|&|\+|\band\b)\s*", re.IGNORECASE)
+_OWNER_NOISE = re.compile(r"\(.*?\)|\b(client|freelance|freelancer|contractor)\b\s*[-:–]?\s*", re.IGNORECASE)
 
 
 def resolve_owner(raw: str, people: list[Person]) -> tuple[str, list[Person]]:

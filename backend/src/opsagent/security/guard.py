@@ -51,7 +51,7 @@ def lead_email(request: Request) -> str:
     try:
         email = _signer("lead").loads(raw or "", max_age=86_400)
     except BadSignature:
-        raise HTTPException(401, "Sign in as the ops lead first.")
+        raise HTTPException(401, "Sign in as the ops lead first.") from None
     if email.lower() not in get_settings().ops_leads:
         raise HTTPException(403, "Not an ops lead.")
     return email

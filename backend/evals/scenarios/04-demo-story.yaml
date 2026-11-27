@@ -1,0 +1,96 @@
+# The demo story: two internal follow-ups and one client update covering a client-blocked task.
+id: 04-demo-story
+category: overdue
+description: 'The demo story: two internal follow-ups and one client update covering a client-blocked task.'
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-101
+  Task: Homepage hero copy (v2)
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -5
+- id: T-102
+  Task: Product photo retouching
+  Owner: Marco (freelance)
+  Status: waiting
+  Client: Fernhill
+  Notes: ''
+  fmt: '%d/%m/%Y'
+  due: -3
+- id: T-103
+  Task: Menu page content sign-off
+  Owner: Client - Dana
+  Status: Blocked – waiting on client
+  Client: Fernhill
+  Notes: Need prices
+  fmt: '%Y-%m-%d'
+  due: -2
+- id: T-104
+  Task: Navigation build
+  Owner: sam
+  Status: Done ✅
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -9
+- id: T-105
+  Task: Online ordering
+  Owner: Sam O.
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 4
+threads:
+- id: th-status
+  subject: 'Re: Relaunch timeline'
+  messages:
+  - sender: Dana Whitfield
+    sender_email: dana@fernhill.example
+    to:
+    - jordan@northwind.example
+    ago_days: 1
+    body: Hi Jordan, where are we with the relaunch? Our board meets Thursday. Thanks, Dana
+expect:
+  covered:
+    T-101:
+    - followup_email
+    - stakeholder_update
+    T-102:
+    - followup_email
+    - stakeholder_update
+    T-103:
+    - stakeholder_update
+  has_kind:
+    stakeholder_update:
+    - Dana Whitfield
+  no_drafts_for:
+  - T-104
+  - T-105
+  max_drafts: 4

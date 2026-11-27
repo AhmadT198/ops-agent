@@ -1,0 +1,131 @@
+# Setup: accounts, keys and where each value goes
+
+Everything runs locally with Docker and no accounts except an LLM key. The accounts below
+are for the deployed demo. Each row ends with the `.env` names to fill in. Every service
+here has a free tier that is enough for a portfolio demo (checked November 2026; re-check
+limits before launch).
+
+> **Security note:** keys go in `.env` (gitignored) locally, and in Vercel / GitHub
+> secrets for deployment. Never paste them into issues, commits or chat. If a key was ever
+> shared somewhere it shouldn't be, rotate it in that service's console.
+
+---
+
+## 1. Gemini API (the main LLM, free tier)
+
+1. Go to **https://aistudio.google.com** and sign in with a Google account.
+2. Click **Get API key** → **Create API key**. Don't link a billing account; that keeps
+   you on the free tier.
+3. `.env`: `GOOGLE_API_KEY=…`
+
+The free tier sets per-project limits on requests per minute and per day. The app falls
+back to `gemini-3.8-flash`, then Ollama, when the primary model is overloaded.
+Free-tier prompts may be used by Google to improve its products, so the demo uses fake
+data only.
+
+## 2. Ollama Cloud (fallback LLM, free tier)
+
+1. **https://ollama.com** → **Sign up**.
+2. Avatar → **Settings** → **Keys** → **Add API key**.
+3. `.env`: `OLLAMA_API_KEY=…` (base URL is `https://ollama.com`, already the default)
+
+## 3. Supabase (Postgres)
+
+1. **https://supabase.com** → **Start your project** → sign in with GitHub.
+2. **New project**. Pick a region close to Vercel's `iad1` (e.g. *East US*), and save the
+   database password somewhere safe.
+3. When it's ready, click **Connect** (top bar) → **Connection string**:
+   - copy the **Transaction pooler** URI (port **6543**) → `DATABASE_URL`
+   - copy the **Session pooler** URI (port **5432**) → `DATABASE_URL_DIRECT` (used for migrations)
+   - replace `[YOUR-PASSWORD]` in both.
+4. The anon/service-role API keys are **not** needed; the backend talks to Postgres directly.
+
+Free projects pause after 7 idle days; the `keepalive.yml` workflow pings the API every 2 days.
+
+## 4. Upstash (Redis + QStash)
+
+1. **https://console.upstash.com** → sign in.
+2. **Redis** → **Create database** → name `ops-agent`, region **us-east-1** → Create.
+   Under **REST API**, copy:
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+3. **QStash** (left menu) → copy:
+   - `QSTASH_TOKEN`
+   - `QSTASH_CURRENT_SIGNING_KEY`
+   - `QSTASH_NEXT_SIGNING_KEY`
+   - set `QSTASH_URL=https://qstash.upstash.io`
+
+The *management API key* (a UUID under Account → Management API) is **not** used by the app.
+
+## 5. Slack (approval buttons)
+
+1. Create a free workspace for the public sandbox: **https://slack.com/get-started** →
+   *Create a new workspace* (e.g. "Ops Agent Demo").
+2. **https://api.slack.com/apps** → **Create New App** → **From a manifest** → pick the workspace →
+   paste `infra/slack-manifest.yaml`, after replacing `YOUR-DOMAIN` with the deployed web domain.
+3. **Install to Workspace** → Allow.
+4. Copy:
+   - **OAuth & Permissions** → *Bot User OAuth Token* (`xoxb-…`) → `SLACK_BOT_TOKEN`
+   - **Basic Information** → *Signing Secret* → `SLACK_SIGNING_SECRET`
+5. In Slack, create `#ops-demo` and `/invite @ops-agent`.
+6. Your own member ID (profile → ⋯ → *Copy member ID*) → `SLACK_OPS_LEAD_IDS`.
+7. For visitors: **Workspace settings → Invitations** → turn on an invite link, and put it in the README.
+
+## 6. Google Cloud (Gmail + Sheets for the real setup)
+
+1. **https://console.cloud.google.com** → project picker → **New project** (`ops-agent`).
+2. **APIs & Services → Library**: enable **Gmail API** and **Google Sheets API**.
+3. **APIs & Services → OAuth consent screen** (Google Auth Platform):
+   - User type **External**; app name *Ops Agent*; your email for support/developer contact.
+   - **Audience → Test users → Add users**: add your own Gmail address.
+   - Leave publishing status as **Testing** (no Google verification needed for a portfolio).
+4. **Credentials → Create credentials → OAuth client ID** → *Web application*:
+   - Authorized redirect URIs:
+     - `http://localhost:3000/api/auth/google/callback`
+     - `https://YOUR-DOMAIN/api/auth/google/callback`
+   - copy **Client ID** → `GOOGLE_OAUTH_CLIENT_ID`, **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`.
+5. **Credentials → Create credentials → API key** → *Edit* → restrict to **Google Sheets API**
+   → `GOOGLE_SHEETS_API_KEY` (only used to read the public sample sheet).
+6. `OPS_LEAD_EMAILS=` your Gmail address (only these accounts can open `/admin`).
+
+⚠️ In *Testing* mode, Google refresh tokens **expire after 7 days**. Reconnect Gmail in
+`/admin` shortly before recording the video or demoing the real send.
+
+## 7. Vercel (hosting)
+
+1. **https://vercel.com/signup** → *Continue with GitHub* (Hobby plan).
+2. In a terminal: `vercel login`.
+3. Deployment (two projects from this repo) is scripted in `scripts/deploy.sh`:
+   - `ops-agent-api`: root directory `backend/` (FastAPI as Python functions, 300 s max)
+   - `ops-agent`: root directory `web/` (Next.js), with `API_ORIGIN` = the API project URL
+
+## 8. Cloudflare Turnstile (bot check on "Run now")
+
+1. **https://dash.cloudflare.com/sign-up** → **Turnstile** (left menu) → **Add widget**.
+2. Name `ops-agent`; hostnames: your Vercel domain and `localhost`; mode **Managed**.
+3. Copy **Site key** → `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (web project) and
+   **Secret key** → `TURNSTILE_SECRET_KEY` (API project).
+
+## 9. Langfuse (LLM tracing, optional)
+
+1. **https://cloud.langfuse.com** → sign up (choose the US or EU region).
+2. Create an organisation and project → **Settings → API Keys → Create new API keys**.
+3. `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_HOST`
+   (`https://us.cloud.langfuse.com` or `https://cloud.langfuse.com`).
+
+The public **Trace** page in the app works without Langfuse; Langfuse adds token-level
+detail for debugging.
+
+## 10. App secrets you generate yourself
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"                        # SESSION_SECRET
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"  # FERNET_KEY
+python -c "import secrets; print(secrets.token_urlsafe(24))"                        # CRON_SECRET
+```
+
+## 11. GitHub
+
+The repository's Actions need these secrets for the live eval run
+(**Settings → Secrets and variables → Actions**): `GOOGLE_API_KEY`, `OLLAMA_API_KEY`.
+Add a repository *variable* `DEMO_URL` (the deployed web URL) for the keepalive job.

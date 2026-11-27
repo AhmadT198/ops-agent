@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field
 from opsagent.models import Context, ProposalDraft, Task
 from opsagent.tools.normalize import overdue
 
-
 # ---- Tool argument schemas (these are what the model sees) -------------------------
 
 
@@ -141,6 +140,7 @@ def run_summarize_project(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
         "overdue_ids": [t.id for t in overdue(tasks)],
         "due_next_7_days": [{"id": t.id, "title": t.title, "due": t.due.isoformat()} for t in upcoming if t.due],
         "needs_attention": problems,
+        "clients_waiting_for_reply": client_questions(ctx),
     }
 
 
@@ -166,7 +166,22 @@ def run_find_overdue_tasks(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
         "count": len(items),
         "overdue": items,
         "other_tasks_needing_attention": attention,
+        "clients_waiting_for_reply": client_questions(ctx),
     }
+
+
+def client_questions(ctx: Context) -> list[dict[str, Any]]:
+    """Threads where a client sent the last message and asked something: they need a reply."""
+    clients = {p.email.lower(): p.name for p in ctx.people if p.role == "client" and p.email}
+    out = []
+    for th in ctx.threads:
+        last = th.messages[-1] if th.messages else None
+        if last and last.sender_email.lower() in clients and "?" in last.body:
+            age = (ctx.as_of - last.sent_at.date()).days
+            if age <= 14:
+                out.append({"thread_id": th.id, "subject": th.subject, "client": clients[last.sender_email.lower()],
+                            "days_ago": age, "question": last.body[:400]})
+    return out
 
 
 def validate_draft(tool: str, args: dict[str, Any], ctx: Context, tasks: list[Task]) -> ProposalDraft:

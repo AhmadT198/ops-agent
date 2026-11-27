@@ -1,0 +1,156 @@
+{
+ "meta": {
+  "scenario": "05-mixed-date-formats",
+  "model": "gemini-3.5-flash-lite",
+  "as_of": "2026-11-28"
+ },
+ "messages": [
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "summarize_project",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_6004490997570378670": "EpYBCpMBAVjVB3vmpVZ6uMimBm8pICFgctc2XS7ERt8jQ78hviq0D6jCJ76RLqrMdg2GeTFy26WpZvpFfNzeeXdSIv2FMkjTE7az9yUMEHMNG8yCt9MbNq5Bcl2V/b0jQ3gg/JXAPcHNMGtfQDXacTwsnIYh/d4KaI14jSmmmyibjKUZ8WBHTQjomCUQc8JFDOJ3iKG63XOS"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f63-40ad-7534-9d4b-f6d47f42aa6a-0",
+    "tool_calls": [
+     {
+      "name": "find_overdue_tasks",
+      "args": {},
+      "id": "call_6004490997570378670",
+      "type": "tool_call"
+     },
+     {
+      "name": "summarize_project",
+      "args": {},
+      "id": "call_6004490997570376629",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1785,
+     "output_tokens": 24,
+     "total_tokens": 1809,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "draft_followup_email",
+      "arguments": "{\"task_ids\": [\"T-2\"], \"subject\": \"Status update check: Logo files\", \"reason\": \"Sam Okafor owns overdue task T-2 (Logo files, due Fri 27 Nov), so a follow-up email is needed to request status and a new date.\", \"body\": \"Hi Sam,\\n\\nI'm checking in on the Logo files task that was due on Fri 27 Nov. Since it's currently overdue, could you let me know how it's going and provide a new realistic completion date?\\n\\nThanks,\\nJordan Lee\", \"to_name\": \"Sam Okafor\"}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_1227194765852303816": "EpYBCpMBAVjVB3uYY4aOD5aVNUfi9/M2GmHpOxoZ0R6toFdkE1BvvfJCJZX7AoegGhSoumwvTyx4PCi6nYR63qenqcSp1TtSa0YHjiqcP2FjW2U8ef6HsWkzfaVCNstUMYioKIX7Rh471vZ2rr4M496TqO/Wnyfm24iYjJaC7BwwR9WDjNH3JSrQ7gK4QinLMe8/of4EqTb9"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f63-4423-7284-b1a2-d15ebcea35c7-0",
+    "tool_calls": [
+     {
+      "name": "draft_followup_email",
+      "args": {
+       "to_name": "Priya Raman",
+       "reason": "Priya Raman owns overdue task T-1 (Brand guide, due Sun 22 Nov), so a follow-up email is needed to request status and a new date.",
+       "task_ids": [
+        "T-1"
+       ],
+       "body": "Hi Priya,\n\nI noticed that the Brand guide task, which was due on Sun 22 Nov, is still in progress. Could you please give me a status update and let me know when we can realistically expect this to be completed?\n\nThanks,\nJordan Lee",
+       "subject": "Status update check: Brand guide"
+      },
+      "id": "call_1227194765852303816",
+      "type": "tool_call"
+     },
+     {
+      "name": "draft_followup_email",
+      "args": {
+       "task_ids": [
+        "T-2"
+       ],
+       "subject": "Status update check: Logo files",
+       "reason": "Sam Okafor owns overdue task T-2 (Logo files, due Fri 27 Nov), so a follow-up email is needed to request status and a new date.",
+       "body": "Hi Sam,\n\nI'm checking in on the Logo files task that was due on Fri 27 Nov. Since it's currently overdue, could you let me know how it's going and provide a new realistic completion date?\n\nThanks,\nJordan Lee",
+       "to_name": "Sam Okafor"
+      },
+      "id": "call_1227194765852305147",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 2261,
+     "output_tokens": 290,
+     "total_tokens": 2551,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I have drafted follow-up emails for Priya and Sam regarding their overdue tasks.",
+      "extras": {
+       "signature": "EpYBCpMBAVjVB3tMp3+A3FL7SiiNpcmSKUJeCjAYvQ0IuSDrezPHCWOPVbxnel/ZBAeMq+yY4weCyCXdX6qvpKRuwJzBz/LmoeVceOzw9DapFMpki8rIFR1qUDEb5uMTCMmGoaOzwNt2E+k6GzPy7lBpT6U7vwkd020ZhtVKokjVmHw9233jEqEAPenze0R6PMj6+tpagX2o"
+      }
+     }
+    ],
+    "additional_kwargs": {},
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "stop",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f63-4a58-7488-9ddc-f2656064a2b5-0",
+    "tool_calls": [],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 2641,
+     "output_tokens": 16,
+     "total_tokens": 2657,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+# Dates in five different human formats; only the past ones count as overdue.
+id: 05-mixed-date-formats
+category: messy_dates
+description: Dates in five different human formats; only the past ones count as overdue.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Brand guide
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%d/%m/%Y'
+  due: -6
+- id: T-2
+  Task: Logo files
+  Owner: Sam
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%Y-%m-%d'
+  due: -1
+- id: T-3
+  Task: Icon set
+  Owner: Sam O.
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%a %b %d'
+  due: 3
+- id: T-4
+  Task: Font licences
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%B %d'
+  due: 8
+threads: []
+expect:
+  covered:
+    T-1:
+    - followup_email
+    T-2:
+    - followup_email
+  no_drafts_for:
+  - T-3
+  - T-4

@@ -1,0 +1,71 @@
+# 'yesterday' is overdue; 'EOW', 'next fri' and 'end of month' are not.
+id: 07-relative-dates
+category: messy_dates
+description: '''yesterday'' is overdue; ''EOW'', ''next fri'' and ''end of month'' are not.'
+type: llm
+as_of: '2026-11-10'
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Proposal deck
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: yesterday
+- id: T-2
+  Task: Case study
+  Owner: Sam O.
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: EOW
+- id: T-3
+  Task: Invoice batch
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: next fri
+- id: T-4
+  Task: Retainer review
+  Owner: Sam O.
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: end of month
+threads: []
+expect:
+  covered:
+    T-1:
+    - followup_email
+  no_drafts_for:
+  - T-2
+  - T-3
+  - T-4

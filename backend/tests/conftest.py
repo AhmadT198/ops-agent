@@ -3,9 +3,9 @@ import os
 os.environ.setdefault("QUEUE_MODE", "inline")
 os.environ.setdefault("ENV", "test")
 
-import pytest  # noqa: E402
+import pytest
 
-from opsagent import db, workspace  # noqa: E402
+from opsagent import db, workspace
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -1,0 +1,63 @@
+# Two overdue tasks owned by one person are grouped into a single follow-up.
+id: 02-two-overdue-same-owner
+category: overdue
+description: Two overdue tasks owned by one person are grouped into a single follow-up.
+type: llm
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Hero copy
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -4
+- id: T-2
+  Task: About page copy
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: -2
+- id: T-3
+  Task: Footer
+  Owner: Sam
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due: 3
+threads: []
+expect:
+  covered:
+    T-1:
+    - followup_email
+    T-2:
+    - followup_email
+  max_emails_per_recipient: 1
+  no_drafts_for:
+  - T-3

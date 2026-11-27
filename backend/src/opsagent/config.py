@@ -13,6 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PRICE_TABLE: dict[str, tuple[float, float]] = {
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.8-flash": (0.75, 3.75),  # rises to $1.50 / $7.50 on 2027-01-01
+    "gemini-3.1-flash-lite": (0.30, 2.50),
     "claude-haiku-5-5": (0.10, 0.50),
     "claude-sonnet-5-5": (2.00, 10.00),
     "default": (0.30, 2.50),
@@ -31,7 +32,7 @@ class Settings(BaseSettings):
     llm_model: str = "gemini-3.5-flash-lite"
     # Tried in order when the primary is overloaded (503) or rate-limited (429).
     # Format: "provider:model,provider:model". Ollama entries are skipped without a key.
-    llm_fallbacks: str = "google_genai:gemini-3.8-flash,ollama:gpt-oss:120b"
+    llm_fallbacks: str = "google_genai:gemini-3.1-flash-lite,google_genai:gemini-3.8-flash,ollama:gpt-oss:120b"
     llm_free_tier: bool = True
     google_api_key: str = ""
     ollama_api_key: str = ""
@@ -48,7 +49,7 @@ class Settings(BaseSettings):
     qstash_token: str = ""
     qstash_current_signing_key: str = ""
     qstash_next_signing_key: str = ""
-    queue_mode: str = "qstash"  # qstash | inline (tests)
+    queue_mode: str = "qstash"  # qstash | inline (tests) | manual (tests drive the worker)
     qstash_max_retries: int = 3  # free plan limit; the outbox lock + backoff is sized for it
 
     # Slack

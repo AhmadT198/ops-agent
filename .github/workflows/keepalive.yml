@@ -1,0 +1,16 @@
+name: Keep demo awake
+
+# Supabase free projects pause after 7 idle days. /api/health runs a real query.
+on:
+  schedule:
+    - cron: "0 9 */2 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the API (runs a database query)
+        run: |
+          if [ -z "${{ vars.DEMO_URL }}" ]; then echo "DEMO_URL repo variable not set"; exit 0; fi
+          curl -fsS --retry 3 "${{ vars.DEMO_URL }}/api/health"

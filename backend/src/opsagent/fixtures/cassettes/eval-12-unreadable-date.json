@@ -1,0 +1,140 @@
+{
+ "meta": {
+  "scenario": "12-unreadable-date",
+  "model": "gemini-3.5-flash-lite",
+  "as_of": "2026-11-28"
+ },
+ "messages": [
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "summarize_project",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_3688544896680748082": "EpYBCpMBAVjVB3v+wraX+jAQ83IDDHVjm9pyv+jf/cA+Z5feq/qrEzGbmVtoRcHg232s1bqd8XbUvf3REIHQiA5MF4kru7iRGQsdweDTVHpeF0XZRMYW7/IAhNNv4ibSGrAZg4OMzL/sW4oDtjb/Iw6oFQRm7atot9mAEPFTxSN1QxvrT4P7SZoZXlNNRnOVNZYZxNucfu/C"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-a9ee-7240-bce4-662c629f2df3-0",
+    "tool_calls": [
+     {
+      "name": "find_overdue_tasks",
+      "args": {},
+      "id": "call_3688544896680748082",
+      "type": "tool_call"
+     },
+     {
+      "name": "summarize_project",
+      "args": {},
+      "id": "call_3688544896680750939",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1568,
+     "output_tokens": 24,
+     "total_tokens": 1592,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "create_task_note",
+      "arguments": "{\"reason\": \"Task T-1 has an unparseable due date and an ambiguous owner, so an internal note is required instead of an email.\", \"task_ids\": [\"T-1\"], \"body\": \"Task T-1 'Newsletter template' has an unreadable due date ('whenever') and an ambiguous owner ('Sam O.'). Please verify the correct due date and clarify the owner.\"}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_4788692114335050614": "EpYBCpMBAVjVB3vdMIpVTlwVzevk8DTEmoz+QXiyvx2j0GvFWFS06PsOjB7iYWeHdyK6erasTAzwmO3VgqN9umayW1hfvplRcH3D19mC1IR8V/whmoG/K4FPTxhOawiAfjMMpsYkhgH5etII0MdmsSr3JBpdewMdGGteTpr743Ahu/pulfgjZvSR0QGOhWICT19Ydjx/m2l7"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-acc6-71a3-bfbb-b11645a2146f-0",
+    "tool_calls": [
+     {
+      "name": "create_task_note",
+      "args": {
+       "reason": "Task T-1 has an unparseable due date and an ambiguous owner, so an internal note is required instead of an email.",
+       "task_ids": [
+        "T-1"
+       ],
+       "body": "Task T-1 'Newsletter template' has an unreadable due date ('whenever') and an ambiguous owner ('Sam O.'). Please verify the correct due date and clarify the owner."
+      },
+      "id": "call_4788692114335050614",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1748,
+     "output_tokens": 96,
+     "total_tokens": 1844,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I have created an internal note for the ops lead regarding the task with the unparseable due date and ambiguous owner.",
+      "extras": {
+       "signature": "EpYBCpMBAVjVB3utri+3l2nvtS1seUxf9kJZsZNBkp8EMMnt6uvkGvFAs2U7eGqsPMNSW/T4dAUNkYIZrElPxJ97zokRvWzmpJTRirq3JWxwM4B0erFpwtiCr4e2vZJ2V130UOCmPf5zRfG921HnLm44GiIDXr8Lm/qeRrgyOIjpD0un1uhnKVzR6PEwTQhknQsH7V+pcfZ7"
+      }
+     }
+    ],
+    "additional_kwargs": {},
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "stop",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f66-b195-706a-93c3-9c670c16da32-0",
+    "tool_calls": [],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1888,
+     "output_tokens": 24,
+     "total_tokens": 1912,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  }
+ ]
+}

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import date
 from functools import lru_cache
-from typing import Any, Iterator
+from typing import Any
 
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
@@ -28,7 +29,32 @@ def graph():  # type: ignore[no-untyped-def]
 
 
 def _config(run_id: str) -> dict[str, Any]:
-    return {"configurable": {"thread_id": run_id}, "recursion_limit": 80}
+    cfg: dict[str, Any] = {"configurable": {"thread_id": run_id}, "recursion_limit": 80, "run_name": "ops-run"}
+    handler = _langfuse()
+    if handler is not None:
+        cfg["callbacks"] = [handler]
+        cfg["metadata"] = {"langfuse_session_id": run_id, "langfuse_tags": ["ops-agent"]}
+    return cfg
+
+
+def _langfuse():  # type: ignore[no-untyped-def]
+    """Langfuse tracing when keys are configured (reads LANGFUSE_* from the environment)."""
+    import os
+
+    from opsagent.config import get_settings
+
+    s = get_settings()
+    if not (s.langfuse_public_key and s.langfuse_secret_key):
+        return None
+    os.environ.setdefault("LANGFUSE_PUBLIC_KEY", s.langfuse_public_key)
+    os.environ.setdefault("LANGFUSE_SECRET_KEY", s.langfuse_secret_key)
+    os.environ.setdefault("LANGFUSE_HOST", s.langfuse_host)
+    try:
+        from langfuse.langchain import CallbackHandler
+
+        return CallbackHandler()
+    except Exception:  # noqa: BLE001 - tracing must never break a run
+        return None
 
 
 def create_run(workspace_id: str, trigger: str, as_of: date | None = None) -> str:
@@ -55,8 +81,7 @@ def stream_run(run_id: str, llm_mode: str = "live", cassette: str = "") -> Itera
     }
     yield {"type": "run", "run_id": run_id, "status": "running"}
     try:
-        for chunk in graph().stream(init, _config(run_id), stream_mode="custom"):
-            yield chunk
+        yield from graph().stream(init, _config(run_id), stream_mode="custom")
     except Exception as e:
         db.execute("UPDATE runs SET status='failed', error=%s, finished_at=now() WHERE id=%s", (str(e)[:1000], run_id))
         emit(run_id, "error", "run", f"Run failed: {e}")
@@ -139,8 +164,9 @@ def decide(
         if not inserted:
             prev = c.execute("SELECT decision, actor, source, reason FROM decisions WHERE proposal_id=%s", (proposal_id,)).fetchone()
     if prev is not None:
-        # Same decision re-sent after a failed resume: finish the resume (idempotent).
-        if prev["decision"] == decision and pending_interrupt(p["run_id"], proposal_id):
+        # The same person re-sending the same decision (a retried request, or a resume
+        # that failed half-way) finishes the resume. Anyone else gets a conflict.
+        if prev["decision"] == decision and prev["actor"] == actor and pending_interrupt(p["run_id"], proposal_id):
             _resume(p["run_id"], proposal_id, {"decision": decision, "actor": prev["actor"], "source": prev["source"], "reason": prev["reason"]})
             return db.fetchone("SELECT * FROM proposals WHERE id=%s", (proposal_id,))  # type: ignore[return-value]
         past = {"approve": "approved", "reject": "rejected"}[prev["decision"]]
@@ -223,4 +249,4 @@ def summary(run_id: str) -> dict[str, Any]:
     }
 
 
-__all__ = ["create_run", "stream_run", "execute_run", "decide", "edit", "summary", "finalize", "duplicates"]
+__all__ = ["create_run", "decide", "duplicates", "edit", "execute_run", "finalize", "stream_run", "summary"]

@@ -1,0 +1,6 @@
+# Two people approve the same draft at the same moment; one decision, one email.
+id: 25-concurrent-double-approve
+category: idempotency
+description: Two people approve the same draft at the same moment; one decision, one email.
+type: idempotency
+check: double_approve

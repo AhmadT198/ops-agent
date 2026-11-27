@@ -14,3 +14,4 @@ video/profile/
 video/work/
 *.log
 .claude/
+backend/evals/results.json

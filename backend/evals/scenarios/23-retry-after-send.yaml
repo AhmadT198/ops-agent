@@ -1,0 +1,6 @@
+# Retrying a sent action is skipped safely; one delivery.
+id: 23-retry-after-send
+category: idempotency
+description: Retrying a sent action is skipped safely; one delivery.
+type: idempotency
+check: retry

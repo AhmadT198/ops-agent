@@ -1,0 +1,53 @@
+# A yearless 'Dec 28' seen on Jan 3 means last December, so it is overdue.
+id: 06-yearless-new-year
+category: messy_dates
+description: A yearless 'Dec 28' seen on Jan 3 means last December, so it is overdue.
+type: llm
+as_of: '2027-01-03'
+people:
+- name: Jordan Lee
+  email: jordan@northwind.example
+  role: ops_lead
+- name: Priya Raman
+  email: priya@northwind.example
+  role: team
+- name: Sam Okafor
+  email: sam@northwind.example
+  role: team
+- name: Marco Bellini
+  email: marco@bellini-photo.example
+  role: freelancer
+- name: Dana Whitfield
+  email: dana@fernhill.example
+  role: client
+columns:
+- Task
+- Owner
+- Due
+- Status
+- Client
+- Notes
+rows:
+- id: T-1
+  Task: Holiday campaign recap
+  Owner: Priya
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: Dec 28
+- id: T-2
+  Task: Q1 plan
+  Owner: Sam O.
+  Status: In progress
+  Client: Fernhill
+  Notes: ''
+  fmt: '%b %d'
+  due_text: Jan 20
+threads: []
+expect:
+  covered:
+    T-1:
+    - followup_email
+  no_drafts_for:
+  - T-2

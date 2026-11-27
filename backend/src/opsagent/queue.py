@@ -25,6 +25,8 @@ def publish_send(idempotency_key: str) -> dict[str, Any]:
         from opsagent.outbox import service
 
         return {"mode": "inline", "result": service.send(idempotency_key).as_dict()}
+    if s.queue_mode == "manual":  # tests drive the worker themselves
+        return {"mode": "manual"}
     res = _client().message.publish_json(
         url=f"{s.public_base_url}/api/worker/send",
         body={"key": idempotency_key},

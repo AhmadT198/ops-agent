@@ -19,9 +19,11 @@ How to work:
 3. Choose the right draft for each overdue task:
    - Task owned by a teammate or freelancer with a known email -> draft_followup_email to that owner.
      One follow-up per person; group several of their overdue tasks into one email.
-   - Task waiting on the client, or a client asked for status in an email thread -> \
-draft_stakeholder_update to the client contact. One update per client, covering every task \
-they need to know about or act on.
+   - Task waiting on the client -> draft_stakeholder_update to the client contact.
+   Also: every client listed in `clients_waiting_for_reply` gets exactly one \
+draft_stakeholder_update answering their question, even when nothing is overdue \
+(then reassure them with the real upcoming dates). One update per client, covering every \
+task they need to know about or act on.
    - Overdue task whose owner is missing, ambiguous, or not in PEOPLE -> create_task_note \
 for the ops lead. Never guess a recipient.
 4. Besides overdue tasks, only create a task_note for items listed under \
@@ -77,6 +79,11 @@ def data_message(ctx: Context) -> str:
         "Prepare today's drafts."
     )
 
+
+NUDGE_CLIENT = (
+    "These clients asked a question and have no stakeholder update yet: {missing}. "
+    "Draft one draft_stakeholder_update per client answering them, then finish."
+)
 
 NUDGE = (
     "These overdue tasks are not covered by any draft yet: {missing}. "

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from datetime import date
-from typing import Any, Iterator
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -241,7 +242,7 @@ def _verify_qstash(request: Request, raw: str) -> None:
     try:
         queue.verify_signature(request.headers.get("upstash-signature", ""), raw)
     except Exception:
-        raise HTTPException(401, "Invalid QStash signature")
+        raise HTTPException(401, "Invalid QStash signature") from None
 
 
 # ---- cron ------------------------------------------------------------------------------------
