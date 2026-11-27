@@ -1,0 +1,215 @@
+"use client";
+
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useState } from "react";
+import { api, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
+import { Spinner } from "./CheckMark";
+import { SummaryCard } from "./SummaryCard";
+import { useToast } from "./Toast";
+import { Turnstile, turnstileEnabled } from "./Turnstile";
+
+type Step = { key: string; label: string; done: boolean; kind: string };
+
+function isOverdue(row: Record<string, string>, overdue: Set<string>) {
+  return overdue.has(row.ID);
+}
+
+export function TodayView() {
+  const [state, setState] = useState<DemoState | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [running, setRunning] = useState(false);
+  const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [overdue, setOverdue] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [showThreads, setShowThreads] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
+  const toast = useToast();
+
+  const load = useCallback(async () => {
+    const s = await api.state();
+    setState(s);
+    if (s.latest_run && !summary) setSummary(s.latest_run);
+  }, [summary]);
+
+  useEffect(() => {
+    api
+      .state()
+      .then((s) => {
+        setState(s);
+        if (s.latest_run) setSummary(s.latest_run);
+      })
+      .catch(() => toast({ title: "Can't reach the API", detail: "Is the backend running?", tone: "warn" }));
+  }, [toast]);
+
+  const onTrace = (e: TraceEvent) => {
+    if (!e.label) return;
+    setSteps((xs) => {
+      // a tool result replaces its "…ing" line, so the list reads like a calm log
+      const last = xs[xs.length - 1];
+      if (e.kind === "tool_end" && last && last.kind === "tool_start" && !last.done) {
+        return [...xs.slice(0, -1), { ...last, label: e.label, done: true, kind: e.kind }];
+      }
+      const next = xs.map((s) => (s.done ? s : { ...s, done: true }));
+      return [...next, { key: `${e.seq}`, label: e.label, done: e.kind !== "tool_start", kind: e.kind }];
+    });
+    if (e.name === "find_overdue_tasks" && e.kind === "tool_end") {
+      const out = e.output as { overdue?: { id: string }[] } | null;
+      setOverdue(new Set((out?.overdue ?? []).map((t) => t.id)));
+    }
+  };
+
+  async function run() {
+    setRunning(true);
+    setSteps([]);
+    setSummary(null);
+    setNotice(null);
+    try {
+      await startRun(token, (e) => {
+        if (e.type === "trace") onTrace(e);
+        else if (e.type === "done") setSummary(e);
+        else if (e.type === "notice") setNotice(e.message);
+        else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
+      });
+      setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
+    } catch (err) {
+      toast({ title: "Couldn't start the run", detail: (err as Error).message, tone: "warn" });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function reset() {
+    await api.reset();
+    setSteps([]);
+    setSummary(null);
+    setOverdue(new Set());
+    await load();
+    toast({ title: "Demo reset", detail: "Fresh sample data, empty outbox.", tone: "neutral" });
+  }
+
+  const today = state ? new Date(state.today + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";
+
+  return (
+    <div className="space-y-10">
+      <section className="flex flex-col sm:flex-row sm:items-end gap-6">
+        <div className="flex-1">
+          <p className="text-sm text-muted">{today}</p>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mt-1">Today&apos;s ops run</h1>
+          <p className="text-lg text-muted mt-3 max-w-2xl">
+            The agent reads the project tracker and recent email threads, then drafts client updates and follow-ups.
+            Nothing is sent without your click.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button className="btn btn-quiet" onClick={reset} disabled={running}>
+            Reset demo
+          </button>
+          <button
+            className="btn btn-primary px-6 py-3 text-base"
+            onClick={run}
+            disabled={running || (turnstileEnabled && !token)}
+            data-testid="run-now"
+          >
+            {running ? <><Spinner /> Running…</> : "Run now"}
+          </button>
+        </div>
+      </section>
+      <Turnstile onToken={setToken} />
+
+      {state && !state.budget_left && (
+        <div className="card px-5 py-4 text-sm text-muted">
+          Today&apos;s live AI budget is used up, so <b className="text-text">Run now</b> replays a recorded run. The approvals,
+          outbox and trace are still fully live.
+        </div>
+      )}
+      {notice && <div className="text-sm text-muted">{notice}</div>}
+
+      <AnimatePresence>
+        {steps.length > 0 && (running || showSteps || !summary) && (
+          <motion.section initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="card p-6 overflow-hidden" data-testid="progress">
+            <h2 className="text-sm font-medium text-muted mb-3">{running ? "What the agent is doing" : "What the agent did"}</h2>
+            <ol className="space-y-1.5">
+              {steps.map((s) => (
+                <motion.li
+                  key={s.key}
+                  initial={{ opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="flex items-center gap-3 text-[15px]"
+                >
+                  {s.done ? <span className="w-3.5 text-good text-center" aria-hidden>✓</span> : <Spinner />}
+                  <span className={s.done ? "text-text" : "text-muted"}>{s.label}</span>
+                </motion.li>
+              ))}
+            </ol>
+          </motion.section>
+        )}
+      </AnimatePresence>
+
+      {summary && !running && steps.length > 0 && (
+        <button className="btn btn-quiet -ml-3 -my-6" onClick={() => setShowSteps((v) => !v)}>
+          {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
+        </button>
+      )}
+      {summary && !running && (
+        <SummaryCard
+          s={summary}
+          cta={summary.status === "complete" ? { href: `/runs?id=${summary.run_id}`, label: "Open trace" } : { href: "/approvals", label: "Review drafts" }}
+        />
+      )}
+
+      {state && (
+        <section className="space-y-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-xl font-semibold tracking-tight">Project tracker</h2>
+            <span className="text-sm text-muted">{state.sheet.project} · read-only sample sheet</span>
+          </div>
+          <div className="card overflow-x-auto">
+            <table className="w-full text-sm" data-testid="sheet">
+              <thead>
+                <tr className="text-left text-faint">
+                  {state.sheet.columns.map((c) => (
+                    <th key={c} className="font-medium px-4 py-3 border-b border-line whitespace-nowrap">{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {state.sheet.rows.map((r) => (
+                  <tr key={r.ID} className={`border-b border-line last:border-0 transition-colors ${isOverdue(r, overdue) ? "bg-accent-soft" : ""}`}>
+                    {state.sheet.columns.map((c) => (
+                      <td key={c} className={`px-4 py-3 ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
+                        {r[c] || <span className="text-faint">—</span>}
+                        {c === "Due" && isOverdue(r, overdue) && <span className="ml-2 chip !bg-transparent !text-accent !px-0">overdue</span>}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button className="btn btn-quiet -ml-3" onClick={() => setShowThreads((v) => !v)}>
+            {showThreads ? "Hide" : "Show"} {state.sheet.threads.length} email threads the agent reads
+          </button>
+          <AnimatePresence>
+            {showThreads && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-3 gap-4">
+                {state.sheet.threads.map((t) => (
+                  <div key={t.id} className="card p-5">
+                    <div className="font-medium text-sm">{t.subject}</div>
+                    {t.messages.map((m, i) => (
+                      <div key={i} className="mt-3 text-sm">
+                        <div className="text-xs text-faint">{m.sender} · {new Date(m.sent_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div>
+                        <p className="text-muted mt-0.5">{m.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+      )}
+    </div>
+  );
+}

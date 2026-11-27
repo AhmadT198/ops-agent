@@ -188,6 +188,16 @@ def validate_draft(tool: str, args: dict[str, Any], ctx: Context, tasks: list[Ta
         raise ToolError("body is too long; keep it under 4000 characters.")
 
     kind = KIND_BY_TOOL[tool]
+    # Deterministic scope rules: the model can't draft for tasks that need nothing.
+    overdue_ids = {t.id for t in tasks if t.days_overdue and t.days_overdue > 0}
+    flagged = {t.id for t in tasks if needs_attention(t)}
+    if kind == "task_note" and not set(task_ids) & (overdue_ids | flagged):
+        raise ToolError(
+            f"No note needed for {task_ids}: not overdue and no data problem. "
+            f"Notes are only for overdue tasks with owner problems, or for {sorted(flagged) or 'no other tasks'}."
+        )
+    if kind == "followup_email" and not set(task_ids) & overdue_ids:
+        raise ToolError(f"Follow-ups are only for overdue tasks. Overdue: {sorted(overdue_ids) or 'none'}.")
     to_name, to_email = "", None
     if kind != "task_note":
         wanted = (args.get("to_name") or "").strip().lower()
@@ -202,6 +212,16 @@ def validate_draft(tool: str, args: dict[str, Any], ctx: Context, tasks: list[Ta
                 "If the right recipient is unclear, use create_task_note instead."
             )
         to_name, to_email = person.name, person.email
+        if kind == "followup_email":
+            owners = {task_index[i].owner for i in task_ids if task_index[i].owner}
+            if person.name not in owners:
+                raise ToolError(
+                    f"{person.name} does not own {task_ids} (owners: {sorted(o for o in owners if o) or 'none'}). "
+                    "Follow up with the task owner, or use create_task_note if the owner is unclear."
+                )
+        if kind == "stakeholder_update" and person.role != "client":
+            clients = [p.name for p in ctx.people if p.role == "client"]
+            raise ToolError(f"Stakeholder updates go to client contacts: {clients}. {person.name} is {person.role}.")
         if not (args.get("subject") or "").strip():
             raise ToolError("subject is required for emails.")
 

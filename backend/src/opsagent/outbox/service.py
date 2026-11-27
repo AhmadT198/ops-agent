@@ -238,7 +238,9 @@ def outbox_for(workspace_id: str) -> list[dict[str, Any]]:
         SELECT o.idempotency_key, o.proposal_id, o.channel, o.message_id, o.to_email, o.subject, o.body,
                o.state, o.attempts, o.skipped_retries, o.provider_id, o.sent_at, o.created_at,
                p.kind, p.run_id, p.to_name,
-               (SELECT COUNT(*) FROM sandbox_mailbox m WHERE m.message_id = o.message_id) AS deliveries
+               (SELECT COUNT(*) FROM sandbox_mailbox m WHERE m.message_id = o.message_id) AS deliveries,
+               EXISTS (SELECT 1 FROM audit_log a WHERE a.proposal_id = o.proposal_id AND a.action = 'reconciled')
+                   AS reconciled
         FROM outbox o JOIN proposals p ON p.id = o.proposal_id
         WHERE o.workspace_id = %s ORDER BY o.created_at DESC
         """,
