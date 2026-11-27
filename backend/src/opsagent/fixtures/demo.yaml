@@ -1,0 +1,47 @@
+# Demo workspace: a fictional agency, a fictional client, fake .example addresses only.
+# Due dates are offsets from "today" so the demo always has the same story:
+# exactly 3 overdue tasks (T-101, T-102, T-103), and a client asking for status.
+agency_name: Northwind Studio
+sender_name: Jordan Lee
+project: Fernhill Coffee — website relaunch
+
+people:
+  - {name: Jordan Lee, email: jordan@northwind.example, role: ops_lead}
+  - {name: Priya Raman, email: priya@northwind.example, role: team}
+  - {name: Sam Okafor, email: sam@northwind.example, role: team}
+  - {name: Marco Bellini, email: marco@bellini-photo.example, role: freelancer}
+  - {name: Dana Whitfield, email: dana@fernhill.example, role: client}
+
+columns: [Task, Owner, Due, Status, Client, Notes]
+
+# fmt: how the date is written in the sheet (people are inconsistent).
+rows:
+  - {id: T-101, Task: "Homepage hero copy (v2)", Owner: "Priya", due: -5, fmt: "%b %d", Status: "In progress", Client: Fernhill, Notes: "Waiting on final tagline from brand doc"}
+  - {id: T-102, Task: "Product photo retouching — 24 shots", Owner: "Marco (freelance)", due: -3, fmt: "%d/%m/%Y", Status: "waiting", Client: Fernhill, Notes: "Marco said Monday"}
+  - {id: T-103, Task: "Menu page content sign-off", Owner: "Client - Dana", due: -2, fmt: "%Y-%m-%d", Status: "Blocked – waiting on client", Client: Fernhill, Notes: "Need prices + allergen info"}
+  - {id: T-104, Task: "Main navigation build", Owner: "sam", due: -9, fmt: "%m/%d", Status: "Done ✅", Client: Fernhill, Notes: ""}
+  - {id: T-105, Task: "Online ordering integration", Owner: "Sam O.", due: 4, fmt: "%a %b %d", Status: "in progress", Client: Fernhill, Notes: "Square sandbox keys received"}
+  - {id: T-106, Task: "SEO metadata for 12 pages", Owner: "", due: 6, fmt: "%B %d", Status: "todo", Client: Fernhill, Notes: "who's on this?"}
+  - {id: T-107, Task: "Analytics + consent banner", Owner: "Priya", due: null, fmt: "", Status: "not started", Client: Fernhill, Notes: "date TBD"}
+  - {id: T-108, Task: "Launch checklist + DNS cutover plan", Owner: "Jordan", due: 9, fmt: "%d %b", Status: "todo", Client: Fernhill, Notes: ""}
+
+threads:
+  - id: th-fernhill-status
+    subject: "Re: Relaunch timeline"
+    messages:
+      - {sender: Jordan Lee, sender_email: jordan@northwind.example, to: [dana@fernhill.example], ago_days: 9,
+         body: "Hi Dana, quick update: navigation is built and we're on track for the menu page and photos next week. Jordan"}
+      - {sender: Dana Whitfield, sender_email: dana@fernhill.example, to: [jordan@northwind.example], ago_days: 1,
+         body: "Hi Jordan, where are we with the relaunch? Our board meets Thursday and I'd love to show the new homepage and photos. Is the launch date still realistic? Thanks, Dana"}
+  - id: th-marco-photos
+    subject: "Retouching batch for Fernhill"
+    messages:
+      - {sender: Jordan Lee, sender_email: jordan@northwind.example, to: [marco@bellini-photo.example], ago_days: 8,
+         body: "Hi Marco, 24 shots are in the shared folder. Could you have the retouched set back by the due date on the tracker?"}
+      - {sender: Marco Bellini, sender_email: marco@bellini-photo.example, to: [jordan@northwind.example], ago_days: 6,
+         body: "Got them. Busy week but I'll send everything Monday."}
+  - id: th-priya-copy
+    subject: "Hero copy draft"
+    messages:
+      - {sender: Priya Raman, sender_email: priya@northwind.example, to: [jordan@northwind.example], ago_days: 7,
+         body: "Hero copy is about 80% there. Blocked on the final tagline — I'll chase brand. Should be done by Friday."}

@@ -1,0 +1,275 @@
+"""HTTP API (FastAPI). Thin: all behaviour lives in runs / outbox / workspace."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from typing import Any, Iterator
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from opsagent import db, runs, workspace
+from opsagent.config import get_settings
+from opsagent.outbox import service as outbox
+from opsagent.security import guard
+from opsagent.trace.recorder import events as trace_events
+
+app = FastAPI(title="Ops Agent", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[get_settings().web_origin],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(runs.DecisionError)
+def _decision_error(_: Request, e: runs.DecisionError) -> JSONResponse:
+    code = {"not_found": 404, "conflict": 409, "forbidden": 403}.get(e.code, 400)
+    return JSONResponse({"detail": str(e), "code": e.code}, status_code=code)
+
+
+def _json(v: Any) -> Any:
+    return json.loads(json.dumps(v, default=str))
+
+
+# ---- health ----------------------------------------------------------------------------
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    db.fetchone("SELECT 1 AS ok")
+    s = get_settings()
+    return {"ok": True, "model": s.llm_model, "env": s.env}
+
+
+# ---- demo: landing -----------------------------------------------------------------------
+
+
+@app.get("/api/demo/state")
+def demo_state(ws: str = Depends(guard.demo_workspace)) -> Any:
+    latest = db.fetchone("SELECT id FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
+    return _json({
+        "workspace_id": ws,
+        "today": date.today().isoformat(),
+        "sheet": workspace.sheet_preview(ws, date.today()),
+        "latest_run": runs.summary(latest["id"]) if latest else None,
+        "budget_left": guard.budget_left(),
+    })
+
+
+@app.post("/api/demo/reset")
+def demo_reset(response: Response, ws: str = Depends(guard.demo_workspace)) -> dict[str, Any]:
+    db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id=%s", (ws,))
+    workspace.reset(ws)
+    workspace.ensure_fixture_workspace(ws, kind="demo")
+    return {"ok": True}
+
+
+class RunRequest(BaseModel):
+    turnstile_token: str | None = None
+
+
+def _sse(gen: Iterator[dict[str, Any]]) -> Iterator[str]:
+    for ev in gen:
+        yield f"data: {json.dumps(ev, default=str)}\n\n"
+
+
+@app.post("/api/demo/runs")
+def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_workspace)) -> StreamingResponse:
+    ip = guard.client_ip(request)
+    guard.verify_turnstile(body.turnstile_token, ip)
+    guard.check_run_limit(ip)
+    live = guard.budget_left()
+    run_id = runs.create_run(ws, "web" if live else "replay")
+
+    def gen() -> Iterator[dict[str, Any]]:
+        if not live:
+            yield {"type": "notice", "message": "Today's live AI budget is used up, so this is a recorded run."}
+        yield from runs.stream_run(run_id, "live" if live else "replay", "" if live else "demo")
+        if live:
+            r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
+            guard.spend_budget(int(r["llm_calls"]) if r else guard.RUN_COST_ESTIMATE)
+
+    return StreamingResponse(
+        _sse(gen()), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Run-Id": run_id},
+    )
+
+
+# ---- runs, proposals, trace ---------------------------------------------------------------
+
+
+def _own_run(run_id: str, ws: str) -> dict[str, Any]:
+    r = db.fetchone("SELECT * FROM runs WHERE id=%s", (run_id,))
+    if r is None or r["workspace_id"] != ws:
+        raise HTTPException(404, "Run not found.")
+    return r
+
+
+def _own_proposal(pid: str, ws: str) -> dict[str, Any]:
+    p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,))
+    if p is None or p["workspace_id"] != ws:
+        raise HTTPException(404, "Draft not found.")
+    return p
+
+
+def proposal_view(p: dict[str, Any]) -> dict[str, Any]:
+    edits = db.fetchall(
+        "SELECT version, body_before, body_after, actor, created_at FROM proposal_edits WHERE proposal_id=%s ORDER BY version",
+        (p["id"],),
+    )
+    d = db.fetchone("SELECT decision, actor, source, reason, created_at FROM decisions WHERE proposal_id=%s", (p["id"],))
+    o = db.fetchone(
+        "SELECT idempotency_key, state, attempts, skipped_retries, sent_at, message_id FROM outbox WHERE proposal_id=%s "
+        "ORDER BY created_at DESC LIMIT 1",
+        (p["id"],),
+    )
+    return _json({**p, "edits": edits, "decision": d, "outbox": o})
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str, ws: str = Depends(guard.demo_workspace)) -> Any:
+    _own_run(run_id, ws)
+    props = db.fetchall("SELECT * FROM proposals WHERE run_id=%s ORDER BY created_at", (run_id,))
+    return _json({"summary": runs.summary(run_id), "proposals": [proposal_view(p) for p in props]})
+
+
+@app.get("/api/runs/{run_id}/trace")
+def get_trace(run_id: str, ws: str = Depends(guard.demo_workspace)) -> Any:
+    _own_run(run_id, ws)
+    audit = db.fetchall(
+        "SELECT actor, action, proposal_id, detail, created_at FROM audit_log WHERE run_id=%s ORDER BY id", (run_id,)
+    )
+    return _json({"summary": runs.summary(run_id), "events": trace_events(run_id), "audit": audit})
+
+
+@app.get("/api/demo/runs")
+def list_runs(ws: str = Depends(guard.demo_workspace)) -> Any:
+    rows = db.fetchall("SELECT id FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 20", (ws,))
+    return _json([runs.summary(r["id"]) for r in rows])
+
+
+@app.get("/api/demo/approvals")
+def approvals(ws: str = Depends(guard.demo_workspace)) -> Any:
+    props = db.fetchall(
+        "SELECT * FROM proposals WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 50", (ws,)
+    )
+    return _json([proposal_view(p) for p in props])
+
+
+class EditRequest(BaseModel):
+    body: str = Field(max_length=4000)
+
+
+class DecisionRequest(BaseModel):
+    decision: str
+    reason: str | None = Field(default=None, max_length=500)
+    body: str | None = Field(default=None, max_length=4000)
+    simulate_crash: bool = False
+
+
+DEMO_ACTOR = "Demo visitor"
+
+
+@app.post("/api/proposals/{pid}/edit")
+def edit_proposal(pid: str, body: EditRequest, ws: str = Depends(guard.demo_workspace)) -> Any:
+    _own_proposal(pid, ws)
+    runs.edit(pid, body.body, DEMO_ACTOR)
+    return proposal_view(db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,)))  # type: ignore[arg-type]
+
+
+@app.post("/api/proposals/{pid}/decision")
+def decide(pid: str, body: DecisionRequest, ws: str = Depends(guard.demo_workspace)) -> Any:
+    p = _own_proposal(pid, ws)
+    if body.decision == "approve" and body.body is not None:
+        p = runs.edit(pid, body.body, DEMO_ACTOR)
+    if body.simulate_crash and body.decision == "approve":
+        outbox.arm_crash(outbox.idempotency_key(p["workspace_id"], p["id"], p["version"]))
+    runs.decide(pid, body.decision, DEMO_ACTOR, "web", reason=body.reason)
+    return proposal_view(db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,)))  # type: ignore[arg-type]
+
+
+# ---- outbox -----------------------------------------------------------------------------------
+
+
+@app.get("/api/demo/outbox")
+def demo_outbox(ws: str = Depends(guard.demo_workspace)) -> Any:
+    from opsagent.connectors.mail import duplicates
+
+    return _json({"items": outbox.outbox_for(ws), "duplicates": duplicates(ws)})
+
+
+@app.post("/api/outbox/{key}/retry")
+def retry_send(key: str, ws: str = Depends(guard.demo_workspace)) -> Any:
+    row = db.fetchone("SELECT workspace_id FROM outbox WHERE idempotency_key=%s", (key,))
+    if row is None or row["workspace_id"] != ws:
+        raise HTTPException(404, "Not found.")
+    return outbox.send(key, actor=DEMO_ACTOR).as_dict()
+
+
+# ---- worker (called by QStash) ---------------------------------------------------------------
+
+
+@app.post("/api/worker/send")
+async def worker_send(request: Request) -> Response:
+    raw = (await request.body()).decode()
+    _verify_qstash(request, raw)
+    key = json.loads(raw)["key"]
+    from starlette.concurrency import run_in_threadpool
+
+    try:
+        res = await run_in_threadpool(outbox.send, key, "worker")
+    except outbox.SimulatedCrash:
+        return JSONResponse({"status": "crashed"}, status_code=500)  # QStash will retry
+    retry = res.status in ("retry_later", "in_progress")
+    return JSONResponse(res.as_dict(), status_code=503 if retry else 200)
+
+
+def _verify_qstash(request: Request, raw: str) -> None:
+    s = get_settings()
+    if not s.qstash_current_signing_key:
+        if s.is_prod:
+            raise HTTPException(500, "QStash signing keys not configured")
+        return
+    from opsagent import queue
+
+    try:
+        queue.verify_signature(request.headers.get("upstash-signature", ""), raw)
+    except Exception:
+        raise HTTPException(401, "Invalid QStash signature")
+
+
+# ---- cron ------------------------------------------------------------------------------------
+
+
+@app.post("/api/cron/nightly-reset")
+@app.get("/api/cron/nightly-reset")
+def nightly_reset(request: Request) -> dict[str, Any]:
+    s = get_settings()
+    if s.cron_secret and request.headers.get("authorization") != f"Bearer {s.cron_secret}":
+        raise HTTPException(401)
+    old = db.fetchall(
+        "SELECT id FROM workspaces WHERE kind='demo' AND created_at < now() - interval '24 hours'"
+    )
+    for w in old:
+        db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id=%s", (w["id"],))
+        workspace.reset(w["id"])
+    return {"deleted_workspaces": len(old)}
+
+
+def include_optional_routers() -> None:
+    from opsagent.api import admin, slack_routes
+
+    app.include_router(slack_routes.router)
+    app.include_router(admin.router)
+
+
+try:
+    include_optional_routers()
+except ImportError:  # routers added in later milestones
+    pass

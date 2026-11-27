@@ -1,0 +1,246 @@
+"""The outbox: exactly-once execution of approved actions.
+
+State machine per idempotency key:  queued -> sending -> sent   (or -> failed after 5 tries)
+
+    1. Redis lock on the key: two workers can never run the same send at once.
+    2. state == sent      -> skip, count a safely-skipped retry.
+    3. state == sending   -> an earlier attempt died at an unknown point. Ask the
+                             provider whether the Message-ID exists. If yes, mark
+                             sent without sending again (reconcile).
+    4. otherwise          -> mark sending, deliver, mark sent (separate transactions,
+                             so a crash in between is a real, tested failure).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from opsagent import db, kv
+from opsagent.config import get_settings
+from opsagent.connectors.mail import OutgoingMessage, adapter_for
+from opsagent.trace.recorder import emit
+
+MAX_ATTEMPTS = 5
+# A send takes seconds. If a worker dies holding the lock, the lock expires after this
+# and the queue's exponential retries (4s, 8s, 16s …) pick the job up again.
+SEND_LOCK_MS = 10_000
+
+Status = Literal["sent", "already_sent", "reconciled", "in_progress", "retry_later", "failed"]
+
+
+@dataclass
+class SendResult:
+    status: Status
+    idempotency_key: str
+    message: str
+    provider_id: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.__dict__.copy()
+
+
+def idempotency_key(workspace_id: str, proposal_id: str, version: int) -> str:
+    return hashlib.sha256(f"{workspace_id}|{proposal_id}|v{version}".encode()).hexdigest()
+
+
+def message_id_for(key: str) -> str:
+    return f"<ops-{key[:40]}@opsagent.mail>"
+
+
+def channel_for(proposal: dict[str, Any], workspace: dict[str, Any]) -> str:
+    if proposal["kind"] == "task_note":
+        return "note"
+    return "gmail" if workspace["kind"] == "real" else "sandbox"
+
+
+def enqueue(proposal: dict[str, Any], workspace: dict[str, Any], actor: str) -> str:
+    """Create the outbox row for an approved proposal. Safe to call any number of times."""
+    key = idempotency_key(proposal["workspace_id"], proposal["id"], proposal["version"])
+    to_email = proposal["to_email"]
+    if proposal["kind"] == "task_note":  # notes go to the ops lead's notes log
+        lead = db.fetchone(
+            "SELECT email FROM people WHERE workspace_id = %s AND role = 'ops_lead' LIMIT 1",
+            (proposal["workspace_id"],),
+        )
+        to_email = lead["email"] if lead else None
+    with db.tx() as c:
+        inserted = c.execute(
+            """
+            INSERT INTO outbox (idempotency_key, proposal_id, workspace_id, channel, message_id,
+                                to_email, subject, body)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (idempotency_key) DO NOTHING
+            """,
+            (
+                key,
+                proposal["id"],
+                proposal["workspace_id"],
+                channel_for(proposal, workspace),
+                message_id_for(key),
+                to_email,
+                proposal["subject"],
+                proposal["body_current"],
+            ),
+        ).rowcount
+        if inserted:
+            c.execute(
+                "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) "
+                "VALUES (%s,%s,%s,%s,'outbox_enqueued',%s)",
+                (proposal["workspace_id"], proposal["run_id"], proposal["id"], actor, db.jsonb({"key": key})),
+            )
+    return key
+
+
+def _row(key: str) -> dict[str, Any] | None:
+    return db.fetchone(
+        "SELECT o.*, p.run_id FROM outbox o JOIN proposals p ON p.id = o.proposal_id WHERE o.idempotency_key = %s",
+        (key,),
+    )
+
+
+def _audit(row: dict[str, Any], action: str, detail: dict[str, Any], actor: str = "worker") -> None:
+    db.execute(
+        "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) VALUES (%s,%s,%s,%s,%s,%s)",
+        (row["workspace_id"], row["run_id"], row["proposal_id"], actor, action, db.jsonb(detail)),
+    )
+
+
+def _mark_sent(row: dict[str, Any], provider_id: str) -> None:
+    with db.tx() as c:
+        c.execute(
+            "UPDATE outbox SET state='sent', provider_id=%s, sent_at=now(), last_error=NULL "
+            "WHERE idempotency_key=%s",
+            (provider_id, row["idempotency_key"]),
+        )
+        c.execute("UPDATE proposals SET status='sent' WHERE id=%s", (row["proposal_id"],))
+
+
+def send(key: str, actor: str = "worker") -> SendResult:
+    try:
+        with kv.lock(f"send:{key}", ttl_ms=SEND_LOCK_MS):
+            return _send_locked(key, actor)
+    except kv.LockBusy:
+        return SendResult("in_progress", key, "Another worker is sending this right now.")
+
+
+def _send_locked(key: str, actor: str) -> SendResult:
+    row = _row(key)
+    if row is None:
+        raise KeyError(f"no outbox row for {key}")
+    label = row["to_email"] or "notes log"
+
+    if row["state"] == "sent":
+        db.execute("UPDATE outbox SET skipped_retries = skipped_retries + 1 WHERE idempotency_key=%s", (key,))
+        _audit(row, "retry_skipped", {"key": key, "reason": "already_sent"}, actor)
+        emit(row["run_id"], "skip", "send", f"Already sent to {label}, skipped safely", output={"key": key}, actor=actor)
+        return SendResult("already_sent", key, "Already sent, skipped safely", row["provider_id"])
+
+    if row["state"] == "failed":
+        return SendResult("failed", key, row["last_error"] or "failed")
+
+    ws = db.fetchone("SELECT * FROM workspaces WHERE id=%s", (row["workspace_id"],))
+    adapter = adapter_for(row["channel"], ws or {})
+    msg = OutgoingMessage(
+        workspace_id=row["workspace_id"],
+        idempotency_key=key,
+        message_id=row["message_id"],
+        to_email=row["to_email"],
+        subject=row["subject"],
+        body=row["body"],
+        channel=row["channel"],
+        started_at=row["started_at"],
+    )
+
+    if row["state"] == "sending":
+        existing = adapter.find(msg)
+        if existing:
+            _mark_sent(row, existing)
+            _audit(row, "reconciled", {"key": key, "provider_id": existing}, actor)
+            emit(
+                row["run_id"], "skip", "send",
+                f"Previous attempt had already delivered to {label}; marked sent without resending",
+                output={"key": key, "provider_id": existing}, actor=actor,
+            )
+            return SendResult("reconciled", key, "Already delivered by an earlier attempt, not resent", existing)
+
+    if row["attempts"] >= MAX_ATTEMPTS:
+        db.execute("UPDATE outbox SET state='failed' WHERE idempotency_key=%s", (key,))
+        db.execute("UPDATE proposals SET status='failed' WHERE id=%s", (row["proposal_id"],))
+        _audit(row, "send_failed", {"key": key, "attempts": row["attempts"]}, actor)
+        return SendResult("failed", key, "Gave up after too many attempts")
+
+    db.execute(
+        "UPDATE outbox SET state='sending', attempts=attempts+1, started_at=COALESCE(started_at, now()) "
+        "WHERE idempotency_key=%s",
+        (key,),
+    )
+    try:
+        provider_id = adapter.deliver(msg)
+    except Exception as e:  # outcome unknown: stay in `sending`, the retry reconciles
+        db.execute("UPDATE outbox SET last_error=%s WHERE idempotency_key=%s", (str(e)[:500], key))
+        _audit(row, "send_error", {"key": key, "error": str(e)[:500]}, actor)
+        return SendResult("retry_later", key, f"Send failed, will retry: {e}")
+
+    if get_settings().fault_crash_after_provider_send or os.environ.get("FAULT_CRASH_ONCE_FILE") and _crash_once():
+        os._exit(1)  # real process kill: delivered, but the outbox doesn't know yet
+    if _crash_armed(key):
+        _audit(row, "worker_crashed", {"key": key, "note": "simulated crash after delivery"}, actor)
+        emit(row["run_id"], "error", "send", f"Worker crashed right after delivering to {label}", output={"key": key}, actor=actor)
+        raise SimulatedCrash(key)
+
+    _mark_sent(row, provider_id)
+    _audit(row, "sent", {"key": key, "provider_id": provider_id, "to": row["to_email"]}, actor)
+    emit(row["run_id"], "send", "send", f"Sent to {label}", output={"key": key, "provider_id": provider_id}, actor=actor)
+    return SendResult("sent", key, "Sent", provider_id)
+
+
+def _crash_once() -> bool:
+    """Crash exactly once: used by `make kill-test` so the retry can succeed."""
+    path = os.environ["FAULT_CRASH_ONCE_FILE"]
+    if os.path.exists(path):
+        os.remove(path)
+        return True
+    return False
+
+
+class SimulatedCrash(Exception):
+    """Raised after delivery but before the outbox records it: the worker 'dies'."""
+
+
+def arm_crash(key: str) -> None:
+    """Demo control: the next send of this key delivers, then crashes before recording it.
+
+    The queue then retries for real (QStash), and the retry must reconcile rather than
+    resend. Works inside serverless functions, where killing the process isn't possible.
+    """
+    kv.redis().set(kv.k("crash", key), "1", ex=600)
+
+
+def _crash_armed(key: str) -> bool:
+    return bool(kv.redis().getdel(kv.k("crash", key)))
+
+
+def stale_queued(older_than_s: int = 60) -> list[str]:
+    """Rows approved but never picked up (e.g. the queue publish failed)."""
+    rows = db.fetchall(
+        "SELECT idempotency_key FROM outbox WHERE state IN ('queued','sending') "
+        "AND created_at < now() - make_interval(secs => %s) AND attempts < %s",
+        (older_than_s, MAX_ATTEMPTS),
+    )
+    return [r["idempotency_key"] for r in rows]
+
+
+def outbox_for(workspace_id: str) -> list[dict[str, Any]]:
+    return db.fetchall(
+        """
+        SELECT o.idempotency_key, o.proposal_id, o.channel, o.message_id, o.to_email, o.subject, o.body,
+               o.state, o.attempts, o.skipped_retries, o.provider_id, o.sent_at, o.created_at,
+               p.kind, p.run_id, p.to_name,
+               (SELECT COUNT(*) FROM sandbox_mailbox m WHERE m.message_id = o.message_id) AS deliveries
+        FROM outbox o JOIN proposals p ON p.id = o.proposal_id
+        WHERE o.workspace_id = %s ORDER BY o.created_at DESC
+        """,
+        (workspace_id,),
+    )

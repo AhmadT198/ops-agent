@@ -1,0 +1,332 @@
+"""The ops-run graph.
+
+    load_context -> agent <-> tools -> coverage_check -> (fan-out) approval x N -> summarize
+
+`approval` calls `interrupt()` once per proposal, so the run pauses (checkpointed in
+Postgres) until a human decides. Each proposal is resumed independently by its
+interrupt id, from the web view or Slack.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import operator
+import time
+from datetime import date
+from typing import Annotated, Any, TypedDict
+
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.types import Send, interrupt
+
+from opsagent import db, llm, queue
+from opsagent.config import get_settings
+from opsagent.graph import prompts
+from opsagent.models import Context, Task
+from opsagent.outbox import service as outbox
+from opsagent.tools import agent_tools as T
+from opsagent.tools.normalize import normalize_rows, overdue
+from opsagent.trace.recorder import emit, tool_span
+from opsagent.workspace import get as get_workspace
+from opsagent.workspace import load_context as load_ws_context
+
+MAX_AGENT_STEPS = 14
+MAX_NUDGES = 2
+
+
+class RunState(TypedDict, total=False):
+    run_id: str
+    workspace_id: str
+    as_of: str
+    ctx: dict[str, Any]
+    tasks: list[dict[str, Any]]
+    messages: Annotated[list[AnyMessage], add_messages]
+    proposal_ids: Annotated[list[str], operator.add]
+    steps: int
+    nudges: int
+    usage: dict[str, int]
+    llm_mode: str  # live | record | replay
+    cassette: str
+    decisions: Annotated[list[dict[str, Any]], operator.add]
+
+
+class ApprovalInput(TypedDict):
+    run_id: str
+    proposal_id: str
+
+
+# ---- helpers ---------------------------------------------------------------------------
+
+
+def _ctx(state: RunState) -> Context:
+    return Context.model_validate(state["ctx"])
+
+
+def _tasks(state: RunState) -> list[Task]:
+    return [Task.model_validate(t) for t in state["tasks"]]
+
+
+def proposal_id_for(run_id: str, tool_call_id: str) -> str:
+    """Deterministic, so a replayed node can't create a duplicate proposal."""
+    return "p_" + hashlib.sha256(f"{run_id}|{tool_call_id}".encode()).hexdigest()[:16]
+
+
+def insert_proposal(run_id: str, workspace_id: str, pid: str, d: Any) -> bool:
+    ws = get_workspace(workspace_id) or {}
+    approvers = (ws.get("settings") or {}).get("approvers", {})
+    assignee = approvers.get(d.kind)
+    n = db.execute(
+        """
+        INSERT INTO proposals (id, run_id, workspace_id, kind, task_ids, to_name, to_email, subject,
+                               body_original, body_current, reason, assignee)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING
+        """,
+        (pid, run_id, workspace_id, d.kind, d.task_ids, d.to_name, d.to_email, d.subject, d.body, d.body, d.reason, assignee),
+    )
+    return n > 0
+
+
+_KIND_LABEL = {"stakeholder_update": "client update", "followup_email": "follow-up", "task_note": "task note"}
+
+
+# ---- nodes -----------------------------------------------------------------------------
+
+
+def load_context(state: RunState) -> RunState:
+    run_id = state["run_id"]
+    as_of = date.fromisoformat(state["as_of"])
+    emit(run_id, "step", "load_context", "Reading tracker")
+    t0 = time.perf_counter()
+    ctx = load_ws_context(state["workspace_id"], as_of)
+    tasks = normalize_rows(ctx.rows, ctx.people, as_of)
+    emit(
+        run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",
+        output={"rows": len(ctx.rows), "tasks": len(tasks)}, duration_ms=int((time.perf_counter() - t0) * 1000),
+    )
+    emit(
+        run_id, "tool_end", "read_email_threads",
+        f"Read {len(ctx.threads)} email threads",
+        output={"threads": [{"id": t.id, "subject": t.subject, "messages": len(t.messages)} for t in ctx.threads]},
+    )
+    if ctx.feedback:
+        emit(run_id, "step", "feedback", f"Applying {len(ctx.feedback)} lesson(s) from earlier rejections", output=ctx.feedback)
+    return {
+        "ctx": ctx.model_dump(mode="json"),
+        "tasks": [t.model_dump(mode="json") for t in tasks],
+        "messages": [SystemMessage(prompts.system_prompt(ctx)), HumanMessage(prompts.data_message(ctx))],
+        "steps": 0,
+        "nudges": 0,
+        "usage": {"input_tokens": 0, "output_tokens": 0, "calls": 0},
+    }
+
+
+def _invoke_with_fallbacks(messages: list[AnyMessage]) -> tuple[AIMessage, str]:
+    s = get_settings()
+    chain = [(s.llm_model, llm.chat_model(s))] + llm.fallback_models(s)
+    last: Exception | None = None
+    for name, model in chain:
+        try:
+            msg = model.bind_tools(T.TOOLS).invoke(messages)
+            return msg, name  # type: ignore[return-value]
+        except Exception as e:  # overloaded / rate-limited / timeout: try the next model
+            last = e
+            continue
+    raise RuntimeError(f"all models failed: {last}")
+
+
+def _replayed(state: RunState) -> tuple[AIMessage, str]:
+    from opsagent import cassette
+
+    msgs = cassette.load(state["cassette"])
+    i = state.get("steps", 0)
+    msg = msgs[i] if i < len(msgs) else AIMessage("All overdue tasks are covered.")
+    return msg, f"replay:{state['cassette']}"
+
+
+def agent(state: RunState) -> RunState:
+    run_id = state["run_id"]
+    mode = state.get("llm_mode", "live")
+    t0 = time.perf_counter()
+    if mode == "replay":
+        msg, model_name = _replayed(state)
+    else:
+        msg, model_name = _invoke_with_fallbacks(state["messages"])
+        if mode == "record":
+            from opsagent import cassette
+
+            cassette.record(run_id, msg)
+    ms = int((time.perf_counter() - t0) * 1000)
+    um = getattr(msg, "usage_metadata", None) or {}
+    usage = dict(state.get("usage") or {})
+    usage["input_tokens"] = usage.get("input_tokens", 0) + int(um.get("input_tokens", 0) or 0)
+    usage["output_tokens"] = usage.get("output_tokens", 0) + int(um.get("output_tokens", 0) or 0)
+    usage["calls"] = usage.get("calls", 0) + 1
+    db.execute(
+        "UPDATE runs SET input_tokens=%s, output_tokens=%s, llm_calls=%s, model=%s WHERE id=%s",
+        (usage["input_tokens"], usage["output_tokens"], usage["calls"], model_name, run_id),
+    )
+    calls = [tc["name"] for tc in (msg.tool_calls or [])]
+    text = msg.text if isinstance(msg.text, str) else str(msg.content)
+    emit(
+        run_id, "llm", model_name, "",
+        input={"messages": len(state["messages"])},
+        output={"tool_calls": calls, "text": text[:600], "tokens": um}, duration_ms=ms,
+    )
+    return {"messages": [msg], "steps": state.get("steps", 0) + 1, "usage": usage}
+
+
+def route_after_agent(state: RunState) -> str:
+    last = state["messages"][-1]
+    if isinstance(last, AIMessage) and last.tool_calls and state.get("steps", 0) < MAX_AGENT_STEPS:
+        return "tools"
+    return "coverage_check"
+
+
+def tools(state: RunState) -> RunState:
+    run_id, ws_id = state["run_id"], state["workspace_id"]
+    ctx, tasks = _ctx(state), _tasks(state)
+    last = state["messages"][-1]
+    assert isinstance(last, AIMessage)
+    out_msgs: list[ToolMessage] = []
+    new_ids: list[str] = []
+    for tc in last.tool_calls:
+        name, args, tcid = tc["name"], tc.get("args") or {}, tc["id"] or ""
+        try:
+            if name == "summarize_project":
+                with tool_span(run_id, name, "Summarising project", args) as span:
+                    result = T.run_summarize_project(ctx, tasks)
+                    span["output"] = result
+                    span["label"] = f"{result['total_tasks']} tasks, {len(result['overdue_ids'])} overdue"
+            elif name == "find_overdue_tasks":
+                with tool_span(run_id, name, "Looking for overdue tasks", args) as span:
+                    result = T.run_find_overdue_tasks(ctx, tasks)
+                    span["output"] = result
+                    n = result["count"]
+                    span["label"] = f"Found {n} overdue task{'s' if n != 1 else ''}"
+            elif name in T.DRAFT_TOOLS:
+                kind = T.KIND_BY_TOOL[name]
+                who = args.get("to_name") or "ops lead"
+                with tool_span(run_id, name, f"Drafting {_KIND_LABEL[kind]} for {who}…", args) as span:
+                    draft = T.validate_draft(name, args, ctx, tasks)
+                    pid = proposal_id_for(run_id, tcid)
+                    insert_proposal(run_id, ws_id, pid, draft)
+                    new_ids.append(pid)
+                    result = {"ok": True, "proposal_id": pid, "status": "pending human approval"}
+                    span["output"] = {**result, "to": draft.to_email, "task_ids": draft.task_ids}
+                    span["label"] = f"Drafted {_KIND_LABEL[kind]} for {draft.to_name or 'ops lead'}"
+            else:
+                raise T.ToolError(f"Unknown tool {name}")
+            out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name))
+        except T.ToolError as e:
+            emit(run_id, "error", name, f"Rejected draft: {e}", output={"error": str(e)})
+            out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error"))
+    return {"messages": out_msgs, "proposal_ids": new_ids}
+
+
+def _covered(state: RunState) -> set[str]:
+    ids = state.get("proposal_ids") or []
+    if not ids:
+        return set()
+    rows = db.fetchall("SELECT task_ids FROM proposals WHERE id = ANY(%s)", (ids,))
+    return {t for r in rows for t in r["task_ids"]}
+
+
+def coverage_check(state: RunState) -> RunState:
+    run_id = state["run_id"]
+    due = [t for t in overdue(_tasks(state))]
+    missing = [t.id for t in due if t.id not in _covered(state)]
+    if not missing:
+        emit(run_id, "step", "coverage_check", f"Every overdue task has a draft ({len(due)}/{len(due)})")
+        return {}
+    if state.get("nudges", 0) < MAX_NUDGES and state.get("steps", 0) < MAX_AGENT_STEPS:
+        emit(run_id, "step", "coverage_check", f"Not covered yet: {', '.join(missing)}. Asking the agent to finish")
+        return {"messages": [HumanMessage(prompts.NUDGE.format(missing=", ".join(missing)))], "nudges": state.get("nudges", 0) + 1}
+    # Last resort, deterministic: a note so nothing overdue is silently dropped.
+    from opsagent.models import ProposalDraft
+
+    new_ids = []
+    for tid in missing:
+        t = next(x for x in due if x.id == tid)
+        d = ProposalDraft(
+            kind="task_note", task_ids=[tid], subject=f"Note: {tid}",
+            body=f"{t.title} ({tid}) is {t.days_overdue} days overdue (due {t.due}). The agent could not draft a message "
+                 f"for it, so please check the owner ({t.owner_raw or 'missing'}) and decide the next step.",
+            reason="Safety net: every overdue task must be surfaced to a human.",
+        )
+        pid = proposal_id_for(run_id, f"coverage:{tid}")
+        insert_proposal(run_id, state["workspace_id"], pid, d)
+        new_ids.append(pid)
+    emit(run_id, "step", "coverage_check", f"Added {len(new_ids)} safety-net note(s)", output={"tasks": missing})
+    return {"proposal_ids": new_ids, "nudges": MAX_NUDGES + 1}
+
+
+def route_after_coverage(state: RunState) -> Any:
+    last = state["messages"][-1]
+    if isinstance(last, HumanMessage) and state.get("nudges", 0) <= MAX_NUDGES and last.content.startswith("These overdue"):
+        return "agent"
+    ids = list(dict.fromkeys(state.get("proposal_ids") or []))
+    if not ids:
+        return "summarize"
+    db.execute("UPDATE runs SET status='awaiting_approval' WHERE id=%s AND status='running'", (state["run_id"],))
+    n = len(ids)
+    emit(state["run_id"], "interrupt", "approvals", f"{n} draft{'s' if n != 1 else ''} ready for review")
+    return [Send("approval", {"run_id": state["run_id"], "proposal_id": pid}) for pid in ids]
+
+
+def approval(inp: ApprovalInput) -> RunState:
+    """Pause until a human decides. Nothing below `interrupt()` runs without a decision."""
+    decision: dict[str, Any] = interrupt({"proposal_id": inp["proposal_id"]})
+    run_id, pid = inp["run_id"], inp["proposal_id"]
+    p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,))
+    assert p is not None
+    actor = decision.get("actor", "unknown")
+    if decision["decision"] == "approve":
+        ws = get_workspace(p["workspace_id"]) or {}
+        key = outbox.enqueue(p, ws, actor)
+        db.execute("UPDATE proposals SET status='approved', decided_at=COALESCE(decided_at, now()) WHERE id=%s AND status='pending'", (pid,))
+        emit(run_id, "decision", "approve", f"{actor} approved the {_KIND_LABEL[p['kind']]} to {p['to_name'] or 'ops lead'}",
+             output={"proposal_id": pid, "version": p["version"], "key": key}, actor=actor)
+        try:
+            queue.publish_send(key)
+        except Exception as e:  # row stays queued; the sweeper or "Retry send" delivers it
+            emit(run_id, "error", "queue", f"Queue unavailable, send will be retried: {e}", output={"key": key})
+    else:
+        reason = (decision.get("reason") or "").strip()
+        db.execute("UPDATE proposals SET status='rejected', decided_at=COALESCE(decided_at, now()) WHERE id=%s", (pid,))
+        if reason:
+            exists = db.fetchone("SELECT 1 FROM feedback WHERE workspace_id=%s AND reason=%s AND proposal_kind=%s",
+                                 (p["workspace_id"], reason, p["kind"]))
+            if not exists:
+                db.execute("INSERT INTO feedback (workspace_id, proposal_kind, reason) VALUES (%s,%s,%s)",
+                           (p["workspace_id"], p["kind"], reason))
+        emit(run_id, "decision", "reject",
+             f"{actor} rejected the {_KIND_LABEL[p['kind']]}" + (f": “{reason}”" if reason else ""),
+             output={"proposal_id": pid, "reason": reason}, actor=actor)
+    return {"decisions": [{"proposal_id": pid, "decision": decision["decision"], "actor": actor}]}
+
+
+def summarize(state: RunState) -> RunState:
+    from opsagent.runs import finalize
+
+    finalize(state["run_id"])
+    return {}
+
+
+def build(checkpointer: Any):  # type: ignore[no-untyped-def]
+    g = StateGraph(RunState)
+    g.add_node("load_context", load_context)
+    g.add_node("agent", agent)
+    g.add_node("tools", tools)
+    g.add_node("coverage_check", coverage_check)
+    g.add_node("approval", approval)
+    g.add_node("summarize", summarize)
+    g.add_edge(START, "load_context")
+    g.add_edge("load_context", "agent")
+    g.add_conditional_edges("agent", route_after_agent, ["tools", "coverage_check"])
+    g.add_edge("tools", "agent")
+    g.add_conditional_edges("coverage_check", route_after_coverage, ["agent", "approval", "summarize"])
+    g.add_edge("approval", "summarize")
+    g.add_edge("summarize", END)
+    return g.compile(checkpointer=checkpointer)

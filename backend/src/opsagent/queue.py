@@ -1,0 +1,52 @@
+"""Background work via QStash: at-least-once delivery with retries.
+
+At-least-once + the idempotent outbox = exactly-once effects.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Any
+
+from opsagent.config import get_settings
+
+
+@lru_cache
+def _client():  # type: ignore[no-untyped-def]
+    from qstash import QStash
+
+    s = get_settings()
+    return QStash(s.qstash_token, base_url=s.qstash_url)
+
+
+def publish_send(idempotency_key: str) -> dict[str, Any]:
+    s = get_settings()
+    if s.queue_mode == "inline":
+        from opsagent.outbox import service
+
+        return {"mode": "inline", "result": service.send(idempotency_key).as_dict()}
+    res = _client().message.publish_json(
+        url=f"{s.public_base_url}/api/worker/send",
+        body={"key": idempotency_key},
+        retries=s.qstash_max_retries,
+        retry_delay="pow(2, retried) * 4000",  # 4s, 8s, 16s …: outlasts a dead worker's 10s lock
+        deduplication_id=idempotency_key,  # a double-approve can't even enqueue twice
+        timeout=60,
+        label="send",
+    )
+    return {"mode": "qstash", "message_id": getattr(res, "message_id", None)}
+
+
+def publish_run(path: str, body: dict[str, Any]) -> dict[str, Any]:
+    s = get_settings()
+    res = _client().message.publish_json(url=f"{s.public_base_url}{path}", body=body, retries=2, timeout=280)
+    return {"message_id": getattr(res, "message_id", None)}
+
+
+def verify_signature(signature: str, body: str, url: str | None = None) -> None:
+    from qstash import Receiver
+
+    s = get_settings()
+    Receiver(current_signing_key=s.qstash_current_signing_key, next_signing_key=s.qstash_next_signing_key).verify(
+        signature=signature, body=body, url=url
+    )

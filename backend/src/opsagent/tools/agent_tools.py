@@ -1,0 +1,216 @@
+"""The five tools the agent can call.
+
+Read tools are deterministic. Draft tools only *propose*: they validate arguments and
+create a pending Proposal. Nothing here sends, writes to a client system, or changes
+the tracker. Execution only happens after a human approves (see graph.approval).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from opsagent.models import Context, ProposalDraft, Task
+from opsagent.tools.normalize import overdue
+
+
+# ---- Tool argument schemas (these are what the model sees) -------------------------
+
+
+class summarize_project(BaseModel):
+    """Get a compact summary of the project tracker: counts by status, overdue tasks,
+    upcoming deadlines, and rows with data problems (missing owner, unparseable date)."""
+
+
+class find_overdue_tasks(BaseModel):
+    """List every overdue task (due date before today and not done), with the resolved
+    owner, days overdue, whether it is waiting on the client, and related email threads.
+    Every task returned here must end up covered by at least one draft."""
+
+
+class draft_stakeholder_update(BaseModel):
+    """Draft a client-facing status update email. Use when a client/stakeholder asked
+    for status or when overdue work affects them. Covers several tasks at once."""
+
+    to_name: str = Field(description="Recipient's full name, exactly as listed in PEOPLE.")
+    task_ids: list[str] = Field(description="IDs of every task this update covers, e.g. ['T-103'].")
+    subject: str = Field(description="Email subject line.")
+    body: str = Field(description="Plain-text email body, signed by the sender.")
+    reason: str = Field(description="One sentence for the approver: why this draft exists, citing the evidence.")
+
+
+class draft_followup_email(BaseModel):
+    """Draft a follow-up email to the person responsible for an overdue task
+    (teammate or freelancer), asking for a status and a new realistic date."""
+
+    to_name: str = Field(description="Recipient's full name, exactly as listed in PEOPLE.")
+    task_ids: list[str] = Field(description="IDs of the overdue task(s) this follow-up is about.")
+    subject: str = Field(description="Email subject line.")
+    body: str = Field(description="Plain-text email body, signed by the sender.")
+    reason: str = Field(description="One sentence for the approver: why this draft exists, citing the evidence.")
+
+
+class create_task_note(BaseModel):
+    """Propose an internal note for the ops lead instead of an email. Use when an email
+    would be wrong or impossible: owner missing or ambiguous, due date missing or
+    unparseable, or information conflicts."""
+
+    task_ids: list[str] = Field(description="IDs of the task(s) the note is about.")
+    body: str = Field(description="The note: what is wrong and the suggested next step.")
+    reason: str = Field(description="One sentence for the approver: why a note rather than an email.")
+
+
+TOOLS = [summarize_project, find_overdue_tasks, draft_stakeholder_update, draft_followup_email, create_task_note]
+DRAFT_TOOLS = {"draft_stakeholder_update", "draft_followup_email", "create_task_note"}
+KIND_BY_TOOL = {
+    "draft_stakeholder_update": "stakeholder_update",
+    "draft_followup_email": "followup_email",
+    "create_task_note": "task_note",
+}
+
+
+class ToolError(Exception):
+    """Returned to the model as a tool error so it can correct itself."""
+
+
+# ---- Implementations ------------------------------------------------------------------
+
+
+def due_display(t: Task) -> str | None:
+    return t.due.strftime("%a %-d %b") if t.due else None
+
+
+ACTIVE = {"in_progress", "waiting", "blocked"}
+
+
+def needs_attention(t: Task) -> list[str]:
+    """Data problems that deserve a note: only where they block an overdue or active task."""
+    if t.status == "done":
+        return []
+    out: list[str] = []
+    is_overdue = bool(t.days_overdue and t.days_overdue > 0)
+    if is_overdue and t.owner_status == "missing":
+        out.append("overdue with no owner")
+    if is_overdue and t.owner_status == "ambiguous":
+        out.append("overdue with an ambiguous owner: " + ", ".join(t.owner_candidates or [t.owner_raw]))
+    if is_overdue and t.owner_status == "unknown":
+        out.append(f"overdue, owner {t.owner_raw!r} is not a known contact")
+    if is_overdue and t.owner_status == "resolved" and not t.owner_email:
+        out.append(f"overdue, owner {t.owner} has no email address")
+    if t.status in ACTIVE and t.due_raw.strip() and not t.due:
+        out.append(f"due date unreadable: {t.due_raw!r}")
+    if t.status in ACTIVE and not t.due_raw.strip():
+        out.append("work has started but there is no due date")
+    return out
+
+
+def _task_brief(t: Task) -> dict[str, Any]:
+    return {
+        "id": t.id,
+        "title": t.title,
+        "owner": t.owner,
+        "owner_as_written": t.owner_raw,
+        "owner_status": t.owner_status,
+        "owner_candidates": t.owner_candidates,
+        "owner_role": t.owner_role,
+        "due": t.due.isoformat() if t.due else None,
+        "due_display": due_display(t),
+        "due_as_written": t.due_raw,
+        "days_overdue": t.days_overdue,
+        "status": t.status,
+        "status_as_written": t.status_raw,
+        "waiting_on_client": t.waiting_on_client,
+        "notes": t.notes,
+    }
+
+
+def run_summarize_project(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
+    by_status: dict[str, int] = {}
+    for t in tasks:
+        by_status[t.status] = by_status.get(t.status, 0) + 1
+    upcoming = sorted(
+        (t for t in tasks if t.due and t.status != "done" and 0 <= (t.due - ctx.as_of).days <= 7),
+        key=lambda t: t.due,  # type: ignore[arg-type, return-value]
+    )
+    problems = [{"id": t.id, "title": t.title, "problem": p} for t in tasks for p in needs_attention(t)]
+    return {
+        "today": ctx.as_of.isoformat(),
+        "total_tasks": len(tasks),
+        "by_status": by_status,
+        "overdue_ids": [t.id for t in overdue(tasks)],
+        "due_next_7_days": [{"id": t.id, "title": t.title, "due": t.due.isoformat()} for t in upcoming if t.due],
+        "needs_attention": problems,
+    }
+
+
+def run_find_overdue_tasks(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
+    items = []
+    for t in overdue(tasks):
+        related = [
+            {"thread_id": th.id, "subject": th.subject, "last_from": th.messages[-1].sender}
+            for th in ctx.threads
+            if any(
+                (t.owner_email and (m.sender_email == t.owner_email or t.owner_email in m.to)) for m in th.messages
+            )
+        ]
+        items.append({**_task_brief(t), "needs_attention": needs_attention(t), "related_threads": related})
+    attention = [
+        {"id": t.id, "title": t.title, "problem": p}
+        for t in tasks
+        if not (t.days_overdue and t.days_overdue > 0)
+        for p in needs_attention(t)
+    ]
+    return {
+        "today": ctx.as_of.isoformat(),
+        "count": len(items),
+        "overdue": items,
+        "other_tasks_needing_attention": attention,
+    }
+
+
+def validate_draft(tool: str, args: dict[str, Any], ctx: Context, tasks: list[Task]) -> ProposalDraft:
+    """Validate a draft tool call against the real data. Raises ToolError on problems."""
+    task_index = {t.id: t for t in tasks}
+    task_ids = [str(i).strip() for i in args.get("task_ids") or []]
+    unknown = [i for i in task_ids if i not in task_index]
+    if not task_ids:
+        raise ToolError("task_ids is required and must list at least one task ID from the tracker.")
+    if unknown:
+        raise ToolError(f"Unknown task IDs {unknown}. Valid IDs: {sorted(task_index)}")
+    body = (args.get("body") or "").strip()
+    reason = (args.get("reason") or "").strip()
+    if len(body) < 20:
+        raise ToolError("body is too short; write the full message.")
+    if not reason:
+        raise ToolError("reason is required: one sentence explaining why this draft exists.")
+    if len(body) > 4000:
+        raise ToolError("body is too long; keep it under 4000 characters.")
+
+    kind = KIND_BY_TOOL[tool]
+    to_name, to_email = "", None
+    if kind != "task_note":
+        wanted = (args.get("to_name") or "").strip().lower()
+        person = next((p for p in ctx.people if p.name.lower() == wanted), None)
+        if person is None:  # be lenient on first-name-only, strict on unknown people
+            firsts = [p for p in ctx.people if p.name.lower().split()[0] == wanted.split()[0]] if wanted else []
+            person = firsts[0] if len(firsts) == 1 else None
+        if person is None or not person.email:
+            raise ToolError(
+                f"Recipient {args.get('to_name')!r} is not a known contact with an email address. "
+                f"Known contacts: {[p.name for p in ctx.people if p.email]}. "
+                "If the right recipient is unclear, use create_task_note instead."
+            )
+        to_name, to_email = person.name, person.email
+        if not (args.get("subject") or "").strip():
+            raise ToolError("subject is required for emails.")
+
+    return ProposalDraft(
+        kind=kind,  # type: ignore[arg-type]
+        task_ids=task_ids,
+        to_name=to_name,
+        to_email=to_email,
+        subject=(args.get("subject") or ("Note: " + ", ".join(task_ids))).strip(),
+        body=body,
+        reason=reason,
+    )

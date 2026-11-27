@@ -1,0 +1,31 @@
+name: opsagent
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ops
+      POSTGRES_PASSWORD: ops
+      POSTGRES_DB: ops
+    ports: ["5442:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ops"]
+      interval: 2s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    ports: ["6390:6379"]
+  # Emulates the Upstash Redis REST API so the same client runs locally and in prod.
+  redis-http:
+    image: hiett/serverless-redis-http:latest
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: local-dev-token
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports: ["8079:80"]
+    depends_on: [redis]
+  # Local QStash dev server: real delivery + retry semantics against the local worker.
+  qstash:
+    image: public.ecr.aws/upstash/qstash:latest
+    command: ["qstash", "dev", "-port=8080"]
+    ports: ["8080:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]

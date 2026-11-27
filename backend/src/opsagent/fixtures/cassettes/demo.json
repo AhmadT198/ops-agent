@@ -1,0 +1,170 @@
+{
+ "meta": {
+  "model": "gemini-3.5-flash-lite",
+  "fixture": "demo",
+  "recorded_for": "budget fallback + CI replay"
+ },
+ "messages": [
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "summarize_project",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_11082792014806312107": "EpYBCpMBAVjVB3soE/nUP9qYsSMcSaGQSq5/7wBU9+putiqj/5U3a+2Y692zSwRKiH5OR4H79GgD/9GYgi8AOdcF2whe5iZRaP+6WW+hKu4pmSwatQpI6f3zELEcw8hpjG0Tb47+gAOhDs/WmU8VFwTk+dtDDCNw+Cfp1yoW3cDeumwgKVSzOo1IEarqbfF2pDvUtwAS30Qr"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f55-b448-7326-9828-0261f003fca2-0",
+    "tool_calls": [
+     {
+      "name": "find_overdue_tasks",
+      "args": {},
+      "id": "call_11082792014806312107",
+      "type": "tool_call"
+     },
+     {
+      "name": "summarize_project",
+      "args": {},
+      "id": "call_11082792014806314076",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 2658,
+     "output_tokens": 24,
+     "total_tokens": 2682,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "draft_stakeholder_update",
+      "arguments": "{\"to_name\": \"Dana Whitfield\", \"reason\": \"Dana Whitfield asked for a status update in thread th-fernhill-status, and her task Menu page content sign-off is overdue from Thu 26 Nov.\", \"task_ids\": [\"T-103\"], \"body\": \"Hi Dana,\\n\\nThanks for reaching out about the relaunch. We are actively working on the remaining items, but we need your sign-off on the Menu page content sign-off, which was due Thu 26 Nov, in order to keep everything moving forward. We are also wrapping up the homepage hero copy and photo retouching, and we'll have a clearer view on the launch timeline very soon.\\n\\nBest,\\nJordan Lee\", \"subject\": \"Re: Relaunch timeline\"}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_11871304645218169065": "EpYBCpMBAVjVB3sRyT/lq8iNY6EgJuP423+bVfpojku5y0bcrnQkGB2/x92rU+8G1vEp9NzycNQbeghDTNLNg/GIeI/ToIAEkFLi3Q/eC/fiSRXpAxLImty1x+Q0oC+NYjPoIzc9UpBRLsoj5XzYB81cEQmVLIXA1DMmckV7lgnTVD94yLzBwcLoZOXjDBIC5pBtI4BAM3JO"
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f55-b842-7145-a58b-81ff40efa8e8-0",
+    "tool_calls": [
+     {
+      "name": "draft_followup_email",
+      "args": {
+       "reason": "Priya Raman's task Homepage hero copy (v2) is overdue from Mon 23 Nov.",
+       "to_name": "Priya Raman",
+       "task_ids": [
+        "T-101"
+       ],
+       "subject": "Follow-up: Homepage hero copy (v2)",
+       "body": "Hi Priya,\n\nCould you give me a status update on Homepage hero copy (v2), which was due Mon 23 Nov? Let me know how it is progressing and when we can expect it finished.\n\nThanks,\nJordan Lee"
+      },
+      "id": "call_11871304645218169065",
+      "type": "tool_call"
+     },
+     {
+      "name": "draft_followup_email",
+      "args": {
+       "reason": "Marco Bellini's task Product photo retouching \u2014 24 shots is overdue from Wed 25 Nov.",
+       "subject": "Follow-up: Product photo retouching \u2014 24 shots",
+       "to_name": "Marco Bellini",
+       "body": "Hi Marco,\n\nCould you provide an update on Product photo retouching \u2014 24 shots, which was due Wed 25 Nov? Let me know when you anticipate having these ready.\n\nThanks,\nJordan Lee",
+       "task_ids": [
+        "T-102"
+       ]
+      },
+      "id": "call_11871304645218169438",
+      "type": "tool_call"
+     },
+     {
+      "name": "draft_stakeholder_update",
+      "args": {
+       "to_name": "Dana Whitfield",
+       "reason": "Dana Whitfield asked for a status update in thread th-fernhill-status, and her task Menu page content sign-off is overdue from Thu 26 Nov.",
+       "task_ids": [
+        "T-103"
+       ],
+       "body": "Hi Dana,\n\nThanks for reaching out about the relaunch. We are actively working on the remaining items, but we need your sign-off on the Menu page content sign-off, which was due Thu 26 Nov, in order to keep everything moving forward. We are also wrapping up the homepage hero copy and photo retouching, and we'll have a clearer view on the launch timeline very soon.\n\nBest,\nJordan Lee",
+       "subject": "Re: Relaunch timeline"
+      },
+      "id": "call_11871304645218169811",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 3494,
+     "output_tokens": 445,
+     "total_tokens": 3939,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I have drafted follow-up emails for Priya Raman and Marco Bellini regarding their overdue tasks, and a stakeholder status update for Dana Whitfield covering her overdue task and answering her status request.",
+      "extras": {
+       "signature": "EpYBCpMBAVjVB3v9EcYaOsKd3S1uLVnFUQDp5chX4kV6PtJxsKdd8yDBkVmnK7Mupac3t14pW0bi/AyVFj4my8oOUMA3b8K7SNsO+1Q3iSfMgf9txmy5oR4VCgKQQ551x13EuWbQfi7JHSqRZUumCZ1e8BNzaoZdkSyzPflw80Qh643P5h2Vsre38Qd+4br6kT19lOPDeLVq"
+      }
+     }
+    ],
+    "additional_kwargs": {},
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.5-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "stop",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f55-bfc3-713c-9c6e-eddb8fb32d49-0",
+    "tool_calls": [],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 4075,
+     "output_tokens": 38,
+     "total_tokens": 4113,
+     "input_token_details": {
+      "cache_read": 1998
+     }
+    }
+   }
+  }
+ ]
+}
