@@ -29,6 +29,13 @@ export function TodayView() {
   const [token, setToken] = useState<string | null>(null);
   const [humanOk, setHumanOk] = useState(false); // passed the check already (remembered for an hour)
   const [humanError, setHumanError] = useState(false);
+  // the bot check is usually invisible and instant; only explain it if it takes a while
+  const [slowCheck, setSlowCheck] = useState(false);
+  useEffect(() => {
+    if (!turnstileEnabled) return;
+    const t = setTimeout(() => setSlowCheck(true), 2500);
+    return () => clearTimeout(t);
+  }, []);
   const onHumanError = useCallback(() => setHumanError(true), []);
   const [showThreads, setShowThreads] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
@@ -131,11 +138,11 @@ export function TodayView() {
         </div>
       </section>
       <Turnstile onToken={setToken} onError={onHumanError} skip={humanOk} />
-      {turnstileEnabled && !humanOk && !token && (
-        <p className="text-sm text-muted -mt-6 text-right">
+      {turnstileEnabled && !humanOk && !token && (humanError || slowCheck) && (
+        <p className="text-sm text-muted -mt-6 sm:text-right" role="status">
           {humanError
-            ? "The quick human check didn't load. Reload the page, or try another browser."
-            : "Running a quick human check…"}
+            ? "Cloudflare's bot check couldn't load, so Run now is off. Reload the page, or try another browser."
+            : "Run now unlocks once Cloudflare confirms you're not a bot. If a checkbox appears above, tick it."}
         </p>
       )}
 
