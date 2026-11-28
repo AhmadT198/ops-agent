@@ -87,3 +87,24 @@ def test_provider_error_keeps_row_retryable(demo_ws, monkeypatch):
     monkeypatch.undo()
     assert outbox.send(key).status == "sent"
     assert deliveries(key) == 1
+
+
+def test_failed_lookup_after_crash_never_resends(demo_ws, monkeypatch):
+    """If the provider can't be asked whether the message went out, the retry stops; it doesn't guess."""
+    key = _approved(demo_ws)
+    db.execute("UPDATE outbox SET state='sending', attempts=1, started_at=now() WHERE idempotency_key=%s", (key,))
+    sent = []
+
+    class Unreachable:
+        def find(self, msg):
+            raise RuntimeError("403 SERVICE_DISABLED")
+
+        def deliver(self, msg):
+            sent.append(msg)
+            return "x"
+
+    monkeypatch.setattr(outbox, "adapter_for", lambda channel, ws: Unreachable())
+    with pytest.raises(RuntimeError):
+        outbox.send(key)
+    assert sent == []
+    assert db.fetchone("SELECT state FROM outbox WHERE idempotency_key=%s", (key,))["state"] == "sending"

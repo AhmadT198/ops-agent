@@ -14,6 +14,8 @@ from email.message import EmailMessage as MimeMessage
 from email.utils import formatdate, parseaddr
 from typing import Any
 
+import httpx
+
 from opsagent.connectors import google
 from opsagent.connectors.mail import OutgoingMessage
 from opsagent.models import EmailMessage, EmailThread
@@ -61,10 +63,14 @@ def recent_threads(ws: dict[str, Any], emails: list[str], days: int = 14, limit:
     if q is None:
         return []
     with google.client(ws) as c:
-        ids = c.get(f"{API}/threads", params={"q": q, "maxResults": limit}).json().get("threads", [])
+        r = c.get(f"{API}/threads", params={"q": q, "maxResults": limit})
+        r.raise_for_status()  # a disabled API or missing scope must fail loudly, not look like "no mail"
+        ids = r.json().get("threads", [])
         out = []
         for t in ids:
-            th = c.get(f"{API}/threads/{t['id']}", params={"format": "full"}).json()
+            tr = c.get(f"{API}/threads/{t['id']}", params={"format": "full"})
+            tr.raise_for_status()
+            th = tr.json()
             msgs = []
             subject = ""
             for m in th.get("messages", []):
@@ -103,9 +109,17 @@ class GmailMail:
             return "gmail:" + r.json()["id"]
 
     def find(self, msg: OutgoingMessage) -> str | None:
+        """Was this message already sent? Errors raise: "couldn't check" must never read as "not sent",
+        or a retry after a crash would send a duplicate."""
+
+        def get(c: httpx.Client, path: str, params: dict[str, Any]) -> dict[str, Any]:
+            r = c.get(f"{API}{path}", params=params)
+            r.raise_for_status()
+            return r.json()
+
         with google.client(self.ws) as c:
             mid = msg.message_id.strip("<>")
-            hits = c.get(f"{API}/messages", params={"q": f"in:sent rfc822msgid:{mid}"}).json().get("messages", [])
+            hits = get(c, "/messages", {"q": f"in:sent rfc822msgid:{mid}"}).get("messages", [])
             if hits:
                 return "gmail:" + hits[0]["id"]
             # Fallback: Gmail may replace Message-ID. Search a narrow window and check our header.
@@ -113,9 +127,8 @@ class GmailMail:
             if isinstance(msg.started_at, datetime):
                 after = f" after:{int(msg.started_at.timestamp()) - 120}"
             q = f'in:sent to:{msg.to_email} subject:"{msg.subject[:60]}"{after}'
-            for h in c.get(f"{API}/messages", params={"q": q, "maxResults": 10}).json().get("messages", []):
-                meta = c.get(f"{API}/messages/{h['id']}", params={"format": "metadata",
-                                                                   "metadataHeaders": "X-Ops-Idempotency-Key"}).json()
+            for h in get(c, "/messages", {"q": q, "maxResults": 10}).get("messages", []):
+                meta = get(c, f"/messages/{h['id']}", {"format": "metadata", "metadataHeaders": "X-Ops-Idempotency-Key"})
                 hdrs = {x["name"].lower(): x["value"] for x in meta.get("payload", {}).get("headers", [])}
                 if hdrs.get("x-ops-idempotency-key") == msg.idempotency_key:
                     return "gmail:" + h["id"]
