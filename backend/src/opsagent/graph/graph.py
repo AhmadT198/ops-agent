@@ -169,18 +169,34 @@ def _replayed(state: RunState) -> tuple[AIMessage, str]:
     return msg, f"replay:{state['cassette']}"
 
 
+def _next_message(state: RunState) -> tuple[AIMessage, str]:
+    mode = state.get("llm_mode", "live")
+    if mode == "replay":
+        return _replayed(state)
+    msg, model_name = _invoke_with_fallbacks(state["messages"], state["run_id"], state.get("deadline", 0))
+    if mode == "record":
+        from opsagent import cassette
+
+        cassette.record(state["run_id"], msg)
+    return msg, model_name
+
+
 def agent(state: RunState) -> RunState:
     run_id = state["run_id"]
-    mode = state.get("llm_mode", "live")
     t0 = time.perf_counter()
-    if mode == "replay":
-        msg, model_name = _replayed(state)
-    else:
-        msg, model_name = _invoke_with_fallbacks(state["messages"], run_id, state.get("deadline", 0))
-        if mode == "record":
-            from opsagent import cassette
-
-            cassette.record(run_id, msg)
+    try:
+        msg, model_name = _next_message(state)
+    except Exception as e:
+        drafted = list(dict.fromkeys(state.get("proposal_ids") or []))
+        if not drafted:
+            raise
+        # The models went away after drafting. Keep the work: the coverage check still makes
+        # sure every overdue task has a draft (or a safety-net note), then humans decide.
+        emit(run_id, "step", "agent",
+             f"Models unavailable after {len(drafted)} draft(s); continuing with what was drafted",
+             output={"error": str(e)[:300]})
+        return {"messages": [AIMessage("Models unavailable; stopping here.")],
+                "steps": state.get("steps", 0) + 1, "nudges": MAX_NUDGES + 1}
     ms = int((time.perf_counter() - t0) * 1000)
     um = getattr(msg, "usage_metadata", None) or {}
     usage = dict(state.get("usage") or {})

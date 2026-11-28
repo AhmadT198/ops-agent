@@ -89,7 +89,8 @@ def get_ws(email: str = Depends(guard.lead_email)) -> Any:
     ws = ensure_real_ws()
     people = db.fetchall("SELECT name, email, role, slack_user_id FROM people WHERE workspace_id=%s ORDER BY name", (ws["id"],))
     pending = db.fetchall(
-        "SELECT p.* FROM proposals p WHERE p.workspace_id=%s AND p.status='pending' ORDER BY created_at DESC LIMIT 50", (ws["id"],)
+        "SELECT p.* FROM proposals p JOIN runs r ON r.id = p.run_id WHERE p.workspace_id=%s AND p.status='pending' "
+        "AND r.status = 'awaiting_approval' ORDER BY p.created_at DESC LIMIT 50", (ws["id"],)
     )
     from opsagent.api.app import proposal_view
 

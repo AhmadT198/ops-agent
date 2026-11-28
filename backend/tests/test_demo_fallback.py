@@ -38,3 +38,20 @@ def test_closing_the_page_mid_run_marks_it_stopped(demo_ws):
     stream.close()  # what the server does when the client disconnects
     r = db.fetchone("SELECT status, error FROM runs WHERE id=%s", (run_id,))
     assert r["status"] == "failed" and "page was closed" in r["error"]
+
+
+def test_models_failing_after_drafts_keeps_the_drafts(demo_ws, monkeypatch):
+    real = graph._next_message
+
+    def flaky(state):
+        if len(state.get("proposal_ids") or []) >= 3:
+            raise RuntimeError("all models failed: 504 DEADLINE_EXCEEDED")
+        return real(state)
+
+    monkeypatch.setattr(graph, "_next_message", flaky)
+    run_id = runs.create_run(demo_ws, "web")
+    s = runs.execute_run(run_id, "replay", "demo")
+    assert s["status"] == "awaiting_approval" and s["drafted"] == 3
+    labels = [r["label"] for r in db.fetchall("SELECT label FROM trace_events WHERE run_id=%s", (run_id,))]
+    assert any("Models unavailable after 3 draft(s)" in x for x in labels)
+    assert any("Every overdue task has a draft" in x for x in labels)
