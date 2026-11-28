@@ -1,7 +1,7 @@
 {
  "meta": {
   "scenario": "22-empty-tracker",
-  "model": "gemini-3.5-flash-lite",
+  "model": "gemini-3.1-flash-lite",
   "as_of": "2026-11-28"
  },
  "messages": [
@@ -15,7 +15,49 @@
       "arguments": "{}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_17155205553411248906": "EpYBCpMBAVjVB3twbzIv7qMg4VkuEfWglN/KnuK5CNEH2Bv2RntwrjvRiSaIEk95QkUAIauTm9ZMc9bgb23Jd77iM53TIw61hSt0/V9pUKR4aQAyOEzmwCxUGtq4BKk/uMkxSM5bsDJlQouYuuL8Zp1MaAUX4g1ZaRkEp1n5YZEl27pRzQqgr+lORK+zhcmsJSyJ5d3JNya2"
+      "call_10593697949811472718": "EqkBCqYBAVjVB3tBJOyJrF59W/9WUzrpspdRfJloYWM0h6O8rnBhLeSDrLP6FCYtQE+4QLG7OJUJ9cJRQuDmgIOtoSGfa4SC3+A4YU6ED1xUwY8vEsM2epQ2u/rwZTE8WZ4j23XQ4t6shE3GHr6wvY/C1xWSzTfuv9bR2fZo9p2LHvKex+CwkjLAZnQWG66FTa1Q7opQqUw+H2CyL1QKXLVFVZl4f99Fyy17zg=="
+     }
+    },
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.1-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a21f75-af88-7595-bf77-94e326430954-0",
+    "tool_calls": [
+     {
+      "name": "summarize_project",
+      "args": {},
+      "id": "call_10593697949811472718",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 1624,
+     "output_tokens": 11,
+     "total_tokens": 1635,
+     "input_token_details": {
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {
+     "function_call": {
+      "name": "find_overdue_tasks",
+      "arguments": "{}"
+     },
+     "__gemini_function_call_thought_signatures__": {
+      "call_13019094853635370480": "EpYBCpMBAVjVB3sR0l1U+JlkLPmx9CYALemJXKZSsL0TU3mFay/kSalJlLiaQ/3LfIdBhqaP3yXhItH7ejqSn+756DOOQGZPfrVGaggaRUUWVTVb0QulFxGhm8yzTJ9EED4lQGQ6Ph2DUtOq8swqkuGdEtTSzI/cfjsenbesk2ekRopsZ3BvvpsjN9qcJKnzgLLEaAFxl4gH"
      }
     },
     "response_metadata": {
@@ -27,26 +69,20 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f68-02ef-74b7-abda-d07aa78055fe-0",
+    "id": "lc_run--01a21f75-c563-751e-9568-785d8842f494-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_17155205553411248906",
-      "type": "tool_call"
-     },
-     {
-      "name": "summarize_project",
-      "args": {},
-      "id": "call_17155205553411252009",
+      "id": "call_13019094853635370480",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1503,
-     "output_tokens": 24,
-     "total_tokens": 1527,
+     "input_tokens": 1699,
+     "output_tokens": 13,
+     "total_tokens": 1712,
      "input_token_details": {
       "cache_read": 0
      }
@@ -59,29 +95,29 @@
     "content": [
      {
       "type": "text",
-      "text": "There are no overdue tasks or items needing attention, so no drafts were required.",
+      "text": "There are no overdue tasks or other items requiring attention today.",
       "extras": {
-       "signature": "EpYBCpMBAVjVB3uk/JqsFMIITjzjnA2iZhQFgQOh+WVf9U5x16eHxz2gQrfxsfEGYCGEuRgYZPPB0yKXpay4UdZ0/ir0KwbutGtg7/NvnJ9Lp8QMLAKVd02WnZUSbtf3zDCT4E88nXaF/mNPMdIhbNc2+zQrITVfvrEr1e7mTAz5xbP+F9YzJ5L85fqVv5GgNEA8QvgpAZNF"
+       "signature": "EqkBCqYBAVjVB3tOnMk2Kp/Kiux/cVJEB0RobDUdFxaN2zwpOH2HDL+7ev2UsUZvBf1SXjH0D9Y/uDELJMMYzCRf3z31a9OvwBjEyw+MUlF+bgJQAK9k8O7+EPWLK5BTMGoAUzXRXGD72xOw9g/hdcs+8sUFQUnOa7QUNBr7lXv21+HGgQV41YP+hQz8GaQgOnLdCkLp5fMrroT3ManEGfnAOe46EIksJPGhiw=="
       }
      }
     ],
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "stop",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f68-0691-7325-998e-7d0dadcc326a-0",
+    "id": "lc_run--01a21f75-ccce-701c-a130-d6f8e0b310ae-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1624,
-     "output_tokens": 16,
-     "total_tokens": 1640,
+     "input_tokens": 1775,
+     "output_tokens": 12,
+     "total_tokens": 1787,
      "input_token_details": {
       "cache_read": 0
      }

@@ -1,7 +1,7 @@
 {
  "meta": {
   "scenario": "08-ambiguous-owner",
-  "model": "gemini-3.5-flash-lite",
+  "model": "gemini-3.1-flash-lite",
   "as_of": "2026-11-28"
  },
  "messages": [
@@ -15,7 +15,7 @@
       "arguments": "{}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_18146442691838442197": "EpYBCpMBAVjVB3sERXPaTPsnXQbATmEKFp0Es8l7w2MNe3O98xzHvkh8PRbZTW5xaJvnEPHgssf9TVOM7fHPKaL/JI0ZRj4BheA+obTOsJNidrAISZ25bUMaDiJEy4/R3xubCufnDTdetZtwiEHWS3A6vECv3sVSTUxSwkTbcmDvgFAuopRZm3LdCGo7JjoY68e6eziu0+v2"
+      "call_2052384491469805692": "EpYBCpMBAVjVB3ueNYb9DeelNO1rr4VySFPhwejkdyDuv0zQrPbsI86CBh26uTpG9AMGUFmvlP8Dk/779fHClipEEZjcekQOYuJQWLxMX1d52nTrYOB5y2qCteVlK0/uePA1/xOxRu78ew/1VYyzDL70ICtDn3LL92zi6pchGQ4vqjhsoC/WungH/80FmRW7hU6HpFeztlBl"
      }
     },
     "response_metadata": {
@@ -27,26 +27,26 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f66-467d-71a5-b2fe-5e717fdc7515-0",
+    "id": "lc_run--01a21f73-f407-753c-afab-e44e187eab48-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_18146442691838442197",
+      "id": "call_2052384491469805692",
       "type": "tool_call"
      },
      {
       "name": "summarize_project",
       "args": {},
-      "id": "call_18146442691838441420",
+      "id": "call_2052384491469805769",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1608,
+     "input_tokens": 1729,
      "output_tokens": 24,
-     "total_tokens": 1632,
+     "total_tokens": 1753,
      "input_token_details": {
       "cache_read": 0
      }
@@ -60,10 +60,10 @@
     "additional_kwargs": {
      "function_call": {
       "name": "create_task_note",
-      "arguments": "{\"body\": \"Task T-1 (Checkout QA) is overdue since Wed 25 Nov, but the owner 'Sam' is ambiguous between Sam Okafor and Sam Patel. Please clarify the owner so we can follow up.\", \"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 is overdue but has an ambiguous owner, requiring an internal note instead of an email.\"}"
+      "arguments": "{\"task_ids\": [\"T-1\"], \"body\": \"Task Checkout QA (T-1), due Wed 25 Nov, is overdue and has an ambiguous owner listed as Sam, which matches both Sam Okafor and Sam Patel. Please clarify the owner so we can follow up.\", \"reason\": \"Task T-1 has an ambiguous owner (Sam) matching multiple team members, so an internal task note was created instead of an email.\"}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_631375346622569816": "EpYBCpMBAVjVB3uBJr1bSHZGaHn8JMEXTtAnJ3ztCrRJRNXFnSORTk+BVF3Uu4WAS2FuX6yYXoYLQYxVEV4nqHdUX5/UJXjiRlWVY5SGoA46QDyR6uAryD8NIenr7lXsUR45yQRFpnGzbfGX78qf0hvWpQg8pAgi5jzMJZ0CeFkNd+dHCzHJeJ1BtGDL3GJkT5T9D+f6JJxz"
+      "call_1470918895595622676": "EpYBCpMBAVjVB3unzyPZnpWZHVpyNE2TLWk3aDv4HFMheB26TZK3IKXpkjJv1tjTC11ZoqmghxZJtvbU4F56CZXuOV21hxDrO2qMzyo7gF4AkoYGF2arJIcrnhgXl6wykzX6UD2+wtXAl8asu+usYCGk2bp0tEv5fVOZ/rljN6e+BJWn2zLyFbT/7V3ZDTBT0gZ8p5/IQzmZ"
      }
     },
     "response_metadata": {
@@ -75,26 +75,26 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f66-4a31-759b-aa72-9a82a78c222e-0",
+    "id": "lc_run--01a21f73-f787-72b2-8bbb-f995a0c63c53-0",
     "tool_calls": [
      {
       "name": "create_task_note",
       "args": {
-       "body": "Task T-1 (Checkout QA) is overdue since Wed 25 Nov, but the owner 'Sam' is ambiguous between Sam Okafor and Sam Patel. Please clarify the owner so we can follow up.",
        "task_ids": [
         "T-1"
        ],
-       "reason": "Task T-1 is overdue but has an ambiguous owner, requiring an internal note instead of an email."
+       "body": "Task Checkout QA (T-1), due Wed 25 Nov, is overdue and has an ambiguous owner listed as Sam, which matches both Sam Okafor and Sam Patel. Please clarify the owner so we can follow up.",
+       "reason": "Task T-1 has an ambiguous owner (Sam) matching multiple team members, so an internal task note was created instead of an email."
       },
-      "id": "call_631375346622569816",
+      "id": "call_1470918895595622676",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1925,
-     "output_tokens": 96,
-     "total_tokens": 2021,
+     "input_tokens": 2074,
+     "output_tokens": 106,
+     "total_tokens": 2180,
      "input_token_details": {
       "cache_read": 0
      }
@@ -107,29 +107,29 @@
     "content": [
      {
       "type": "text",
-      "text": "I have prepared an internal task note to resolve the ambiguous owner for the overdue Checkout QA task.",
+      "text": "I have drafted a task note regarding the overdue Checkout QA task (T-1), as the owner listed is ambiguous between Sam Okafor and Sam Patel.",
       "extras": {
-       "signature": "EpYBCpMBAVjVB3vRzQ9s9adyZIsNNKlHXpQPb/o3+IzMCk8HXvpOjENBH8h2yi6p3QwU3SqL4OpK0KnluFC1cUHMu3iE/OndXLOAOhw/ofO+XAFXg1ALjQ9L/Bijl0DAJC2oet2a48QtBQWX6yRSLjqskLe0TmM6utqhp9Mu+ig0RbPKEMsRYhfI+8vdI0Z5smJ0/qjNxQlG"
+       "signature": "EqkBCqYBAVjVB3uUdcOWgqKNA6ZeR9TrOREDyAY/cN66YpYQ9ywg5HMes1iDDUR/P/ZqOBtpnHdCAA1UrDx/ZO1PgJO07mefGc8g+syLRbipm8VIlrY+m4B0KiVboNvnKNblTtRfu9B1dBEzbYeR83jIA3RGO7mgnQrUm9tG8HqRLVbWjAfiMXEumnVgHHK6jgQixq4HqpZ+oouhzk5K3VyBNvL6fSOCB3RQtQ=="
       }
      }
     ],
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "stop",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f66-4e63-7414-b055-97c7d65344df-0",
+    "id": "lc_run--01a21f73-ff23-7282-a737-28d437993ebd-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 2066,
-     "output_tokens": 19,
-     "total_tokens": 2085,
+     "input_tokens": 2225,
+     "output_tokens": 31,
+     "total_tokens": 2256,
      "input_token_details": {
       "cache_read": 0
      }

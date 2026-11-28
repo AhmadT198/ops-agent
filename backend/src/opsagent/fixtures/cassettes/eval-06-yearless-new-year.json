@@ -11,11 +11,11 @@
     "content": [],
     "additional_kwargs": {
      "function_call": {
-      "name": "summarize_project",
+      "name": "find_overdue_tasks",
       "arguments": "{}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_10927576051945938003": "EpYBCpMBAVjVB3tWPvTEcnomQ7njd7hTdNDQVUNcvkCqG08kB4CIFlTMXaqppewMjfKJNlCvlVwUc3525sxoL9u97PyTafdFmsCxnwgOYqZNofz+rFKI4OMO2MOSRoWuPkW7zsp4lyY2EJY+7AGaYpymRf1wPll5yMKB0ZQWLBTKgcZL2IYm1v2FjdHCA4G/qwbQg05Pzone"
+      "call_12432591500407554125": "EpYBCpMBAVjVB3uUGsdgADD7CtJuqIqcHmu87UiYtEtDV7FtWKlOuNx7kupwxDPH34uSdeXZGBI0s4Po1oquutgSFKLK/WQm8dTivL5fjka0M995SGTZ6irbokR9slDZCUZN6mp6bGaW4YjRJBlS4Ldcmt5HrBd9ZFR07ZN7XbJsONZcsHA87X4TiWt62GvdMG/Ii2vSAY3V"
      }
     },
     "response_metadata": {
@@ -27,26 +27,20 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f6d-3ae3-71d3-a960-0ed0cd11de2a-0",
+    "id": "lc_run--01a21f73-aa3a-7217-847c-468434679a4d-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_10927576051945938003",
-      "type": "tool_call"
-     },
-     {
-      "name": "summarize_project",
-      "args": {},
-      "id": "call_10927576051945936846",
+      "id": "call_12432591500407554125",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1675,
-     "output_tokens": 24,
-     "total_tokens": 1699,
+     "input_tokens": 1762,
+     "output_tokens": 13,
+     "total_tokens": 1775,
      "input_token_details": {
       "cache_read": 0
      }
@@ -60,10 +54,10 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"to_name\": \"Priya Raman\", \"body\": \"Hi Priya,\\\\n\\\\nI hope you had a good break. I wanted to check in on the Holiday campaign recap (T-1), which was originally due on Mon 28 Dec.\\\\n\\\\nCould you give me a status update and let me know when we can expect a new realistic date to wrap this up?\\\\n\\\\nBest,\\\\nJordan Lee\", \"reason\": \"Priya Raman is the resolved owner of overdue task T-1 (due Mon 28 Dec), so she needs a follow-up asking for status and a new date.\", \"task_ids\": [\"T-1\"], \"subject\": \"Status check: Holiday campaign recap\"}"
+      "arguments": "{\"body\": \"Hi Priya,\\n\\nI am checking in on the Holiday campaign recap task that was due on Mon 28 Dec. Could you let me know the current status and provide a new realistic completion date so we can keep our client updated?\\n\\nBest,\\nJordan Lee\", \"to_name\": \"Priya Raman\", \"subject\": \"Status update needed: Holiday campaign recap\", \"task_ids\": [\"T-1\"], \"reason\": \"Following up with Priya Raman regarding overdue task T-1 due on Mon 28 Dec.\"}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_13792606753357623756": "EpYBCpMBAVjVB3vUCxkf0CBwbNLQYtqBSWanF6594lKkNGX1vFIsfgOZ+TWawKyWU51JKz1VP3TH+omf4b+na3JSQrHGalard/SLtdwR4Vw8EXko1pbWS1eWv4mCuk/Wu/xdaDMzWdmw3arBXz9KuNWkRjDHOqnFpkJtBrKJu4X+EtGnzpJmwrgupwYIyWOfxP1XIrr35KuW"
+      "call_1789058856723901548": "EpYBCpMBAVjVB3sueU6URe1v+EQlDfg//fkhEvVBRQCQL51CuL2zcPqVHDMOzCp7EZLi5WwO7Cyx9KJCv8lwIFahyAvg1mbRLDGLNB1up/n9RE85karsIZZQ6XaD5dyItCYBpziwc3sICoPm/6qwyxPmpdKMxUG7l1gTpBfr+ib13Ix8TQMne14Cfhr+iBPiJvitOJT0Z0Q0"
      }
     },
     "response_metadata": {
@@ -75,28 +69,28 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f6d-3f63-7198-ba91-5ccc572cfa14-0",
+    "id": "lc_run--01a21f73-b11d-77d6-9822-9eb85eb54433-0",
     "tool_calls": [
      {
       "name": "draft_followup_email",
       "args": {
+       "body": "Hi Priya,\n\nI am checking in on the Holiday campaign recap task that was due on Mon 28 Dec. Could you let me know the current status and provide a new realistic completion date so we can keep our client updated?\n\nBest,\nJordan Lee",
        "to_name": "Priya Raman",
-       "body": "Hi Priya,\\n\\nI hope you had a good break. I wanted to check in on the Holiday campaign recap (T-1), which was originally due on Mon 28 Dec.\\n\\nCould you give me a status update and let me know when we can expect a new realistic date to wrap this up?\\n\\nBest,\\nJordan Lee",
-       "reason": "Priya Raman is the resolved owner of overdue task T-1 (due Mon 28 Dec), so she needs a follow-up asking for status and a new date.",
+       "subject": "Status update needed: Holiday campaign recap",
        "task_ids": [
         "T-1"
        ],
-       "subject": "Status check: Holiday campaign recap"
+       "reason": "Following up with Priya Raman regarding overdue task T-1 due on Mon 28 Dec."
       },
-      "id": "call_13792606753357623756",
+      "id": "call_1789058856723901548",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1974,
-     "output_tokens": 165,
-     "total_tokens": 2139,
+     "input_tokens": 1988,
+     "output_tokens": 127,
+     "total_tokens": 2115,
      "input_token_details": {
       "cache_read": 0
      }
@@ -109,9 +103,9 @@
     "content": [
      {
       "type": "text",
-      "text": "I have drafted a follow-up email to Priya Raman regarding the overdue task.",
+      "text": "I have drafted a follow-up email to Priya regarding the overdue holiday campaign recap task.",
       "extras": {
-       "signature": "EpYBCpMBAVjVB3t0Ed3TwD00OM2AwY/qexq5N+Hv1o0oJqNOOci9CKgBXSOYTqEYZeWtdf5RZeUCKsltnaV6KJ5n5OpBFKFpQ43vKgD2KPeO1Qwz9iiujNIBrc+8K6iMAT31AD0Y76Zyc20AABtyD6mz13Qwc5hEAD3ZyCEWqt2tdJHOitYTpVju6QDUhyuBLjFJSN8BxH7i"
+       "signature": "EpYBCpMBAVjVB3ugxy1jakSclMo3Obga4cKsG4K57Fca8X5ZTuqbjZUW62dr0H9AFkvqvXz/Nmf0FbhwQX4wBtpT0JzP0dktx6kisUwiWWzVTOx0gOxVeLh+6fkA7iOUzlxWc+LqMPEIfFBIJu/k8l8zkyqmg2AiR3NuUBWL+pOp1Cu1WFWa94qRDoUDPqyBYZAuB14B+MJ9"
       }
      }
     ],
@@ -125,13 +119,13 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f6d-445e-75a5-97b4-b08a3a6a2801-0",
+    "id": "lc_run--01a21f73-b757-7730-a241-8beb8eab9c7c-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 2185,
-     "output_tokens": 16,
-     "total_tokens": 2201,
+     "input_tokens": 2161,
+     "output_tokens": 18,
+     "total_tokens": 2179,
      "input_token_details": {
       "cache_read": 0
      }

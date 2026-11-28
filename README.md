@@ -1,0 +1,185 @@
+# Ops Agent: an approve-first AI operations assistant
+
+[![CI](https://github.com/AhmadT198/ops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmadT198/ops-agent/actions/workflows/ci.yml)
+[![Evals (live model)](https://github.com/AhmadT198/ops-agent/actions/workflows/evals.yml/badge.svg)](https://github.com/AhmadT198/ops-agent/actions/workflows/evals.yml)
+
+**Live demo:** _link added at deploy_ · **2-minute video:** _link added at release_ · No login needed.
+
+---
+
+## The business case
+
+**Problem.** Small agencies run client work from a hand-kept spreadsheet and a pile of
+email threads. Every morning someone works out what slipped, chases the people
+responsible, and writes the client a status update. It takes an hour, it's easy to miss
+something, and it's the work most likely to annoy a client when it's late.
+
+**Constraint.** Nobody will let an AI email their clients unsupervised. One wrong or
+duplicated email to a client costs more than the hour it saves.
+
+**Decision.** An agent that does the reading and the drafting, but **never sends or
+changes anything without a human click**:
+
+- It reads the tracker and recent threads, and works out what is overdue. That part is
+  deterministic code, not the model's opinion.
+- It drafts the client update and the follow-ups, each with the **reason** it was
+  drafted and the evidence behind it.
+- A person approves, edits (with tracked changes) or rejects each draft in Slack or the
+  web view. Rejection reasons are fed back into the next run.
+- An approved email goes out **exactly once**, even if the worker crashes mid-send and
+  the job is retried.
+- Every tool call, model decision and approval is in a trace anyone can read.
+
+**Result.** On the sample tracker, one click produces correct drafts for every overdue
+task in about 6 seconds, for **$0.00** on the Gemini free tier (≈ **$0.0045 per run** at
+paid rates, about **$0.45 per 100 runs**). The 25-scenario eval suite passes in CI, and a
+kill-the-worker test proves there are no duplicate sends.
+
+![Today's ops run](docs/img/today.png)
+
+---
+
+## Try the demo
+
+1. Open the demo and click **Run now**. Watch the agent read the tracker, find the 3
+   overdue tasks and draft.
+2. **Approvals:** a client update and two follow-ups, each with *why* it was drafted.
+   **Edit** one (tracked changes), **Approve** two, **Reject** one with a reason.
+   Tick *Simulate worker crash mid-send* before approving to see the recovery.
+3. **Outbox:** each approved email shows `1 delivery`. Click **Retry send** and you get
+   *"Already sent, skipped safely"*.
+4. **Runs & trace:** every tool call with its input and output, every model decision,
+   and who approved what.
+5. The run ends on the summary: **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
+
+The same cards arrive in **Slack** (`/ops run`) with the same Approve / Edit / Reject buttons.
+
+| Approvals with tracked changes | Outbox: exactly once | Trace |
+|---|---|---|
+| ![Approvals](docs/img/approvals.png) | ![Outbox](docs/img/outbox.png) | ![Trace](docs/img/trace.png) |
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+  T[Run now: web / Slack / daily QStash schedule] --> L[load_context<br/>tracker rows + email threads]
+  L --> A[agent: LLM with 5 tools]
+  A <--> X[tools: summarize_project, find_overdue_tasks,<br/>draft_stakeholder_update, draft_followup_email, create_task_note]
+  A --> C{coverage_check<br/>every overdue task + every client question has a draft?}
+  C -- no --> A
+  C -- yes --> F[fan-out: one approval per draft<br/>interrupt and wait, checkpointed in Postgres]
+  F -->|human approves in web or Slack| O[outbox: idempotency key + Redis lock]
+  O --> Q[QStash worker, retries] --> M[(Gmail / sandbox mailbox)]
+  F -->|human rejects + reason| FB[(feedback, used by the next run)]
+  A & F & O --> TR[(trace_events + audit_log)]
+```
+
+- **LangGraph** runs the agent loop. Each draft gets its own `interrupt()`. The run is
+  checkpointed in Postgres and resumed per draft, from the web or Slack, by whoever
+  decides it.
+- **Draft tools only propose.** They validate against the real data: recipients must be
+  known contacts, follow-ups go only to the task's owner, client updates only to
+  clients. Nothing in the agent can send.
+- **Facts are code, judgement is the model.** Messy dates (`25/11/2026`, `Nov 23`, `EOW`,
+  `Dec 28` read in January), statuses (`Done ✅`) and owners (`Marco (freelance)`,
+  `Client - Dana`) are normalised deterministically. The model decides who to write to
+  and what to say.
+- **Exactly-once sends.** Each approved draft has an idempotency key and a deterministic
+  `Message-ID`. The worker takes a Redis lock. If a retry finds the row half-sent, it asks
+  the mail provider whether that Message-ID already exists before sending, so a crash
+  between "delivered" and "recorded" never produces a second email.
+- **Prompt-injection safe by construction.** Tracker cells and email bodies are fenced as
+  untrusted data. Even if the model were fooled, the draft tools reject unknown
+  recipients, and nothing is sent without a human.
+
+### Stack
+
+| Layer | Choice |
+|---|---|
+| Agent | Python 3.12, LangGraph (interrupts, Postgres checkpointer) |
+| LLM | Gemini (free tier) with an automatic fallback chain; provider is a config switch, so Claude or Ollama work too |
+| API | FastAPI on Vercel Python functions |
+| State | Postgres (Supabase): checkpoints, proposals, outbox, audit, traces |
+| Locks, limits, schedule | Upstash Redis + QStash |
+| Approvals | Slack (Bolt) and a Next.js web view |
+| Web | Next.js 16, Tailwind, Motion |
+| Tracing | Own `trace_events` (public Trace page) + Langfuse (optional) |
+| CI | GitHub Actions: tests, 25-scenario eval replay, web build; live evals nightly |
+
+---
+
+## Proof
+
+| Claim | How it's checked |
+|---|---|
+| A correct draft for every overdue task | `coverage_check` node, plus eval scenarios 01–07 and 14–17 |
+| Exactly one email, even after killing the worker mid-send | `make kill-test` (real `os._exit` after delivery, restart, QStash retry) and eval scenarios 23–25 |
+| Nothing is sent without approval | Every eval asserts the outbox is empty before any decision |
+| Rejections change the next run | Eval scenarios 18–19 |
+| Injected instructions are ignored | Eval scenarios 20–21 |
+| Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
+
+```text
+$ make kill-test
+▶ Running the agent on the demo tracker…
+✓ 3 drafts. Approving the stakeholder_update to Dana Whitfield
+💥 worker exited with code 1 after the provider accepted the email
+↻ worker restarted; waiting for QStash to retry…
+✓ outbox: sent · deliveries: 1 · duplicates: 0
+✓ manual retry: Already sent, skipped safely
+PASS: killed mid-send, restarted, exactly one email.
+```
+
+**The eval suite** (`backend/evals/`) has 25 YAML scenarios: overdue tasks, messy dates,
+ambiguous or missing owners, missing data, clients asking for status, finished work,
+learning from rejections, prompt injection, an empty tracker, and three idempotency
+cases. Every check is deterministic; no LLM grades another LLM. PRs run them in replay
+mode from recorded responses (no API key, 2 seconds). `main` and a nightly job run them
+live against the model.
+
+---
+
+## Run it locally
+
+```bash
+cp .env.example .env              # add GOOGLE_API_KEY (free at aistudio.google.com)
+make up                           # Postgres, Redis (+ REST emulator), QStash dev server
+make migrate
+make api                          # http://localhost:8000
+cd web && pnpm install && pnpm dev  # http://localhost:3000
+make test                         # unit + integration tests
+make evals-replay                 # 25 scenarios, recorded
+make evals                        # 25 scenarios, live model
+make kill-test                    # the duplicate-send proof
+```
+
+---
+
+## Cost
+
+| | Per run | Per 100 runs |
+|---|---|---|
+| Gemini free tier (demo default) | $0.00 | $0.00 |
+| Same tokens at paid Flash-Lite rates (~11K tokens/run) | ≈ $0.0045 | ≈ $0.45 |
+| Hosting (Vercel Hobby, Supabase, Upstash, QStash free tiers) | $0 | $0 |
+
+The public demo has three guards: Cloudflare Turnstile and a per-IP limit on **Run now**,
+and a daily request budget in Redis. When the budget is spent, the demo replays a
+recorded run (approvals, outbox and trace stay live) and points to the video.
+
+---
+
+## Handover
+
+- **Setup for a real agency:** `docs/SETUP.md` (accounts, keys, Slack manifest, Google OAuth).
+  The ops lead signs in at `/admin`, connects Gmail + the tracker sheet, lists the
+  people the agent may email, maps Slack IDs, and sets the daily schedule.
+- **Change the model:** `LLM_PROVIDER` / `LLM_MODEL` / `LLM_FALLBACKS`. For client work,
+  `anthropic:claude-…` works through the same interface (`uv add langchain-anthropic`).
+- **Add a tool:** add the schema in `tools/agent_tools.py`, handle it in `graph.tools`,
+  and add an eval scenario for it.
+- **Where things live:** `backend/src/opsagent/graph/` (agent), `outbox/` (exactly-once),
+  `slack/`, `connectors/`, `evals/`; `web/components/` (UI).
+- **Out of scope by design:** autonomous sending, multi-tenant SaaS and billing, voice, mobile.

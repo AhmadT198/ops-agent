@@ -15,7 +15,7 @@
       "arguments": "{}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_1364553719295682871": "EpYBCpMBAVjVB3t5IT3n9ABCto1HOseSr1HhGC98jM0SSIWCd1a/ECCOlidzwdyFF2eWnpq3LOLOEB7Pc7NfiwSGpm9Hx6a4L9D8jHMlojE+DSYfQkCxBGU0yopzCsEb1F2UESivzEXxRvw2ydiPpCaX45znJKADATl/sHIGDghghroq8RwqXOJMpqmeJCfX8nXjKFobgnri"
+      "call_3233394641416703716": "EpYBCpMBAVjVB3t559xhPOFiBj04I9pj/28Ik951Gd0LIyPDUtdOn75AAom2Ylxr8zdnZ49J1Bsx3a0gn1scIurDlGsA+8DDn0ad0mjBPpp336K6uxnqoGhUnneaUQiu0/S19tJS7eFcdulAB6MTZf80NRdm/nsbiUek4KkM3FP+doZoAfQIU56HeyenzdJ9EltL53fcdSRw"
      }
     },
     "response_metadata": {
@@ -27,26 +27,26 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f67-deba-7704-88b0-0e9f505cb604-0",
+    "id": "lc_run--01a21f75-9089-7304-8809-06b6dbf92ea2-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_1364553719295682871",
+      "id": "call_3233394641416703716",
       "type": "tool_call"
      },
      {
       "name": "summarize_project",
       "args": {},
-      "id": "call_1364553719295684548",
+      "id": "call_3233394641416701665",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1592,
+     "input_tokens": 1713,
      "output_tokens": 24,
-     "total_tokens": 1616,
+     "total_tokens": 1737,
      "input_token_details": {
       "cache_read": 0
      }
@@ -60,10 +60,10 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"subject\": \"Status update: Hero copy (T-1)\", \"reason\": \"Follow up with Priya Raman regarding overdue task T-1 due Wed 25 Nov.\", \"body\": \"Hi Priya,\\\\n\\\\nI hope you are doing well. I wanted to check in on the Hero copy task (T-1), which was originally due on Wed 25 Nov and is currently in progress.\\\\n\\\\nCould you please let me know the current status and provide a new realistic date for when we can expect this to be completed?\\\\n\\\\nThanks,\\\\nJordan Lee\", \"to_name\": \"Priya Raman\", \"task_ids\": [\"T-1\"]}"
+      "arguments": "{\"subject\": \"Status update on Hero copy (due Wed 25 Nov)\", \"task_ids\": [\"T-1\"], \"body\": \"Hi Priya,\\n\\nI am following up on Hero copy, which was due on Wed 25 Nov. Could you please give me a status update on this and let me know when we can realistically expect it to be finished?\\n\\nBest,\\nJordan Lee\", \"to_name\": \"Priya Raman\", \"reason\": \"Drafting a follow-up email to Priya Raman regarding overdue task T-1 (Hero copy, due Wed 25 Nov).\"}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_6621223297557525012": "EpYBCpMBAVjVB3sRK4u3xO5dFfwmK8tamnb5MrAMu7v8dtwshd3US/RYAlcZg/8lS4G2pk5zun7NNYT8vIDtaXE/qKWwPbaQqe0+L/dyZHUQsw/vQ0X+d5A11Mppet+A9rToumImQj2jKIHTRXq9AnN36mWgG9gK70yP/3Y1Mzenel/LdA1yZfhg5Je4br/lAVhIlVQFZh1C"
+      "call_1872385434046106037": "EpYBCpMBAVjVB3tlKXs5jyxxmwmb9j5GA6KAcrC4TuTMUF9ouQUDu5HLAb/mLPMVg9ynk+0Ez+tfdg0gKx9gkMQi9QklhFuzl0pllw+0RKXon0woH9ZP8Jb8K5GbLyIj2xC6KfMyuvnDA07CJRjA0AbB8Tr0yswrr/ftJ6q9oz46Nq/vGT97pRfF82mr01125CtXaTHMt58p"
      }
     },
     "response_metadata": {
@@ -75,28 +75,28 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f67-e283-7189-b065-e8558aeefaed-0",
+    "id": "lc_run--01a21f75-943d-7450-af26-8e5808cf81e7-0",
     "tool_calls": [
      {
       "name": "draft_followup_email",
       "args": {
-       "subject": "Status update: Hero copy (T-1)",
-       "reason": "Follow up with Priya Raman regarding overdue task T-1 due Wed 25 Nov.",
-       "body": "Hi Priya,\\n\\nI hope you are doing well. I wanted to check in on the Hero copy task (T-1), which was originally due on Wed 25 Nov and is currently in progress.\\n\\nCould you please let me know the current status and provide a new realistic date for when we can expect this to be completed?\\n\\nThanks,\\nJordan Lee",
-       "to_name": "Priya Raman",
+       "subject": "Status update on Hero copy (due Wed 25 Nov)",
        "task_ids": [
         "T-1"
-       ]
+       ],
+       "body": "Hi Priya,\n\nI am following up on Hero copy, which was due on Wed 25 Nov. Could you please give me a status update on this and let me know when we can realistically expect it to be finished?\n\nBest,\nJordan Lee",
+       "to_name": "Priya Raman",
+       "reason": "Drafting a follow-up email to Priya Raman regarding overdue task T-1 (Hero copy, due Wed 25 Nov)."
       },
-      "id": "call_6621223297557525012",
+      "id": "call_1872385434046106037",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1892,
-     "output_tokens": 156,
-     "total_tokens": 2048,
+     "input_tokens": 2041,
+     "output_tokens": 140,
+     "total_tokens": 2181,
      "input_token_details": {
       "cache_read": 0
      }
@@ -109,9 +109,9 @@
     "content": [
      {
       "type": "text",
-      "text": "I have drafted a follow-up email to Priya Raman regarding the overdue Hero copy task.",
+      "text": "I have prepared a follow-up email draft for Priya Raman regarding the overdue task \"Hero copy\".",
       "extras": {
-       "signature": "EpYBCpMBAVjVB3sED6i/tdKEp7K8nGCEtxZ5dZYuiPEuMQPfwIiq4WJlIaQGTWdkv0kn9ob0fC3paokq1zqIXH1rYY/ADgC5g1XshhB+GWoiR42mGu2hYo3tr2lmjVSq8YdQV6+xvQeNHr6bsqugZUwp2D1Xa+B35+e7Wdd400lOTuDNKrL6YMdC/p4RiGwpK/dY6/PArYeA"
+       "signature": "EpYBCpMBAVjVB3v2tQu23MIG1I2YaY3t7auyO07uH/EEHjBS52Fh2tG6j16dVa4bk4Ru4RwixKJ2adaWARztHBH13SiKhhb/yDrj0izOkr9S0Zo6Xqs9ZIuGuvnmx4XUyzzPex8+GOB/ANHqKygn5YieRiCZPt5Rc1xj7SWLH0s3KkPmfO2vupemUD0RpiwA19/bJOE0s8gG"
       }
      }
     ],
@@ -125,13 +125,13 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f67-e96c-70bf-b9e3-1771a7e4fb8b-0",
+    "id": "lc_run--01a21f75-9b53-7162-9bc9-d718f9cdcddd-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 2096,
-     "output_tokens": 18,
-     "total_tokens": 2114,
+     "input_tokens": 2229,
+     "output_tokens": 20,
+     "total_tokens": 2249,
      "input_token_details": {
       "cache_read": 0
      }

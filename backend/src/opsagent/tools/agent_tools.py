@@ -138,7 +138,9 @@ def run_summarize_project(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
         "total_tasks": len(tasks),
         "by_status": by_status,
         "overdue_ids": [t.id for t in overdue(tasks)],
-        "due_next_7_days": [{"id": t.id, "title": t.title, "due": t.due.isoformat()} for t in upcoming if t.due],
+        "due_next_7_days": [
+            {"id": t.id, "title": t.title, "due": t.due.isoformat(), "due_display": due_display(t)} for t in upcoming if t.due
+        ],
         "needs_attention": problems,
         "clients_waiting_for_reply": client_questions(ctx),
     }
@@ -155,6 +157,11 @@ def run_find_overdue_tasks(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
             )
         ]
         items.append({**_task_brief(t), "needs_attention": needs_attention(t), "related_threads": related})
+    upcoming = [
+        {"id": t.id, "title": t.title, "owner": t.owner, "due_display": due_display(t), "status": t.status}
+        for t in tasks
+        if t.due and t.status != "done" and 0 <= (t.due - ctx.as_of).days <= 14
+    ]
     attention = [
         {"id": t.id, "title": t.title, "problem": p}
         for t in tasks
@@ -166,6 +173,7 @@ def run_find_overdue_tasks(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
         "count": len(items),
         "overdue": items,
         "other_tasks_needing_attention": attention,
+        "upcoming_next_14_days": upcoming,
         "clients_waiting_for_reply": client_questions(ctx),
     }
 

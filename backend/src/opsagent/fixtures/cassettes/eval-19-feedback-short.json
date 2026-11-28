@@ -15,7 +15,7 @@
       "arguments": "{}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_10876157145431064204": "EpYBCpMBAVjVB3t7GPdbIxMgkv1SB/5N13CNKy11dg8HENtfO49VrfioiGpIhxnDIZ5/UoUYK+gasXf8xrJuPOq4tITGiDgRYhfF8PhAWrKAtyd0UgEazLlKUeHVXEJhxSe6TDZpENjYoihD3q877390tAs5E8IR+PkDCdDg7crbsyFpFE7fpf7dLuZuN7CR87Fr4ytw2s2u"
+      "call_1580437551315741780": "EpYBCpMBAVjVB3s1XmuBhfjsfVDOUMCpsg2ss2r3fR5cwihQwv2kXKeii1ninQPb1iiOo3NBOZWkW0dXwZTlOr2uzvWHU+Ocfc86L+hOl55AcIffPzK1/uu1aVp+uhHe4jdEb9o5KZ8SP9jwZLtjFwPrQRHq64CHAPrjlJ5YEKSvjZwfMt3kIPlWJmsFAeNjBqMN/LkEaNcy"
      }
     },
     "response_metadata": {
@@ -27,20 +27,20 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f67-a516-72f8-b4f9-44d93d699387-0",
+    "id": "lc_run--01a21f75-5753-70b9-af89-a1c965a33f56-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_10876157145431064204",
+      "id": "call_1580437551315741780",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1616,
+     "input_tokens": 1737,
      "output_tokens": 13,
-     "total_tokens": 1629,
+     "total_tokens": 1750,
      "input_token_details": {
       "cache_read": 0
      }
@@ -54,10 +54,10 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"subject\": \"Follow-up: Hero copy due Wed 25 Nov\", \"to_name\": \"Priya Raman\", \"task_ids\": [\"T-1\"], \"body\": \"Hi Priya,\\n\\nCould you please give me a status update on Hero copy, which was due on Wed 25 Nov? Let me know when we can expect it and propose a new realistic date.\\n\\nBest,\\nJordan Lee\", \"reason\": \"Task T-1 (Hero copy) was due on Wed 25 Nov and is overdue, so I am following up with its owner, Priya Raman.\"}"
+      "arguments": "{\"body\": \"Hi Priya,\\n\\nChecking in on Hero copy, which was due Wed 25 Nov. Could you let me know the status and share a new realistic date?\\n\\nBest,\\nJordan Lee\", \"reason\": \"Following up with Priya Raman regarding overdue task T-1 (due Wed 25 Nov) because it is past due.\", \"to_name\": \"Priya Raman\", \"subject\": \"Status update on Hero copy\", \"task_ids\": [\"T-1\"]}"
      },
      "__gemini_function_call_thought_signatures__": {
-      "call_16102618886111556635": "EpYBCpMBAVjVB3sfJIpAmuemdn3X4cdczJE3rxxXPNRydetuWQuRzvvBPom1W9WNv1vUCDb/NP/gMtPlCmzvVOdXEGmQRKfHYcrVXt94oz3A3lo8gQwgtpPwiZ4PXh1gbjL5N1pFnguaALKOyeVFv0A2l1Eb5OUQjEQ7IrZNVbEIRBhFqQPoRKHXV8fxSTkv82EQCGLbWcQR"
+      "call_9707331044307271392": "EpYBCpMBAVjVB3s3Wh6J9Main5Ybeatxr3PhEzYr2YWZwYps+qLU+H40+CSnjBJnOFQGG5ADlzmkd6zUviqV3Kp9Vey9dJvEvNhyS4NPYgfkrQHEqmG+y4TC6CGCSZkkdbN6gJemoF1AXaaClnmjq5Bii/TaokFhjRSuqgja4RLdtHb8cC0srPF2v7Xeulyy0gpabzmpH/uv"
      }
     },
     "response_metadata": {
@@ -69,28 +69,28 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f67-ab04-75a8-8104-4570cd8d228a-0",
+    "id": "lc_run--01a21f75-5b4c-76a8-9b9a-143834bb3bb1-0",
     "tool_calls": [
      {
       "name": "draft_followup_email",
       "args": {
-       "subject": "Follow-up: Hero copy due Wed 25 Nov",
+       "body": "Hi Priya,\n\nChecking in on Hero copy, which was due Wed 25 Nov. Could you let me know the status and share a new realistic date?\n\nBest,\nJordan Lee",
+       "reason": "Following up with Priya Raman regarding overdue task T-1 (due Wed 25 Nov) because it is past due.",
        "to_name": "Priya Raman",
+       "subject": "Status update on Hero copy",
        "task_ids": [
         "T-1"
-       ],
-       "body": "Hi Priya,\n\nCould you please give me a status update on Hero copy, which was due on Wed 25 Nov? Let me know when we can expect it and propose a new realistic date.\n\nBest,\nJordan Lee",
-       "reason": "Task T-1 (Hero copy) was due on Wed 25 Nov and is overdue, so I am following up with its owner, Priya Raman."
+       ]
       },
-      "id": "call_16102618886111556635",
+      "id": "call_9707331044307271392",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 1822,
-     "output_tokens": 139,
-     "total_tokens": 1961,
+     "input_tokens": 1962,
+     "output_tokens": 117,
+     "total_tokens": 2079,
      "input_token_details": {
       "cache_read": 0
      }
@@ -103,10 +103,7 @@
     "content": [
      {
       "type": "text",
-      "text": "I have prepared a follow-up email to Priya Raman regarding the overdue Hero copy task.",
-      "extras": {
-       "signature": "EpYBCpMBAVjVB3uITOMcSeq9xqEb2Fg9GtfTlf8Ko5rlCtT6jUec3nSBC/iK1DGFAbWoio4iLn4TVL9GmlLqPlNB9y5bEJ/OizGb8Xu/OJaA09Z0G2rVR4RPbgNS1yMGAEqMpcDW9Ui0MMmtSqPPSzqaPeQe0NmKDWF5xA7DydlITkG+ArnNV8yY3awuNo+vpnWMQEDz2tBk"
-      }
+      "text": "Status update drafts have been prepared for Priya Raman covering the overdue task."
      }
     ],
     "additional_kwargs": {},
@@ -119,13 +116,13 @@
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f67-b147-7181-85a4-bc94206987ab-0",
+    "id": "lc_run--01a21f75-6099-7412-893a-279865d7aaac-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 2007,
-     "output_tokens": 18,
-     "total_tokens": 2025,
+     "input_tokens": 2126,
+     "output_tokens": 14,
+     "total_tokens": 2140,
      "input_token_details": {
       "cache_read": 0
      }

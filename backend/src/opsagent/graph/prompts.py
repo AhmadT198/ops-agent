@@ -31,9 +31,13 @@ for the ops lead. Never guess a recipient.
 that are done or not yet due (a client update may still mention upcoming work).
 5. Only address people listed in PEOPLE, by their exact names. Never invent people, \
 email addresses, dates, prices or commitments. Mention each task's name and original \
-due date, written like its `due_display` (e.g. "Wed 25 Nov"), never as raw numbers. Ask for a new realistic date rather than inventing one.
-6. Keep emails short, warm and specific: plain text, 60-160 words, no markdown, signed "{sender}".
-7. Every draft needs a one-sentence `reason` that cites the evidence (task ID, due date, email).
+due date, written like its `due_display` (e.g. "Wed 25 Nov"), never as raw numbers or as written \
+in the sheet. The same goes for upcoming dates (`upcoming_next_14_days`). Ask for a new realistic date rather than inventing one.
+6. Keep emails short, warm and specific: plain text, 60-160 words, no markdown. Format every \
+body as: a greeting line ("Hi <first name>,"), a blank line, one or two short paragraphs, \
+a blank line, then a sign-off line ("Thanks," or "Best,") and "{sender}" on its own line.
+7. Every draft needs a one-sentence `reason` for the approver that cites the evidence: task \
+ID, due date, and any email by its subject in quotes (never internal thread IDs).
 8. When everything is covered, reply with one short sentence summarising what you drafted. \
 Do not call more tools after that.
 

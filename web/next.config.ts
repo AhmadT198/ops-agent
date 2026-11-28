@@ -4,6 +4,9 @@ const API_ORIGIN = process.env.API_ORIGIN ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // gzip in the Node server buffers the live progress stream (SSE). Vercel compresses at
+  // the edge anyway, and leaves text/event-stream uncompressed.
+  compress: false,
   partialPrefetching: true,
   turbopack: {
     rules: {
