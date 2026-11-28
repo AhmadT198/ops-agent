@@ -3,7 +3,31 @@
 [![CI](https://github.com/AhmadT198/ops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmadT198/ops-agent/actions/workflows/ci.yml)
 [![Evals (live model)](https://github.com/AhmadT198/ops-agent/actions/workflows/evals.yml/badge.svg)](https://github.com/AhmadT198/ops-agent/actions/workflows/evals.yml)
 
-**Live demo:** https://ops-agent-two.vercel.app · **2-minute video:** _link added at release_ · No login needed.
+An AI assistant that reads a small agency's messy project tracker and client emails, works
+out what slipped, and drafts the client update and the follow-ups. **It never sends
+anything without a human click**, and an approved email goes out exactly once, even if
+the worker crashes mid-send.
+
+**[Try the live demo](https://ops-agent-two.vercel.app)** (no login, about a minute) ·
+**[Watch the 90-second video](https://ops-agent-two.vercel.app/video)**
+
+[![The 90-second tour](web/public/video-poster.jpg)](https://ops-agent-two.vercel.app/video)
+
+## Try it in a minute
+
+1. Open the demo and click **Run now**. Watch the agent read the tracker, find the 3
+   overdue tasks and draft.
+2. **Approvals:** a client update and two follow-ups, each with *why* it was drafted.
+   **Edit** one (tracked changes), **Approve** two, **Reject** one with a reason.
+   Tick *Simulate worker crash mid-send* before approving to see the recovery.
+3. **Outbox:** each approved email shows `1 delivery`. Click **Retry send** and you get
+   *"Already sent, skipped safely"*.
+4. **Runs & trace:** every tool call with its input and output, every model decision,
+   and who approved what. The run ends on **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
+
+| Approvals with tracked changes | Outbox: exactly once | Trace |
+|---|---|---|
+| ![Approvals](docs/img/approvals.png) | ![Outbox](docs/img/outbox.png) | ![Trace](docs/img/trace.png) |
 
 ---
 
@@ -34,29 +58,6 @@ changes anything without a human click**:
 task in about 6 seconds, for **$0.00** on the Gemini free tier (≈ **$0.0045 per run** at
 paid rates, about **$0.45 per 100 runs**). The 25-scenario eval suite passes in CI, and a
 kill-the-worker test proves there are no duplicate sends.
-
-![Today's ops run](docs/img/today.png)
-
----
-
-## Try the demo
-
-1. Open the demo and click **Run now**. Watch the agent read the tracker, find the 3
-   overdue tasks and draft.
-2. **Approvals:** a client update and two follow-ups, each with *why* it was drafted.
-   **Edit** one (tracked changes), **Approve** two, **Reject** one with a reason.
-   Tick *Simulate worker crash mid-send* before approving to see the recovery.
-3. **Outbox:** each approved email shows `1 delivery`. Click **Retry send** and you get
-   *"Already sent, skipped safely"*.
-4. **Runs & trace:** every tool call with its input and output, every model decision,
-   and who approved what.
-5. The run ends on the summary: **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
-
-The same cards arrive in **Slack** (`/ops run`) with the same Approve / Edit / Reject buttons.
-
-| Approvals with tracked changes | Outbox: exactly once | Trace |
-|---|---|---|
-| ![Approvals](docs/img/approvals.png) | ![Outbox](docs/img/outbox.png) | ![Trace](docs/img/trace.png) |
 
 ---
 
@@ -103,7 +104,7 @@ flowchart LR
 | API | FastAPI on Vercel Python functions |
 | State | Postgres (Supabase): checkpoints, proposals, outbox, audit, traces |
 | Locks, limits, schedule | Upstash Redis + QStash |
-| Approvals | Slack (Bolt) and a Next.js web view |
+| Approvals | Next.js web view (public demo) and Slack (Bolt: `/ops run`, the same Approve / Edit / Reject buttons) |
 | Web | Next.js 16, Tailwind, Motion |
 | Tracing | Own `trace_events` (public Trace page) + Langfuse (optional) |
 | CI | GitHub Actions: tests, 25-scenario eval replay, web build; live evals nightly |
@@ -139,6 +140,27 @@ cases. Every check is deterministic; no LLM grades another LLM. PRs run them in 
 mode from recorded responses (no API key, 2 seconds). `main` and a nightly job run them
 live against the model.
 
+## What broke, and how I fixed it
+
+The suite is green because of these, not in spite of them. Each one was a real failure
+during the build, and each now has a test or an eval guarding it.
+
+| What broke | How it showed up | Fix | Guarded by |
+|---|---|---|---|
+| A crashed send stayed stuck in `sending` | `make kill-test`: the dead worker's 60 s Redis lock outlived every QStash retry, so the retries bounced off the lock until they ran out | 10 s lock, exponential retry backoff (4 s, 8 s, 16 s…), so a retry lands after the lock expires and reconciles by Message-ID | kill test, evals 23–24 |
+| Two people approving the same draft at once both got "OK" | eval 25 (two approvals racing) failed | Only the same person can re-submit a decision; anyone else gets a conflict | eval 25 |
+| The model drafted things nobody needed: notes for healthy tasks, follow-ups to people who didn't own the task | live eval runs | Scope rules in the draft tools: follow-ups only to the task's owner and only when overdue, client updates only to clients. The model gets the rejection back and corrects itself | evals 08–13, 16–17 |
+| A client asked "where are we?" with nothing overdue, and got no reply | eval 15 failed | `coverage_check` now requires a client update for every unanswered client question | evals 14–15 |
+| A live eval failed for a reason unrelated to the agent | eval 06: Gemini returned 503 and the fallback model wasn't reachable | Fixed the fallback chain and timeouts. The runner retries infrastructure errors only, never a wrong answer | `evals.yml` |
+| Live progress arrived all at once in production | manual check on the deployed site | The Next.js server's gzip was buffering the event stream; compression is off (`next.config.ts`) | manual check |
+
+**Reliability, not one lucky run.** The live suite was run 5 times back to back
+(28 November 2026): **125 / 125 scenario runs passed**. Along the way Gemini's free tier
+was unavailable 4 times (the runner waited and retried, which never retries a wrong
+answer), and in 19 of 110 model-driven scenarios the primary model was overloaded and the
+fallback model did the work. The scenarios passed either way. Cost at paid rates:
+≈ $0.05 per full suite run.
+
 ---
 
 ## Run it locally
@@ -165,9 +187,10 @@ make kill-test                    # the duplicate-send proof
 | Same tokens at paid Flash-Lite rates (~11K tokens/run) | ≈ $0.0045 | ≈ $0.45 |
 | Hosting (Vercel Hobby, Supabase, Upstash, QStash free tiers) | $0 | $0 |
 
-The public demo has three guards: Cloudflare Turnstile and a per-IP limit on **Run now**,
-and a daily request budget in Redis. When the budget is spent, the demo replays a
-recorded run (approvals, outbox and trace stay live) and points to the video.
+The public demo is guarded by a per-IP limit on **Run now** and a daily request budget in
+Redis. When the budget is spent, the demo says so and replays a recorded run (approvals,
+outbox and trace stay live). Cloudflare Turnstile is wired in and switches on when its
+keys are set.
 
 ---
 

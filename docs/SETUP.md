@@ -32,20 +32,21 @@ data only.
 ## 3. Supabase (Postgres)
 
 1. **https://supabase.com** → **Start your project** → sign in with GitHub.
-2. **New project**. Pick a region close to Vercel's `iad1` (e.g. *East US*), and save the
-   database password somewhere safe.
-3. When it's ready, click **Connect** (top bar) → **Connection string**:
-   - copy the **Transaction pooler** URI (port **6543**) → `DATABASE_URL`
-   - copy the **Session pooler** URI (port **5432**) → `DATABASE_URL_DIRECT` (used for migrations)
-   - replace `[YOUR-PASSWORD]` in both.
-4. The anon/service-role API keys are **not** needed; the backend talks to Postgres directly.
+2. **New project**. Pick the region your Vercel API function runs in (this repo uses `fra1`,
+   so *Central EU (Frankfurt)*), and save the database password somewhere safe.
+3. When it's ready, click **Connect** (top bar) → **Connection string** → **Session pooler**
+   (port **5432**, works over IPv4 from Vercel). Use it for both `DATABASE_URL` and
+   `DATABASE_URL_DIRECT`, with `[YOUR-PASSWORD]` replaced.
+4. Sharing the Supabase project with another app? Set `DB_SCHEMA=opsagent` and every
+   table lives in its own schema; nothing in `public` is touched.
+5. The anon/service-role API keys are **not** needed; the backend talks to Postgres directly.
 
 Free projects pause after 7 idle days; the `keepalive.yml` workflow pings the API every 2 days.
 
 ## 4. Upstash (Redis + QStash)
 
 1. **https://console.upstash.com** → sign in.
-2. **Redis** → **Create database** → name `ops-agent`, region **us-east-1** → Create.
+2. **Redis** → **Create database** → name `ops-agent`, region **eu-central-1** (same region as the database) → Create.
    Under **REST API**, copy:
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
@@ -62,7 +63,7 @@ The *management API key* (a UUID under Account → Management API) is **not** us
 1. Create a free workspace for the public sandbox: **https://slack.com/get-started** →
    *Create a new workspace* (e.g. "Ops Agent Demo").
 2. **https://api.slack.com/apps** → **Create New App** → **From a manifest** → pick the workspace →
-   paste `infra/slack-manifest.yaml`, after replacing `YOUR-DOMAIN` with the deployed web domain.
+   paste `infra/slack-manifest.yaml` (its URLs point at the deployed API; change them for your own deploy).
 3. **Install to Workspace** → Allow.
 4. Copy:
    - **OAuth & Permissions** → *Bot User OAuth Token* (`xoxb-…`) → `SLACK_BOT_TOKEN`
@@ -82,7 +83,7 @@ The *management API key* (a UUID under Account → Management API) is **not** us
 4. **Credentials → Create credentials → OAuth client ID** → *Web application*:
    - Authorized redirect URIs:
      - `http://localhost:3000/api/auth/google/callback`
-     - `https://YOUR-DOMAIN/api/auth/google/callback`
+     - `https://ops-agent-two.vercel.app/api/auth/google/callback` (your web domain)
    - copy **Client ID** → `GOOGLE_OAUTH_CLIENT_ID`, **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`.
 5. **Credentials → Create credentials → API key** → *Edit* → restrict to **Google Sheets API**
    → `GOOGLE_SHEETS_API_KEY` (only used to read the public sample sheet).
