@@ -9,9 +9,9 @@ anything without a human click**, and an approved email goes out exactly once, e
 the worker crashes mid-send.
 
 **[Try the live demo](https://ops-agent-two.vercel.app)** (no login, about a minute) ·
-**[Watch the 90-second video](https://ops-agent-two.vercel.app/video)**
+**[Watch the 2-minute video](https://ops-agent-two.vercel.app/video)**
 
-[![The 90-second tour](web/public/video-poster.jpg)](https://ops-agent-two.vercel.app/video)
+[![The 2-minute tour](web/public/video-poster.jpg)](https://ops-agent-two.vercel.app/video)
 
 ## Try it in a minute
 

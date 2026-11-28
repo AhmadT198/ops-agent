@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "Ops Agent: 90-second demo video" };
+export const metadata: Metadata = { title: "Ops Agent: 2-minute demo video" };
 
 export default function VideoPage() {
   return (
     <div className="space-y-6">
-      <h1 className="text-4xl font-semibold tracking-tight">The 90-second tour</h1>
+      <h1 className="text-4xl font-semibold tracking-tight">The 2-minute tour</h1>
       <p className="text-lg text-muted max-w-2xl">
         A run from start to finish: messy tracker in, three drafts out, a crash mid-send with no duplicate email, and the
         trace of who approved what.

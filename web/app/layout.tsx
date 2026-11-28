@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main className="flex-1 w-full max-w-5xl mx-auto px-6 pb-24 pt-10">{children}</main>
           <footer className="text-center text-xs text-faint pb-8 space-y-2">
             <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 text-sm whitespace-nowrap">
-              <a className="text-muted hover:text-accent" href="/video">Watch the 90-second video</a>
+              <a className="text-muted hover:text-accent" href="/video">Watch the 2-minute video</a>
               <a className="text-muted hover:text-accent" href={REPO}>Code on GitHub</a>
               <a className="text-muted hover:text-accent" href="https://github.com/AhmadT198">Built by Ahmad Tamer</a>
             </p>

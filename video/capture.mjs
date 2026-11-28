@@ -18,7 +18,10 @@ const BASE = process.env.BASE ?? "http://localhost:3000";
 const SLACK_URL = process.env.SLACK_URL; // optional: a channel in the Slack sandbox
 const GMAIL_URL = process.env.GMAIL_URL; // optional: the recipient inbox / sent message
 const CI_URL = process.env.CI_URL; // optional: GitHub Actions run page
-const PROFILE = process.env.PROFILE; // persistent profile with Slack/Gmail signed in
+const PROFILE = process.env.PROFILE; // persistent Chrome profile with Slack/Gmail signed in
+const COOKIES = process.env.COOKIES; // optional JSON file: cookies to preset (e.g. a passed bot check)
+// Words to blur on third-party pages (Slack, Gmail): names, addresses. Comma-separated.
+const BLUR = (process.env.BLUR_TERMS ?? "").split(",").map((t) => t.trim()).filter(Boolean);
 const W = 1600, H = 900;
 const work = join(here, "work");
 mkdirSync(join(work, "video"), { recursive: true });
@@ -54,10 +57,68 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function main() {
   const opts = { viewport: { width: W, height: H }, recordVideo: { dir: join(work, "video"), size: { width: W, height: H } } };
   const ctx = PROFILE
-    ? await chromium.launchPersistentContext(resolve(PROFILE), { headless: true, ...opts })
+    ? await chromium.launchPersistentContext(resolve(PROFILE), {
+        headless: true, channel: "chrome", ...opts,
+        // keep the OS keyring so the profile's sign-ins can be read
+        ignoreDefaultArgs: ["--password-store=basic", "--use-mock-keychain", "--enable-automation"],
+      })
     : await (await chromium.launch()).newContext(opts);
+  if (COOKIES) await ctx.addCookies(JSON.parse(readFileSync(COOKIES, "utf8")));
+  // Blur personal details on Slack and Gmail from the first paint: every element whose own text
+  // or label contains a BLUR term, plus avatars and Gmail's label sidebar.
+  if (BLUR.length) await ctx.addInitScript(({ terms, rules }) => {
+    const host = location.hostname;
+    const extra = host.endsWith("slack.com") ? rules.slack : host === "mail.google.com" ? rules.gmail : null;
+    if (!extra) return;
+    const hit = (t) => !!t && terms.some((w) => t.toLowerCase().includes(w.toLowerCase()));
+    const apply = () => {
+      if (!document.body) return;
+      // blur only the matching words: wrap each match in its own blurred span
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const found = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement && !n.parentElement.dataset.blurred && hit(n.nodeValue)) found.push(n);
+      }
+      for (const n of found) {
+        const text = n.nodeValue;
+        const low = text.toLowerCase();
+        let best = null;
+        for (const w of terms) {
+          const i = low.indexOf(w.toLowerCase());
+          if (i >= 0 && (best === null || i < best[0] || (i === best[0] && w.length > best[1]))) best = [i, w.length];
+        }
+        if (!best) continue;
+        const r = document.createRange();
+        r.setStart(n, best[0]);
+        r.setEnd(n, best[0] + best[1]);
+        const span = document.createElement("span");
+        span.dataset.blurred = "1";
+        span.style.filter = "blur(6px)";
+        try { r.surroundContents(span); } catch { n.parentElement.style.filter = "blur(7px)"; }
+      }
+      for (const el of document.querySelectorAll("[title],[aria-label],[alt]")) {
+        if (hit(el.getAttribute("title")) || hit(el.getAttribute("aria-label")) || hit(el.getAttribute("alt"))) el.style.filter = "blur(7px)";
+      }
+      for (const sel of extra) for (const el of document.querySelectorAll(sel)) el.style.filter = "blur(9px)";
+    };
+    // at most one rescan per frame (requestAnimationFrame runs before the next paint)
+    let queued = false;
+    const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; apply(); }); } };
+    new MutationObserver(schedule).observe(document, { childList: true, subtree: true, characterData: true });
+    document.addEventListener("DOMContentLoaded", apply);
+  }, {
+    terms: BLUR,
+    rules: {
+      slack: ['img[src*="avatars"]', '[data-qa="message_sender_avatar"]', '[data-qa="user-button"]'],
+      gmail: ['a[aria-label^="Google Account"]', 'img[src*="googleusercontent"]', '[role="navigation"]'],
+    },
+  });
   await ctx.addInitScript(CURSOR);
-  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  // Always a new tab: a persistent profile's first tab exists before the init scripts are added
+  // and never runs them (no cursor, no blur).
+  const stale = ctx.pages();
+  const page = await ctx.newPage();
+  for (const p of stale) await p.close();
   const t0 = Date.now();
   const timeline = [];
   let pos = { x: 800, y: 450 };
@@ -112,7 +173,15 @@ async function main() {
     await page.getByTestId("summary-card").waitFor({ timeout: 90_000 });
   }, 0.3);
 
-  await scene("ready", async () => { await sleep(600); });
+  await scene("ready", async () => {
+    // the tracker now shows how each messy date was read, and what was drafted for it
+    await sleep(500);
+    const sheet = page.getByTestId("sheet");
+    const y = await sheet.evaluate((el) => el.getBoundingClientRect().top + scrollY - 160);
+    await smoothScroll(y, 1300);
+    await sleep(1800);
+    await smoothScroll(0, 900);
+  });
 
   await scene("why", async () => {
     await moveTo(page.getByRole("link", { name: /Review drafts/ }));
@@ -167,8 +236,14 @@ async function main() {
     await scene("kill", async () => { await page.goto(asset("terminal.html", "#" + encodeURIComponent(JSON.stringify(lines)))); });
   }
 
-  if (SLACK_URL) await scene("slack", async () => { await page.goto(SLACK_URL); await sleep(2500); });
-  if (GMAIL_URL) await scene("gmail", async () => { await page.goto(GMAIL_URL); await sleep(2500); });
+  if (SLACK_URL) await scene("slack", async () => {
+    await page.goto(SLACK_URL, { waitUntil: "domcontentloaded" });
+    await sleep(5000);
+  });
+  if (GMAIL_URL) await scene("gmail", async () => {
+    await page.goto(GMAIL_URL, { waitUntil: "domcontentloaded" });
+    await sleep(5000);
+  });
 
   await scene("trace", async () => {
     await page.goto(`${BASE}/runs`);

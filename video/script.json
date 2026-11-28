@@ -1,19 +1,63 @@
 {
   "title": "Ops Agent: approve-first AI operations assistant",
   "scenes": [
-    {"id": "title", "say": "This is Ops Agent, an approve-first A.I. assistant for small agencies. It turns a messy project tracker and email threads into client updates and follow-ups, and it never sends anything without a human click."},
-    {"id": "sheet", "say": "Here is today's tracker. Dates typed five different ways, owners like 'Marco, freelance', and a client asking where things are."},
-    {"id": "run", "say": "I click Run now, and you can watch it work. It reads the tracker and the threads, finds three overdue tasks, and drafts."},
-    {"id": "ready", "say": "Three drafts are ready. Nothing has been sent."},
-    {"id": "why", "say": "Each draft says why it was written, with the evidence behind it. I'll tweak the client update. My edits show as tracked changes."},
-    {"id": "decide", "say": "I approve it. I approve Marco's follow-up while simulating a worker crash mid-send. And I reject Priya's as too formal. The agent learns from that reason on the next run."},
-    {"id": "outbox", "say": "In the outbox, every email has exactly one delivery. Marco's worker crashed right after sending, and the retry found the message instead of sending it twice. Retry again: already sent, skipped safely."},
-    {"id": "kill", "say": "Same result when I really kill the worker process mid-send and restart it. One email."},
-    {"id": "slack", "optional": true, "say": "In a real team, the same cards arrive in Slack, with the same three buttons."},
-    {"id": "gmail", "optional": true, "say": "In the real setup, an approved email lands in the client's inbox once."},
-    {"id": "trace", "say": "The trace shows every tool call, every model decision, and who approved what."},
-    {"id": "summary", "say": "The run ends here. Three drafted, two approved, one rejected, zero duplicates. And on the free tier, it cost nothing."},
-    {"id": "ci", "say": "Twenty-five eval scenarios, from messy dates to prompt injection, run on every push."},
-    {"id": "end", "say": "Ops Agent. Approve first. The live demo and the code are linked below."}
+    {
+      "id": "title",
+      "say": "This is Ops Agent, an approve-first A.I. assistant for small agencies. It turns a messy project tracker and email threads into client updates and follow-ups, and it never sends anything without a human click."
+    },
+    {
+      "id": "sheet",
+      "say": "Here is today's tracker. Dates typed five different ways, owners like 'Marco, freelance', and a client asking where things are."
+    },
+    {
+      "id": "run",
+      "say": "I click Run now, and you can watch it work. It reads the tracker and the threads, finds three overdue tasks, and drafts."
+    },
+    {
+      "id": "ready",
+      "say": "Three drafts are ready, and nothing has been sent. The tracker now shows how the code read each messy date, and what was drafted for it."
+    },
+    {
+      "id": "why",
+      "say": "Each draft says why it was written, with the evidence behind it. I'll tweak the client update. My edits show as tracked changes."
+    },
+    {
+      "id": "decide",
+      "say": "I approve it. I approve Marco's follow-up while simulating a worker crash mid-send. And I reject Priya's as too formal. The agent learns from that reason on the next run."
+    },
+    {
+      "id": "outbox",
+      "say": "In the outbox, every email has exactly one delivery. Marco's worker crashed right after sending, and the retry found the message instead of sending it twice. Retry again: already sent, skipped safely."
+    },
+    {
+      "id": "kill",
+      "say": "Same result when I really kill the worker process mid-send and restart it. One email."
+    },
+    {
+      "id": "slack",
+      "optional": true,
+      "say": "In a real team, the same cards arrive in Slack, with the same three buttons."
+    },
+    {
+      "id": "gmail",
+      "optional": true,
+      "say": "Connected to a real Gmail account, an approved email arrives once. Personal details are blurred here."
+    },
+    {
+      "id": "trace",
+      "say": "The trace shows every tool call, every model decision, and who approved what."
+    },
+    {
+      "id": "summary",
+      "say": "The run ends here. Three drafted, two approved, one rejected, zero duplicates. And on the free tier, it cost nothing."
+    },
+    {
+      "id": "ci",
+      "say": "Twenty-five eval scenarios, from messy dates to prompt injection, run on every push."
+    },
+    {
+      "id": "end",
+      "say": "Ops Agent. Approve first. The live demo and the code are linked below."
+    }
   ]
 }
