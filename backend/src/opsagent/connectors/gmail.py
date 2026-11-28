@@ -44,8 +44,22 @@ def _strip_quoted(text: str) -> str:
     return "\n".join(keep).strip()
 
 
-def recent_threads(ws: dict[str, Any], days: int = 14, limit: int = 12) -> list[EmailThread]:
-    q = f"newer_than:{days}d -category:promotions -category:social -in:chats"
+def contacts_query(emails: list[str], days: int = 14) -> str | None:
+    """Gmail search for recent threads with the people on the contacts list, and nobody else.
+
+    The agent must never read the rest of the inbox: unrelated mail would go to the model and
+    into the trace. With no contacts there is nothing to read."""
+    addrs = sorted({e.strip().lower() for e in emails if e and "@" in e and " " not in e.strip()})
+    if not addrs:
+        return None
+    who = " ".join(f"from:{a} to:{a} cc:{a}" for a in addrs)
+    return f"newer_than:{days}d {{{who}}} -in:chats"
+
+
+def recent_threads(ws: dict[str, Any], emails: list[str], days: int = 14, limit: int = 12) -> list[EmailThread]:
+    q = contacts_query(emails, days)
+    if q is None:
+        return []
     with google.client(ws) as c:
         ids = c.get(f"{API}/threads", params={"q": q, "maxResults": limit}).json().get("threads", [])
         out = []

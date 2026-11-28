@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 from opsagent import db
+from opsagent.config import get_settings
 from opsagent.connectors import fixtures
 from opsagent.models import Context, Person
 
@@ -83,7 +84,12 @@ def load_context(workspace_id: str, as_of: date) -> Context:
         from opsagent.connectors import gmail, sheets
 
         rows = sheets.read_rows(ws)
-        threads = gmail.recent_threads(ws)
+        # Only threads with people on the contacts list, never the rest of the inbox. The ops
+        # lead is the mailbox owner, so "from: lead" would match all of their own mail.
+        leads = get_settings().ops_leads
+        contacts = [p.email for p in people(workspace_id)
+                    if p.email and p.role != "ops_lead" and p.email.lower() not in leads]
+        threads = gmail.recent_threads(ws, contacts)
         agency = ws["settings"].get("agency_name", ws["name"])
         sender = ws["settings"].get("sender_name", "")
     return Context(

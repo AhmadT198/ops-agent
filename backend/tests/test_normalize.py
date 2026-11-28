@@ -63,3 +63,12 @@ def test_demo_fixture_has_exactly_three_overdue():
     assert [t.id for t in overdue(tasks)] == ["T-101", "T-102", "T-103"]
     t103 = next(t for t in tasks if t.id == "T-103")
     assert t103.waiting_on_client and t103.owner == "Dana Whitfield"
+
+
+def test_gmail_reads_only_threads_with_known_contacts():
+    from opsagent.connectors.gmail import contacts_query
+
+    q = contacts_query(["Dana@Client.example", "marco@photo.example", "", "not an email"])
+    assert q == ("newer_than:14d {from:dana@client.example to:dana@client.example cc:dana@client.example "
+                 "from:marco@photo.example to:marco@photo.example cc:marco@photo.example} -in:chats")
+    assert contacts_query([]) is None  # no contacts: read nothing at all
