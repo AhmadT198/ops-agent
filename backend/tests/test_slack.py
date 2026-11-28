@@ -89,3 +89,20 @@ def test_diff_text():
 
 
 
+
+
+def test_models_down_falls_back_to_recorded_run(slack, monkeypatch):
+    from opsagent.graph import graph
+
+    def down(*_a, **_k):
+        raise RuntimeError("all models failed: 429 RESOURCE_EXHAUSTED")
+
+    monkeypatch.setattr(graph, "_invoke_with_fallbacks", down)
+    real = runs.stream_run
+    monkeypatch.setattr(runs, "execute_run", lambda run_id, mode="live", cas="", deadline=0: [
+        *real(run_id, mode, cas, deadline)] and runs.summary(run_id))
+    s = slack_app.job_run("C1", "U1")
+    head = [kw for op, kw in slack.calls if op == "update"][0]
+    assert s["drafted"] == 3 and s["trigger"] == "replay"
+    assert "recorded run" in head["text"]
+    assert len([kw for op, kw in slack.calls if op == "post" and kw.get("blocks")]) == 3

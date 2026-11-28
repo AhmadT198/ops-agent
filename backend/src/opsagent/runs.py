@@ -101,8 +101,8 @@ def stream_run(run_id: str, llm_mode: str = "live", cassette: str = "", deadline
     yield {"type": "done", **summary(run_id)}
 
 
-def execute_run(run_id: str, llm_mode: str = "live", cassette: str = "") -> dict[str, Any]:
-    for _ in stream_run(run_id, llm_mode, cassette):
+def execute_run(run_id: str, llm_mode: str = "live", cassette: str = "", deadline: float = 0) -> dict[str, Any]:
+    for _ in stream_run(run_id, llm_mode, cassette, deadline):
         pass
     return summary(run_id)
 
