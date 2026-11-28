@@ -13,7 +13,9 @@ from opsagent.config import get_settings
 
 DEMO_COOKIE = "ops_demo"
 LEAD_COOKIE = "ops_lead"
+HUMAN_COOKIE = "ops_human"
 DEMO_MAX_AGE = 7 * 86_400
+HUMAN_MAX_AGE = 3_600  # one passed Turnstile check covers an hour of runs
 
 
 def _signer(salt: str) -> URLSafeTimedSerializer:
@@ -60,6 +62,30 @@ def lead_email(request: Request) -> str:
 def client_ip(request: Request) -> str:
     fwd = request.headers.get("x-forwarded-for", "")
     return (fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown"))[:64]
+
+
+def passed_human_check(request: Request, ws: str) -> bool:
+    try:
+        return _signer("human").loads(request.cookies.get(HUMAN_COOKIE) or "", max_age=HUMAN_MAX_AGE) == ws
+    except BadSignature:
+        return False
+
+
+def set_human(response: Response, ws: str) -> None:
+    response.set_cookie(
+        HUMAN_COOKIE, _signer("human").dumps(ws), max_age=HUMAN_MAX_AGE, httponly=True,
+        samesite="lax", secure=get_settings().is_prod, path="/",
+    )
+
+
+def require_human(token: str | None, request: Request, ws: str, ip: str) -> bool:
+    """Turnstile tokens are single-use, so a passed check is remembered for an hour.
+
+    Returns True when the check was just passed and the cookie should be set."""
+    if not get_settings().turnstile_secret_key or passed_human_check(request, ws):
+        return False
+    verify_turnstile(token, ip)
+    return True
 
 
 def verify_turnstile(token: str | None, ip: str) -> None:

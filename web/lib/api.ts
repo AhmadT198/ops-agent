@@ -95,6 +95,7 @@ export interface DemoState {
   };
   latest_run: RunSummary | null;
   budget_left: boolean;
+  human_verified: boolean;
 }
 
 export class ApiError extends Error {

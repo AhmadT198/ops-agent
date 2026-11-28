@@ -22,6 +22,9 @@ export function TodayView() {
   const [overdue, setOverdue] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [humanOk, setHumanOk] = useState(false); // passed the check already (remembered for an hour)
+  const [humanError, setHumanError] = useState(false);
+  const onHumanError = useCallback(() => setHumanError(true), []);
   const [showThreads, setShowThreads] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const toast = useToast();
@@ -37,6 +40,7 @@ export function TodayView() {
       .state()
       .then((s) => {
         setState(s);
+        setHumanOk(s.human_verified);
         if (s.latest_run) setSummary(s.latest_run);
       })
       .catch(() => toast({ title: "Can't reach the API", detail: "Is the backend running?", tone: "warn" }));
@@ -72,6 +76,7 @@ export function TodayView() {
         else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
       });
       setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
+      setHumanOk(true);
     } catch (err) {
       toast({ title: "Couldn't start the run", detail: (err as Error).message, tone: "warn" });
     } finally {
@@ -108,14 +113,21 @@ export function TodayView() {
           <button
             className="btn btn-primary px-6 py-3 text-base"
             onClick={run}
-            disabled={running || (turnstileEnabled && !token)}
+            disabled={running || (turnstileEnabled && !token && !humanOk)}
             data-testid="run-now"
           >
             {running ? <><Spinner /> Running…</> : "Run now"}
           </button>
         </div>
       </section>
-      <Turnstile onToken={setToken} />
+      <Turnstile onToken={setToken} onError={onHumanError} skip={humanOk} />
+      {turnstileEnabled && !humanOk && !token && (
+        <p className="text-sm text-muted -mt-6 text-right">
+          {humanError
+            ? "The quick human check didn't load. Reload the page, or try another browser."
+            : "Running a quick human check…"}
+        </p>
+      )}
 
       {state && !state.budget_left && (
         <div className="card px-5 py-4 text-sm text-muted">

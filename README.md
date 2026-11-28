@@ -187,10 +187,10 @@ make kill-test                    # the duplicate-send proof
 | Same tokens at paid Flash-Lite rates (~11K tokens/run) | ≈ $0.0045 | ≈ $0.45 |
 | Hosting (Vercel Hobby, Supabase, Upstash, QStash free tiers) | $0 | $0 |
 
-The public demo is guarded by a per-IP limit on **Run now** and a daily request budget in
-Redis. When the budget is spent, the demo says so and replays a recorded run (approvals,
-outbox and trace stay live). Cloudflare Turnstile is wired in and switches on when its
-keys are set.
+The public demo has three guards on **Run now**: a Cloudflare Turnstile check (passed once,
+remembered for an hour, because tokens are single-use), a per-IP limit, and a daily
+request budget in Redis. When the budget is spent, the demo says so and replays a
+recorded run (approvals, outbox and trace stay live).
 
 ---
 

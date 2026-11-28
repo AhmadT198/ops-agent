@@ -11,10 +11,10 @@ declare global {
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 /** Cloudflare Turnstile (only when a site key is configured). */
-export function Turnstile({ onToken }: { onToken: (t: string | null) => void }) {
+export function Turnstile({ onToken, onError, skip }: { onToken: (t: string | null) => void; onError: () => void; skip?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!SITE_KEY || !ref.current) return;
+    if (!SITE_KEY || skip || !ref.current) return;
     const el = ref.current;
     const render = () => {
       if (!window.turnstile || el.childElementCount) return;
@@ -23,6 +23,10 @@ export function Turnstile({ onToken }: { onToken: (t: string | null) => void }) 
         appearance: "interaction-only",
         callback: (t: string) => onToken(t),
         "expired-callback": () => onToken(null),
+        "error-callback": () => {
+          onToken(null);
+          onError();
+        },
       });
     };
     if (window.turnstile) render();
@@ -31,10 +35,11 @@ export function Turnstile({ onToken }: { onToken: (t: string | null) => void }) 
       s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
       s.async = true;
       s.onload = render;
+      s.onerror = onError;
       document.head.appendChild(s);
     }
-  }, [onToken]);
-  return SITE_KEY ? <div ref={ref} /> : null;
+  }, [onToken, onError, skip]);
+  return SITE_KEY && !skip ? <div ref={ref} /> : null;
 }
 
 export const turnstileEnabled = Boolean(SITE_KEY);

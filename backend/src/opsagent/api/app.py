@@ -52,7 +52,7 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/api/demo/state")
-def demo_state(ws: str = Depends(guard.demo_workspace)) -> Any:
+def demo_state(request: Request, ws: str = Depends(guard.demo_workspace)) -> Any:
     latest = db.fetchone("SELECT id FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
     return _json({
         "workspace_id": ws,
@@ -60,6 +60,7 @@ def demo_state(ws: str = Depends(guard.demo_workspace)) -> Any:
         "sheet": workspace.sheet_preview(ws, date.today()),
         "latest_run": runs.summary(latest["id"]) if latest else None,
         "budget_left": guard.budget_left(),
+        "human_verified": guard.passed_human_check(request, ws),
     })
 
 
@@ -83,7 +84,7 @@ def _sse(gen: Iterator[dict[str, Any]]) -> Iterator[str]:
 @app.post("/api/demo/runs")
 def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_workspace)) -> StreamingResponse:
     ip = guard.client_ip(request)
-    guard.verify_turnstile(body.turnstile_token, ip)
+    fresh_human = guard.require_human(body.turnstile_token, request, ws, ip)
     guard.check_run_limit(ip)
     live = guard.budget_left()
     run_id = runs.create_run(ws, "web" if live else "replay")
@@ -96,10 +97,13 @@ def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_wo
             r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
             guard.spend_budget(int(r["llm_calls"]) if r else guard.RUN_COST_ESTIMATE)
 
-    return StreamingResponse(
+    resp = StreamingResponse(
         _sse(gen()), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Run-Id": run_id},
     )
+    if fresh_human:
+        guard.set_human(resp, ws)
+    return resp
 
 
 # ---- runs, proposals, trace ---------------------------------------------------------------
