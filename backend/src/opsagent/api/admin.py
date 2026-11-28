@@ -172,6 +172,20 @@ def admin_decide(pid: str, body: LeadDecision, email: str = Depends(guard.lead_e
     return {"ok": True}
 
 
+@router.post("/api/admin/outbox/{key}/retry")
+def admin_retry_failed(key: str, email: str = Depends(guard.lead_email)) -> Any:
+    from opsagent import queue
+    from opsagent.outbox import service as outbox
+
+    o = db.fetchone("SELECT workspace_id FROM outbox WHERE idempotency_key=%s", (key,))
+    if o is None or o["workspace_id"] != REAL_WS:
+        raise HTTPException(404)
+    if not outbox.requeue_failed(key, email):
+        raise HTTPException(409, "Only a failed send can be retried here.")
+    queue.publish_send(key)
+    return {"ok": True}
+
+
 @router.post("/api/scheduled/run")
 async def scheduled_run(request: Request) -> Any:
     """Daily run, triggered by the QStash schedule the ops lead set."""

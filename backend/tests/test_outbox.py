@@ -108,3 +108,47 @@ def test_failed_lookup_after_crash_never_resends(demo_ws, monkeypatch):
         outbox.send(key)
     assert sent == []
     assert db.fetchone("SELECT state FROM outbox WHERE idempotency_key=%s", (key,))["state"] == "sending"
+
+
+def test_requeued_failed_send_checks_before_sending(demo_ws, monkeypatch):
+    key = _approved(demo_ws)
+    db.execute("UPDATE outbox SET state='failed', attempts=5, last_error='403' WHERE idempotency_key=%s", (key,))
+    assert outbox.send(key).status == "failed"          # gave up: plain retries do nothing
+    assert outbox.requeue_failed(key, "lead@x") is True
+    assert outbox.requeue_failed(key, "lead@x") is False  # only failed rows
+    calls = []
+
+    class Provider:
+        def find(self, msg):
+            calls.append("find")
+            return None
+
+        def deliver(self, msg):
+            calls.append("deliver")
+            return "p1"
+
+    monkeypatch.setattr(outbox, "adapter_for", lambda channel, ws: Provider())
+    assert outbox.send(key).status == "sent"
+    assert calls == ["find", "deliver"]  # asked first, then sent once
+
+
+def test_search_lag_window_defers_resend(demo_ws, monkeypatch):
+    """Gmail finds earlier sends by search; right after an attempt, 'not found' means 'wait'."""
+    key = _approved(demo_ws)
+    db.execute("UPDATE outbox SET state='sending', attempts=1, started_at=now() WHERE idempotency_key=%s", (key,))
+    sent = []
+
+    class LaggySearch:
+        SEARCH_SETTLE_S = 90
+
+        def find(self, msg):
+            return None
+
+        def deliver(self, msg):
+            sent.append(msg)
+            return "p1"
+
+    monkeypatch.setattr(outbox, "adapter_for", lambda channel, ws: LaggySearch())
+    assert outbox.send(key).status == "retry_later" and sent == []
+    db.execute("UPDATE outbox SET started_at=now() - interval '2 minutes' WHERE idempotency_key=%s", (key,))
+    assert outbox.send(key).status == "sent" and len(sent) == 1

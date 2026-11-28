@@ -107,6 +107,28 @@ def _audit(row: dict[str, Any], action: str, detail: dict[str, Any], actor: str 
     )
 
 
+def requeue_failed(key: str, actor: str) -> bool:
+    """Give a send that gave up (e.g. during a provider outage) a fresh set of attempts.
+
+    The row goes back to `sending`, not `queued`, so the next attempt first asks the provider
+    whether an earlier attempt got through, and only sends if it didn't. Returns False if the
+    row isn't in `failed`."""
+    row = _row(key)
+    if row is None or row["state"] != "failed":
+        return False
+    with db.tx() as c:
+        c.execute(
+            "UPDATE outbox SET state='sending', attempts=0, started_at=COALESCE(started_at, now()) "
+            "WHERE idempotency_key=%s AND state='failed'",
+            (key,),
+        )
+        c.execute("UPDATE proposals SET status='approved' WHERE id=%s", (row["proposal_id"],))
+    _audit(row, "requeued", {"key": key, "last_error": row["last_error"]}, actor)
+    emit(row["run_id"], "step", "send", f"{actor} retried a failed send to {row['to_email'] or 'notes log'}",
+         output={"key": key}, actor=actor)
+    return True
+
+
 def _mark_sent(row: dict[str, Any], provider_id: str) -> None:
     with db.tx() as c:
         c.execute(
@@ -164,6 +186,12 @@ def _send_locked(key: str, actor: str) -> SendResult:
                 output={"key": key, "provider_id": existing}, actor=actor,
             )
             return SendResult("reconciled", key, "Already delivered by an earlier attempt, not resent", existing)
+        # Gmail finds an earlier send by search, and its index can lag a little behind the send.
+        # Right after an attempt, "not found" may only mean "not indexed yet", so wait it out.
+        if getattr(adapter, "SEARCH_SETTLE_S", 0) and row["started_at"] is not None:
+            age = db.fetchone("SELECT EXTRACT(EPOCH FROM now() - %s) AS s", (row["started_at"],))["s"]
+            if float(age) < adapter.SEARCH_SETTLE_S:
+                return SendResult("retry_later", key, "Checking whether the last attempt got through; will retry shortly")
 
     if row["attempts"] >= MAX_ATTEMPTS:
         db.execute("UPDATE outbox SET state='failed' WHERE idempotency_key=%s", (key,))
