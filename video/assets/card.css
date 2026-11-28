@@ -1,0 +1,11 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: #fbfbfd; color: #1d1d1f;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", Roboto, sans-serif; letter-spacing: -0.015em; }
+.wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 22px; }
+.dot { width: 18px; height: 18px; border-radius: 50%; background: #0071e3; }
+h1 { font-size: 76px; font-weight: 650; }
+p { font-size: 30px; color: #6e6e73; max-width: 1100px; line-height: 1.35; }
+.fade { animation: fade .9s ease both; } .d1 { animation-delay: .35s } .d2 { animation-delay: .8s } .d3 { animation-delay: 1.3s }
+@keyframes fade { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+.pill { display: inline-block; border-radius: 999px; padding: 10px 22px; background: #e8f1fc; color: #0071e3; font-size: 24px; font-weight: 500; }

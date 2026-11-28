@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="card.css">
+<style>
+ .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; width: 1200px; text-align: left; }
+ .c { background: #fff; border: 1px solid #e8e8ed; border-radius: 12px; padding: 10px 14px; font-size: 15px; color: #1d1d1f; opacity: 0; animation: fade .4s ease forwards; }
+ .c b { color: #1d8f47; margin-right: 6px; }
+ h1 { font-size: 64px }
+</style></head><body><div class="wrap">
+<h1 class="fade">25 / 25 scenarios pass</h1>
+<p class="fade d1" id="sub">Deterministic checks · replayed on every PR · live against the model on main</p>
+<div class="grid" id="g"></div>
+</div>
+<script>
+const data = JSON.parse(decodeURIComponent(location.hash.slice(1) || "%5B%5D"));
+const g = document.getElementById('g');
+data.forEach((r, i) => { const d = document.createElement('div'); d.className = 'c'; d.style.animationDelay = (0.6 + i * 0.08) + 's';
+  d.innerHTML = `<b>${r.pass ? '✓' : '✗'}</b>${r.id.replace(/^\d+-/, '').replace(/-/g, ' ')}`; g.appendChild(d); });
+</script></body></html>

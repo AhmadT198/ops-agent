@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="card.css">
+<style>
+ body { background: #fbfbfd; }
+ .term { width: 1180px; border-radius: 18px; background: #1d1d1f; color: #f5f5f7; box-shadow: 0 30px 80px rgba(0,0,0,.18); overflow: hidden; text-align: left; }
+ .bar { height: 44px; background: #2c2c2e; display: flex; align-items: center; gap: 8px; padding: 0 18px; }
+ .bar i { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57 } .bar i:nth-child(2){background:#febc2e} .bar i:nth-child(3){background:#28c840}
+ .bar span { margin-left: 14px; color: #a1a1a6; font-size: 16px; }
+ pre { font: 24px/1.65 ui-monospace, "SF Mono", Menlo, monospace; padding: 26px 32px 32px; min-height: 420px; white-space: pre-wrap; }
+ .ok { color: #34c759 } .bad { color: #ff9f0a } .cmd { color: #2997ff }
+</style></head><body><div class="wrap">
+<div class="term"><div class="bar"><i></i><i></i><i></i><span>ops-agent — make kill-test</span></div><pre id="o"></pre></div>
+</div>
+<script>
+const lines = JSON.parse(decodeURIComponent(location.hash.slice(1) || "%5B%5D"));
+const o = document.getElementById('o');
+o.innerHTML = '<span class="cmd">$ make kill-test</span>\n';
+let i = 0;
+function next(){ if(i>=lines.length) return; const l = lines[i++];
+  const cls = l.startsWith('✓')||l.startsWith('PASS') ? 'ok' : l.startsWith('💥') ? 'bad' : '';
+  o.innerHTML += `<span class="${cls}">${l.replace(/</g,'&lt;')}</span>\n`; setTimeout(next, l.startsWith('…')||l.startsWith('↻') ? 650 : 420); }
+setTimeout(next, 400);
+</script></body></html>

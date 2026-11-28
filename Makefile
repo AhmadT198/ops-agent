@@ -1,4 +1,4 @@
-.PHONY: up down migrate api web test kill-test evals evals-replay lint
+.PHONY: up down migrate api web test kill-test evals evals-replay lint video
 
 up:          ## start local Postgres, Redis (+REST), QStash dev
 	docker compose -f infra/docker-compose.yml up -d
@@ -20,3 +20,8 @@ evals:       ## 25 scenarios against the live model
 	cd backend && uv run python -m evals.runner --mode live
 evals-replay:
 	cd backend && uv run python -m evals.runner --mode replay
+
+video:       ## narrate -> record one take -> mix + captions -> video/out/ops-agent-demo.mp4
+	uv run --with piper-tts python video/narrate.py
+	node video/capture.mjs
+	python3 video/build.py

@@ -76,7 +76,8 @@ def tool_span(run_id: str, name: str, label: str, input: Any) -> Iterator[dict[s
     try:
         yield span
     except Exception as e:
-        emit(run_id, "error", name, f"{name} failed: {e}", output={"error": str(e)})
+        if type(e).__name__ != "ToolError":  # validation errors are recorded by the caller
+            emit(run_id, "error", name, f"{name} failed: {e}", output={"error": str(e)})
         raise
     finally:
         ms = int((time.perf_counter() - t0) * 1000)
