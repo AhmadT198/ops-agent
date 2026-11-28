@@ -17,9 +17,19 @@ from opsagent.config import get_settings
 
 _pool: ConnectionPool | None = None
 
-# Supabase's transaction pooler (port 6543) does not support prepared statements,
-# so they are disabled everywhere for one consistent behaviour.
-CONN_KWARGS = {"autocommit": True, "prepare_threshold": None, "row_factory": dict_row}
+# Supabase's poolers don't support prepared statements, so they are disabled everywhere
+# for one consistent behaviour.
+BASE_KWARGS = {"autocommit": True, "prepare_threshold": None, "row_factory": dict_row}
+
+
+def conn_kwargs() -> dict[str, Any]:
+    kw: dict[str, Any] = dict(BASE_KWARGS)
+    schema = get_settings().db_schema
+    if schema:
+        if not schema.isidentifier():
+            raise ValueError(f"invalid DB_SCHEMA {schema!r}")
+        kw["options"] = f"-c search_path={schema}"
+    return kw
 
 
 def pool() -> ConnectionPool:
@@ -28,8 +38,8 @@ def pool() -> ConnectionPool:
         _pool = ConnectionPool(
             get_settings().database_url,
             min_size=1,
-            max_size=5,
-            kwargs=CONN_KWARGS,
+            max_size=get_settings().db_pool_max,
+            kwargs=conn_kwargs(),
             open=True,
         )
     return _pool
@@ -81,7 +91,10 @@ def migrate(url: str | None = None) -> list[str]:
     s = get_settings()
     target = url or s.database_url_direct or s.database_url
     applied: list[str] = []
-    with Connection.connect(target, **CONN_KWARGS) as c:
+    if s.db_schema:
+        with Connection.connect(target, **BASE_KWARGS) as c0:
+            c0.execute(f'CREATE SCHEMA IF NOT EXISTS "{s.db_schema}"')
+    with Connection.connect(target, **conn_kwargs()) as c:
         c.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations "
             "(version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"

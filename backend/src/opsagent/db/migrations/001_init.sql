@@ -1,5 +1,4 @@
 -- Ops Agent schema. Every row is scoped to a workspace (demo sandbox, Slack sandbox, or real).
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS workspaces (
     id            TEXT PRIMARY KEY,

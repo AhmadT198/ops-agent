@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Storage
     database_url: str = "postgresql://ops:ops@localhost:5442/ops"
     database_url_direct: str = ""
+    # Own schema, so the app can share a Supabase project with others without touching
+    # their tables. Every connection sets search_path to this schema only.
+    db_schema: str = ""
+    db_pool_max: int = 5
     upstash_redis_rest_url: str = "http://localhost:8079"
     upstash_redis_rest_token: str = "local-dev-token"
 
