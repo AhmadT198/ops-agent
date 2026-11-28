@@ -37,6 +37,9 @@ export function Nav() {
           })}
         </ul>
         <span className="ml-auto chip hidden sm:inline-flex">Demo · sample data</span>
+        <a href="https://github.com/AhmadT198/ops-agent" className="ml-auto sm:ml-0 text-sm text-muted hover:text-text">
+          GitHub
+        </a>
       </nav>
     </header>
   );

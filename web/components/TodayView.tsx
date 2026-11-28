@@ -165,6 +165,10 @@ export function TodayView() {
             <h2 className="text-xl font-semibold tracking-tight">Project tracker</h2>
             <span className="text-sm text-muted">{state.sheet.project} · read-only sample sheet</span>
           </div>
+          <p className="text-sm text-muted -mt-2">
+            Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
+            &ldquo;Marco (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
+          </p>
           <div className="card overflow-x-auto">
             <table className="w-full text-sm" data-testid="sheet">
               <thead>

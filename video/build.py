@@ -41,6 +41,11 @@ def main() -> None:
     durations = json.loads((WORK / "durations.json").read_text())
     tl = json.loads((WORK / "timeline.json").read_text())
     OUT.mkdir(exist_ok=True)
+    # Skip whatever was recorded before the first scene (page warm-up, sandbox reset).
+    skip = tl["scenes"][0]["start"]
+    for sc in tl["scenes"]:
+        sc["start"] -= skip
+    tl["total"] -= skip
 
     # --- captions (ASS, so the style is Apple-calm: white on a soft dark pill) ---
     events = []
@@ -64,7 +69,7 @@ def main() -> None:
     )
 
     # --- narration mixed at scene offsets ---
-    inputs, filters, labels = ["-i", str(WORK / "raw.webm")], [], []
+    inputs, filters, labels = ["-ss", f"{skip:.3f}", "-i", str(WORK / "raw.webm")], [], []
     for i, sc in enumerate(tl["scenes"], start=1):
         inputs += ["-i", str(WORK / "audio" / f"{sc['id']}.wav")]
         ms = int((sc["start"] + LEAD) * 1000)
@@ -77,7 +82,7 @@ def main() -> None:
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *inputs,
         "-filter_complex", ";".join(filters), "-map", "[vout]", "-map", "[aout]",
-        "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-t", f"{tl['total']:.2f}", str(out),
     ]
     subprocess.run(cmd, check=True)
