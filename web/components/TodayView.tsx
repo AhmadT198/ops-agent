@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
-import { api, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
+import { api, KIND_LABEL, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { SummaryCard } from "./SummaryCard";
 import { useToast } from "./Toast";
@@ -15,8 +15,19 @@ function finished(r: RunSummary | null | undefined): r is RunSummary {
   return !!r && (r.status === "awaiting_approval" || r.status === "complete");
 }
 
-function isOverdue(row: Record<string, string>, overdue: Set<string>) {
-  return overdue.has(row.ID);
+/** task id -> ISO due date, as worked out by find_overdue_tasks (code, not the model) */
+type Overdue = Map<string, string>;
+
+function overdueFrom(events: TraceEvent[]): Overdue {
+  const e = events.find((x) => x.name === "find_overdue_tasks" && x.kind === "tool_end");
+  const out = e?.output as { overdue?: { id: string; due: string }[] } | null;
+  return new Map((out?.overdue ?? []).map((t) => [t.id, t.due]));
+}
+
+function lateness(dueIso: string, todayIso: string) {
+  const days = Math.round((Date.parse(todayIso) - Date.parse(dueIso)) / 86_400_000);
+  const date = new Date(dueIso + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return `${date} · ${days} day${days === 1 ? "" : "s"} late`;
 }
 
 export function TodayView() {
@@ -24,7 +35,8 @@ export function TodayView() {
   const [steps, setSteps] = useState<Step[]>([]);
   const [running, setRunning] = useState(false);
   const [summary, setSummary] = useState<RunSummary | null>(null);
-  const [overdue, setOverdue] = useState<Set<string>>(new Set());
+  const [overdue, setOverdue] = useState<Overdue>(new Map());
+  const [drafted, setDrafted] = useState<Record<string, string[]>>({}); // task id -> what the agent drafted for it
   const [notice, setNotice] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [humanOk, setHumanOk] = useState(false); // passed the check already (remembered for an hour)
@@ -41,6 +53,17 @@ export function TodayView() {
   const [showSteps, setShowSteps] = useState(false);
   const toast = useToast();
 
+  // the tracker's signature: which rows the code found overdue, and what the agent drafted for each
+  const annotate = useCallback(async (runId: string) => {
+    const [t, r] = await Promise.all([api.trace(runId), api.run(runId)]);
+    setOverdue(overdueFrom(t.events));
+    const byTask: Record<string, string[]> = {};
+    for (const p of r.proposals) {
+      for (const id of p.task_ids) (byTask[id] ??= []).push(`${KIND_LABEL[p.kind]} → ${p.to_name.split(" ")[0] || "ops lead"}`);
+    }
+    setDrafted(byTask);
+  }, []);
+
   const load = useCallback(async () => {
     const s = await api.state();
     setState(s);
@@ -53,10 +76,13 @@ export function TodayView() {
       .then((s) => {
         setState(s);
         setHumanOk(s.human_verified);
-        if (finished(s.latest_run)) setSummary(s.latest_run);
+        if (finished(s.latest_run)) {
+          setSummary(s.latest_run);
+          annotate(s.latest_run.run_id).catch(() => {});
+        }
       })
       .catch(() => toast({ title: "Can't reach the API", detail: "Is the backend running?", tone: "warn" }));
-  }, [toast]);
+  }, [toast, annotate]);
 
   const onTrace = (e: TraceEvent) => {
     if (!e.label) return;
@@ -70,8 +96,7 @@ export function TodayView() {
       return [...next, { key: `${e.seq}`, label: e.label, done: e.kind !== "tool_start", kind: e.kind }];
     });
     if (e.name === "find_overdue_tasks" && e.kind === "tool_end") {
-      const out = e.output as { overdue?: { id: string }[] } | null;
-      setOverdue(new Set((out?.overdue ?? []).map((t) => t.id)));
+      setOverdue(overdueFrom([e]));
     }
   };
 
@@ -80,15 +105,21 @@ export function TodayView() {
     setSteps([]);
     setSummary(null);
     setNotice(null);
+    setOverdue(new Map());
+    setDrafted({});
     try {
       await startRun(token, (e) => {
         if (e.type === "trace") onTrace(e);
-        else if (e.type === "done") setSummary(e);
+        else if (e.type === "done") {
+          setSummary(e);
+          annotate(e.run_id).catch(() => {});
+        }
         else if (e.type === "notice") {
           // a fallback to the recorded run starts its steps over
           setNotice(e.message);
           setSteps([]);
-          setOverdue(new Set());
+          setOverdue(new Map());
+          setDrafted({});
         }
         else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
       });
@@ -105,11 +136,13 @@ export function TodayView() {
     await api.reset();
     setSteps([]);
     setSummary(null);
-    setOverdue(new Set());
+    setOverdue(new Map());
+          setDrafted({});
     await load();
     toast({ title: "Demo reset", detail: "Fresh sample data, empty outbox.", tone: "neutral" });
   }
 
+  const annotated = !running && Object.keys(drafted).length > 0;
   const today = state ? new Date(state.today + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";
 
   return (
@@ -207,17 +240,28 @@ export function TodayView() {
                   {state.sheet.columns.map((c) => (
                     <th key={c} className="font-medium px-4 py-3 border-b border-line whitespace-nowrap">{c}</th>
                   ))}
+                  {annotated && <th className="font-medium px-4 py-3 border-b border-line whitespace-nowrap text-accent">Agent drafted</th>}
                 </tr>
               </thead>
               <tbody>
                 {state.sheet.rows.map((r) => (
-                  <tr key={r.ID} className={`border-b border-line last:border-0 transition-colors ${isOverdue(r, overdue) ? "bg-accent-soft" : ""}`}>
+                  <tr key={r.ID} className={`border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
                     {state.sheet.columns.map((c) => (
-                      <td key={c} className={`px-4 py-3 ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
+                      <td key={c} className={`px-4 py-3 align-top ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
                         {r[c] || <span className="text-faint">—</span>}
-                        {c === "Due" && isOverdue(r, overdue) && <span className="ml-2 chip !bg-transparent !text-accent !px-0">overdue</span>}
+                        {c === "Due" && overdue.has(r.ID) && (
+                          <div className="text-xs font-medium text-accent-text mt-1 whitespace-nowrap" title={`Read by code from “${r[c] || "?"}”`}>
+                            {lateness(overdue.get(r.ID)!, state.today)}
+                          </div>
+                        )}
                       </td>
                     ))}
+                    {annotated && (
+                      <td className="px-4 py-3 align-top text-sm whitespace-nowrap">
+                        {(drafted[r.ID] ?? []).map((d) => <div key={d}>{d}</div>)}
+                        {!drafted[r.ID] && <span className="text-faint">—</span>}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

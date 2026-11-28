@@ -11,7 +11,7 @@ export default function VideoPage() {
         A run from start to finish: messy tracker in, three drafts out, a crash mid-send with no duplicate email, and the
         trace of who approved what.
       </p>
-      <video className="w-full rounded-2xl border border-line shadow-[var(--shadow)]" src="/ops-agent-demo.mp4" controls playsInline preload="metadata" poster="/video-poster.jpg" />
+      <video className="w-full rounded-card border border-line shadow-[var(--shadow)]" src="/ops-agent-demo.mp4" controls playsInline preload="metadata" poster="/video-poster.jpg" />
       <p className="text-sm text-muted">
         <Link href="/" className="text-accent">Try it yourself</Link>: no login, about a minute.
       </p>

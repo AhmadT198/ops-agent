@@ -97,7 +97,7 @@ export function OutboxView() {
               )}
               {open === o.idempotency_key && (
                 <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                  <p className="mt-4 whitespace-pre-wrap text-[15px] leading-relaxed bg-surface-2 rounded-2xl p-5">{o.body}</p>
+                  <p className="mt-4 whitespace-pre-wrap text-[15px] leading-relaxed bg-surface-2 rounded-panel p-5">{o.body}</p>
                   <p className="mt-2 text-xs text-faint font-mono break-all">Message-ID {o.message_id} · key {o.idempotency_key.slice(0, 16)}…</p>
                 </motion.div>
               )}

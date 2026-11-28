@@ -81,7 +81,7 @@ export function RunsView() {
                   setOpen(null);
                   setId(r.run_id);
                 }}
-                className={`w-full text-left px-3 py-2 rounded-xl text-sm transition-colors ${id === r.run_id ? "bg-surface-2" : "hover:bg-surface-2"}`}
+                className={`w-full text-left px-3 py-2 rounded-control text-sm transition-colors ${id === r.run_id ? "bg-surface-2" : "hover:bg-surface-2"}`}
               >
                 <div className="font-medium">{new Date(r.started_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {r.trigger}</div>
                 <div className="text-xs text-muted">{r.drafted} drafted · {r.approved} approved{r.rejected ? ` · ${r.rejected} rejected` : ""} · {r.status.replace("_", " ")}</div>
@@ -122,8 +122,8 @@ export function RunsView() {
                         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                           className="overflow-hidden">
                           <div className="mt-3 grid md:grid-cols-2 gap-3">
-                            {e.input != null && <pre className="text-xs bg-surface-2 rounded-xl p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
-                            {e.output != null && <pre className="text-xs bg-surface-2 rounded-xl p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
+                            {e.input != null && <pre className="text-xs bg-surface-2 rounded-panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
+                            {e.output != null && <pre className="text-xs bg-surface-2 rounded-panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
                           </div>
                         </motion.div>
                       )}

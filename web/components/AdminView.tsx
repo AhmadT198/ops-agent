@@ -23,7 +23,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json();
 }
 
-const field = "w-full bg-surface-2 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent";
+const field = "w-full bg-surface-2 rounded-control px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent";
 
 export function AdminView() {
   const [ws, setWs] = useState<Ws | null>(null);
@@ -155,7 +155,7 @@ export function AdminView() {
           <div key={p.id} className="card p-5">
             <div className="text-sm text-muted">{KIND_LABEL[p.kind]} → {p.to_name || "ops lead"} · {p.subject}</div>
             <p className="text-sm mt-1">{p.reason}</p>
-            <p className="whitespace-pre-wrap text-[15px] bg-surface-2 rounded-xl p-4 mt-3">{p.body_current}</p>
+            <p className="whitespace-pre-wrap text-[15px] bg-surface-2 rounded-panel p-4 mt-3">{p.body_current}</p>
             <div className="mt-3 flex gap-2">
               <button className="btn btn-primary" onClick={() => decide(p, "approve")} disabled={busy !== null}>Approve</button>
               <button className="btn btn-quiet" onClick={() => decide(p, "reject")} disabled={busy !== null}>Reject</button>

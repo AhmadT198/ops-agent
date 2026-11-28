@@ -55,7 +55,7 @@ export function ProposalCard({
   return (
     <motion.article layout className="card p-6 sm:p-7" data-testid={`proposal-${p.kind}`} data-status={p.status}>
       <header className="flex flex-wrap items-center gap-2">
-        <span className={`chip ${p.kind === "stakeholder_update" ? "!bg-accent-soft !text-accent" : ""}`}>{KIND_LABEL[p.kind]}</span>
+        <span className={`chip ${p.kind === "stakeholder_update" ? "!border-accent/40 !text-accent" : ""}`}>{KIND_LABEL[p.kind]}</span>
         {p.task_ids.map((t) => (
           <span key={t} className="chip tabular">{t}</span>
         ))}
@@ -96,11 +96,11 @@ export function ProposalCard({
         </AnimatePresence>
       </div>
 
-      <div className="mt-5 rounded-2xl bg-surface-2 p-5">
+      <div className="mt-5 rounded-panel bg-surface-2 p-5">
         {mode === "edit" ? (
           <div className="space-y-4">
             <textarea
-              className="w-full min-h-56 bg-surface rounded-xl border border-line p-4 text-[15px] leading-relaxed outline-none focus:border-accent"
+              className="w-full min-h-56 bg-surface rounded-control border border-line p-4 text-[15px] leading-relaxed outline-none focus:border-accent"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-label="Edit draft"
@@ -132,7 +132,7 @@ export function ProposalCard({
           {mode === "reject" ? (
             <>
               <input
-                className="flex-1 min-w-56 bg-surface-2 rounded-full px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent"
+                className="flex-1 min-w-56 bg-surface-2 rounded-control px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent"
                 placeholder="Why? (optional, the agent learns from this)"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}

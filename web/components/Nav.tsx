@@ -26,7 +26,7 @@ export function Nav() {
               <li key={l.href}>
                 <Link
                   href={l.href}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-full transition-colors ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-control transition-colors ${
                     active ? "bg-surface-2 text-text" : "text-muted hover:text-text"
                   }`}
                 >
