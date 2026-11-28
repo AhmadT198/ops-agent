@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Format: "provider:model,provider:model". Ollama entries are skipped without a key.
     llm_fallbacks: str = "google_genai:gemini-3.1-flash-lite,google_genai:gemini-3.8-flash,ollama:gpt-oss:120b"
     llm_free_tier: bool = True
+    llm_timeout_s: float = 40  # per model call; prod sets 20 so a stuck model hands over sooner
+    llm_max_retries: int = 1
     google_api_key: str = ""
     ollama_api_key: str = ""
     ollama_base_url: str = "https://ollama.com"

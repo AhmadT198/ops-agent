@@ -22,7 +22,9 @@ def _build(provider: str, model: str, s: Settings) -> BaseChatModel:
 
         # Short timeout, one retry: when a model is overloaded, moving to the next model in
         # the fallback chain is faster than waiting on this one.
-        return ChatGoogleGenerativeAI(model=model, google_api_key=s.google_api_key, max_retries=1, timeout=40)
+        return ChatGoogleGenerativeAI(
+            model=model, google_api_key=s.google_api_key, max_retries=s.llm_max_retries, timeout=s.llm_timeout_s
+        )
     if provider == "ollama":
         from langchain_ollama import ChatOllama
 

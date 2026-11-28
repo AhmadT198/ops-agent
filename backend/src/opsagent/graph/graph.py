@@ -49,6 +49,7 @@ class RunState(TypedDict, total=False):
     usage: dict[str, int]
     llm_mode: str  # live | record | replay
     cassette: str
+    deadline: float  # epoch seconds; live model calls stop after it (0 = no limit)
     decisions: Annotated[list[dict[str, Any]], operator.add]
 
 
@@ -122,15 +123,37 @@ def load_context(state: RunState) -> RunState:
     }
 
 
-def _invoke_with_fallbacks(messages: list[AnyMessage], run_id: str = "") -> tuple[AIMessage, str]:
+# Circuit breaker: a model that just failed goes to the back of the line for a while, so
+# a run doesn't pay for the same outage on every step. Per process, which on serverless
+# means per warm instance; that is enough to cover one run.
+MODEL_COOLDOWN_S = 120.0
+_model_down_until: dict[str, float] = {}
+
+
+def _ordered(chain: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+    now = time.monotonic()
+    healthy = [c for c in chain if _model_down_until.get(c[0], 0) <= now]
+    cooling = [c for c in chain if _model_down_until.get(c[0], 0) > now]
+    return healthy + cooling
+
+
+class RunDeadline(RuntimeError):
+    """The run's time budget ran out before the models answered."""
+
+
+def _invoke_with_fallbacks(messages: list[AnyMessage], run_id: str = "", deadline: float = 0) -> tuple[AIMessage, str]:
     s = get_settings()
-    chain = [(s.llm_model, llm.chat_model(s)), *llm.fallback_models(s)]
+    chain = _ordered([(s.llm_model, llm.chat_model(s)), *llm.fallback_models(s)])
     errors: list[str] = []
     for name, model in chain:
+        if deadline and time.time() > deadline:
+            raise RunDeadline("models too slow for this run's time budget: " + " | ".join(errors))
         try:
             msg = model.bind_tools(T.TOOLS).invoke(messages)
+            _model_down_until.pop(name, None)
             return msg, name  # type: ignore[return-value]
         except Exception as e:  # overloaded / rate-limited / timeout: try the next model
+            _model_down_until[name] = time.monotonic() + MODEL_COOLDOWN_S
             errors.append(f"{name}: {type(e).__name__}: {str(e)[:300]}")
             if run_id:
                 emit(run_id, "error", name, f"{name} unavailable, trying the next model", output={"error": errors[-1]})
@@ -153,7 +176,7 @@ def agent(state: RunState) -> RunState:
     if mode == "replay":
         msg, model_name = _replayed(state)
     else:
-        msg, model_name = _invoke_with_fallbacks(state["messages"], run_id)
+        msg, model_name = _invoke_with_fallbacks(state["messages"], run_id, state.get("deadline", 0))
         if mode == "record":
             from opsagent import cassette
 

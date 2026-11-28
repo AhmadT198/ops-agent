@@ -70,23 +70,33 @@ def create_run(workspace_id: str, trigger: str, as_of: date | None = None) -> st
     return run_id
 
 
-def stream_run(run_id: str, llm_mode: str = "live", cassette: str = "") -> Iterator[dict[str, Any]]:
+def stream_run(run_id: str, llm_mode: str = "live", cassette: str = "", deadline: float = 0) -> Iterator[dict[str, Any]]:
     """Execute a run until it pauses for approvals, yielding live progress events."""
     run = db.fetchone("SELECT * FROM runs WHERE id=%s", (run_id,))
     if run is None:
         raise KeyError(run_id)
     init = {
         "run_id": run_id, "workspace_id": run["workspace_id"], "as_of": run["as_of_date"].isoformat(),
-        "proposal_ids": [], "decisions": [], "llm_mode": llm_mode, "cassette": cassette,
+        "proposal_ids": [], "decisions": [], "llm_mode": llm_mode, "cassette": cassette, "deadline": deadline,
     }
     yield {"type": "run", "run_id": run_id, "status": "running"}
+    finished = False
     try:
         yield from graph().stream(init, _config(run_id), stream_mode="custom")
+        finished = True
     except Exception as e:
+        finished = True
         db.execute("UPDATE runs SET status='failed', error=%s, finished_at=now() WHERE id=%s", (str(e)[:1000], run_id))
         emit(run_id, "error", "run", f"Run failed: {e}")
         yield {"type": "error", "message": str(e)[:300]}
         return
+    finally:
+        if not finished:  # the client went away mid-run (GeneratorExit): don't leave it "running"
+            db.execute(
+                "UPDATE runs SET status='failed', error='Stopped before finishing: the page was closed mid-run.', "
+                "finished_at=now() WHERE id=%s AND status='running'",
+                (run_id,),
+            )
     _update_cost(run_id)
     yield {"type": "done", **summary(run_id)}
 

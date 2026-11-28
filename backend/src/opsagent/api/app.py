@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from collections.abc import Iterator
 from datetime import date
 from typing import Any
@@ -17,6 +19,8 @@ from opsagent.config import get_settings
 from opsagent.outbox import service as outbox
 from opsagent.security import guard
 from opsagent.trace.recorder import events as trace_events
+
+log = logging.getLogger(__name__)
 
 app = FastAPI(title="Ops Agent", version="1.0.0")
 app.add_middleware(
@@ -81,6 +85,38 @@ def _sse(gen: Iterator[dict[str, Any]]) -> Iterator[str]:
         yield f"data: {json.dumps(ev, default=str)}\n\n"
 
 
+DEMO_LIVE_BUDGET_S = 45  # a visitor waits this long at most before the recorded run takes over
+
+BUSY_NOTICE = (
+    "The free AI tier is busy right now, so this is a recorded run. "
+    "Approvals, the outbox and the trace are still fully live."
+)
+
+
+def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
+    """A public demo run never dead-ends: if every model fails, it continues as the recorded run."""
+    if not live:
+        yield {"type": "notice", "message": "Today's live AI budget is used up, so this is a recorded run."}
+        yield from runs.stream_run(run_id, "replay", "demo")
+        return
+    failed: dict[str, Any] | None = None
+    for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S):
+        if ev.get("type") == "error":
+            failed = ev
+            break
+        yield ev
+    r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
+    guard.spend_budget(int(r["llm_calls"]) if r and r["llm_calls"] else guard.RUN_COST_ESTIMATE)
+    if failed is None:
+        return
+    log.warning("demo run %s failed, falling back to the recorded run: %s", run_id, failed["message"])
+    # Drop the half-finished run so the visitor's sandbox holds one clean run, then replay.
+    db.execute("DELETE FROM runs WHERE id=%s", (run_id,))
+    replay_id = runs.create_run(ws, "replay")
+    yield {"type": "notice", "message": BUSY_NOTICE}
+    yield from runs.stream_run(replay_id, "replay", "demo")
+
+
 @app.post("/api/demo/runs")
 def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_workspace)) -> StreamingResponse:
     ip = guard.client_ip(request)
@@ -89,16 +125,8 @@ def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_wo
     live = guard.budget_left()
     run_id = runs.create_run(ws, "web" if live else "replay")
 
-    def gen() -> Iterator[dict[str, Any]]:
-        if not live:
-            yield {"type": "notice", "message": "Today's live AI budget is used up, so this is a recorded run."}
-        yield from runs.stream_run(run_id, "live" if live else "replay", "" if live else "demo")
-        if live:
-            r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
-            guard.spend_budget(int(r["llm_calls"]) if r else guard.RUN_COST_ESTIMATE)
-
     resp = StreamingResponse(
-        _sse(gen()), media_type="text/event-stream",
+        _sse(demo_events(ws, run_id, live)), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Run-Id": run_id},
     )
     if fresh_human:
