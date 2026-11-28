@@ -1,5 +1,5 @@
 # Paste into api.slack.com/apps -> Create New App -> From a manifest.
-# Replace YOUR-DOMAIN with your deployed web URL (e.g. ops-agent.vercel.app).
+# Slack talks to the API project directly (fastest path for the 3-second ack).
 display_information:
   name: Ops Agent
   description: Drafts client updates and follow-ups. Nothing is sent without a human click.
@@ -10,7 +10,7 @@ features:
     always_online: true
   slash_commands:
     - command: /ops
-      url: https://YOUR-DOMAIN/api/slack/events
+      url: https://ops-agent-api.vercel.app/api/slack/events
       description: Run today's ops run (drafts only, nothing is sent)
       usage_hint: run
       should_escape: false
@@ -24,7 +24,7 @@ oauth_config:
 settings:
   interactivity:
     is_enabled: true
-    request_url: https://YOUR-DOMAIN/api/slack/events
+    request_url: https://ops-agent-api.vercel.app/api/slack/events
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
