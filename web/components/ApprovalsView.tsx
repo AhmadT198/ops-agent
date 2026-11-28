@@ -13,8 +13,10 @@ export function ApprovalsView() {
 
   const fetchAll = () => Promise.all([api.approvals(), api.state()]);
   const apply = ([ps, st]: Awaited<ReturnType<typeof fetchAll>>) => {
-    const latest = st.latest_run?.run_id;
-    setItems(ps.filter((p) => p.run_id === latest));
+    const latest = st.latest_run;
+    // drafts are only decidable once their run has paused for approval
+    const ready = latest && (latest.status === "awaiting_approval" || latest.status === "complete");
+    setItems(ready ? ps.filter((p) => p.run_id === latest.run_id) : []);
     setRows(st.sheet.rows);
     setSummary(st.latest_run);
   };
@@ -23,6 +25,14 @@ export function ApprovalsView() {
     fetchAll().then(apply);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // opened mid-run (e.g. from another tab): check back until the drafts are ready
+  useEffect(() => {
+    if (summary?.status !== "running") return;
+    const t = setTimeout(() => fetchAll().then(apply), 2000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary]);
 
   // while a send is in flight, poll gently until the outbox settles
   useEffect(() => {
@@ -48,7 +58,11 @@ export function ApprovalsView() {
           {items === null
             ? "Loading…"
             : items.length === 0
-              ? "No drafts yet."
+              ? summary?.status === "running"
+                ? "The agent is still drafting. Drafts appear here when the run finishes."
+                : summary?.status === "failed"
+                  ? "The last run didn't finish, so there's nothing to approve. Run it again from Today."
+                  : "No drafts yet."
               : pending
                 ? `${pending} draft${pending > 1 ? "s" : ""} waiting for you. Approve, edit or reject each one.`
                 : "All drafts decided."}

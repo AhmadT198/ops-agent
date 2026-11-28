@@ -76,7 +76,7 @@ export function ProposalCard({
         <h3 className="text-lg font-semibold tracking-tight mt-1">{p.subject}</h3>
       </div>
 
-      <div className="mt-4 border-l-2 border-accent pl-4">
+      <div className="mt-4">
         <div className="text-xs uppercase tracking-wider text-faint">Why the agent drafted this</div>
         <p className="text-[15px] mt-1">{p.reason}</p>
         <button className="text-sm text-accent mt-1" onClick={() => setWhy((v) => !v)}>

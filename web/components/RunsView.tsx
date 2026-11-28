@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api, money, type RunSummary, type TraceEvent } from "@/lib/api";
@@ -17,12 +18,24 @@ const KIND_STYLE: Record<string, { dot: string; label: string }> = {
   error: { dot: "bg-warn", label: "Problem" },
 };
 
+function clip(t: string, n: number): string {
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), n - 20)).trimEnd() + "…";
+}
+
+function kindLabel(e: TraceEvent): string {
+  if (e.kind === "error" && e.label.includes("trying the next model")) return "Fallback";
+  if (e.kind === "error" && e.label.startsWith("Rejected draft")) return "Guardrail";
+  return (KIND_STYLE[e.kind] ?? KIND_STYLE.step).label;
+}
+
 function describe(e: TraceEvent): string {
   if (e.label) return e.label;
   if (e.kind === "llm") {
     const out = e.output as { tool_calls?: string[]; text?: string } | null;
     const calls = out?.tool_calls ?? [];
-    return calls.length ? `${e.name} decided to call ${calls.join(", ")}` : `${e.name}: “${(out?.text ?? "").slice(0, 120)}”`;
+    return calls.length ? `${e.name} decided to call ${calls.join(", ")}` : `${e.name}: “${clip(out?.text ?? "", 120)}”`;
   }
   return e.name;
 }
@@ -55,7 +68,12 @@ export function RunsView() {
       <aside>
         <h1 className="text-2xl font-semibold tracking-tight">Runs</h1>
         <ul className="mt-4 space-y-1">
-          {runs?.length === 0 && <li className="text-sm text-muted">No runs yet.</li>}
+          {runs?.length === 0 && (
+            <li className="text-sm text-muted space-y-3">
+              <p>No runs yet. Each run and its full trace will show up here.</p>
+              <Link href="/" className="btn btn-primary">Go to today&apos;s run</Link>
+            </li>
+          )}
           {runs?.map((r) => (
             <li key={r.run_id}>
               <button
@@ -66,7 +84,7 @@ export function RunsView() {
                 className={`w-full text-left px-3 py-2 rounded-xl text-sm transition-colors ${id === r.run_id ? "bg-surface-2" : "hover:bg-surface-2"}`}
               >
                 <div className="font-medium">{new Date(r.started_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {r.trigger}</div>
-                <div className="text-xs text-muted">{r.drafted} drafted · {r.approved} approved · {r.status.replace("_", " ")}</div>
+                <div className="text-xs text-muted">{r.drafted} drafted · {r.approved} approved{r.rejected ? ` · ${r.rejected} rejected` : ""} · {r.status.replace("_", " ")}</div>
               </button>
             </li>
           ))}
@@ -91,7 +109,7 @@ export function RunsView() {
                     <span className={`absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-bg ${st.dot}`} />
                     <button className="text-left w-full" onClick={() => hasDetail && setOpen(open === e.seq ? null : e.seq)}>
                       <div className="text-xs text-faint">
-                        {st.label}
+                        {kindLabel(e)}
                         {e.kind !== "step" && e.name && <> · <span className="font-mono">{e.name}</span></>}
                         {e.actor && <> · {e.actor}</>}
                         {e.duration_ms != null && <> · {e.duration_ms} ms</>}

@@ -71,7 +71,8 @@ export function OutboxView() {
                   {KIND_LABEL[o.kind]} → {o.to_name || "Ops lead"} {o.to_email && <span className="text-faint">· {o.to_email}</span>}
                 </div>
               </div>
-              <div className="text-sm text-muted tabular text-right">
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto pl-5 sm:pl-0">
+              <div className="text-sm text-muted tabular sm:text-right basis-full sm:basis-auto">
                 {o.state === "sent" ? <span className="text-good">Sent</span> : <span>Sending…</span>}
                 <div className="text-xs text-faint">
                   {o.deliveries} deliver{o.deliveries === 1 ? "y" : "ies"} · {o.attempts} attempt{o.attempts === 1 ? "" : "s"}
@@ -79,12 +80,13 @@ export function OutboxView() {
                 </div>
               </div>
               {o.reconciled && <span className="chip" title="The worker crashed after delivering; the retry detected the delivery and did not resend.">Recovered from crash</span>}
-              <button className="btn btn-ghost" onClick={() => retry(o)} disabled={busy === o.idempotency_key || o.state !== "sent"} data-testid="retry-send">
+              <button className="btn btn-ghost -ml-3 sm:ml-0" onClick={() => retry(o)} disabled={busy === o.idempotency_key || o.state !== "sent"} data-testid="retry-send">
                 {busy === o.idempotency_key && <Spinner />} Retry send
               </button>
               <button className="btn btn-quiet" onClick={() => setOpen(open === o.idempotency_key ? null : o.idempotency_key)}>
                 {open === o.idempotency_key ? "Hide" : "View"}
               </button>
+              </div>
             </div>
             <AnimatePresence>
               {skipped === o.idempotency_key && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
 type Toast = { id: number; title: string; detail?: string; tone?: "good" | "neutral" | "warn" };
@@ -18,6 +18,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((xs) => xs.filter((x) => x.id !== id)), 4200);
   }, []);
   return (
+    <MotionConfig reducedMotion="user">
     <Ctx.Provider value={push}>
       {children}
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center" aria-live="polite">
@@ -44,5 +45,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         </AnimatePresence>
       </div>
     </Ctx.Provider>
+    </MotionConfig>
   );
 }

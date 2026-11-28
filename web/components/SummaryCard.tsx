@@ -22,11 +22,11 @@ export function SummaryCard({ s, cta }: { s: RunSummary; cta?: { href: string; l
   return (
     <motion.section
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="card p-8" data-testid="summary-card"
+      className="card p-6 sm:p-8" data-testid="summary-card"
     >
-      <div className="flex items-start gap-5">
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
         <CheckMark />
-        <div className="flex-1">
+        <div className="flex-1 min-w-[12rem]">
           <h2 className="text-xl font-semibold tracking-tight">{complete ? "Run summary" : "Drafts are ready for review"}</h2>
           <p className="text-sm text-muted mt-1">
             {complete ? "Every draft was decided by a human." : "Nothing has been sent. Each draft waits for your click."}

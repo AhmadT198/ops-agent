@@ -10,6 +10,11 @@ import { Turnstile, turnstileEnabled } from "./Turnstile";
 
 type Step = { key: string; label: string; done: boolean; kind: string };
 
+/** A run worth summarising: it paused for approval or completed (not mid-run, not failed). */
+function finished(r: RunSummary | null | undefined): r is RunSummary {
+  return !!r && (r.status === "awaiting_approval" || r.status === "complete");
+}
+
 function isOverdue(row: Record<string, string>, overdue: Set<string>) {
   return overdue.has(row.ID);
 }
@@ -32,7 +37,7 @@ export function TodayView() {
   const load = useCallback(async () => {
     const s = await api.state();
     setState(s);
-    if (s.latest_run && !summary) setSummary(s.latest_run);
+    if (finished(s.latest_run) && !summary) setSummary(s.latest_run);
   }, [summary]);
 
   useEffect(() => {
@@ -41,7 +46,7 @@ export function TodayView() {
       .then((s) => {
         setState(s);
         setHumanOk(s.human_verified);
-        if (s.latest_run) setSummary(s.latest_run);
+        if (finished(s.latest_run)) setSummary(s.latest_run);
       })
       .catch(() => toast({ title: "Can't reach the API", detail: "Is the backend running?", tone: "warn" }));
   }, [toast]);
@@ -72,7 +77,12 @@ export function TodayView() {
       await startRun(token, (e) => {
         if (e.type === "trace") onTrace(e);
         else if (e.type === "done") setSummary(e);
-        else if (e.type === "notice") setNotice(e.message);
+        else if (e.type === "notice") {
+          // a fallback to the recorded run starts its steps over
+          setNotice(e.message);
+          setSteps([]);
+          setOverdue(new Set());
+        }
         else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
       });
       setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
@@ -159,16 +169,18 @@ export function TodayView() {
         )}
       </AnimatePresence>
 
-      {summary && !running && steps.length > 0 && (
-        <button className="btn btn-quiet -ml-3 -my-6" onClick={() => setShowSteps((v) => !v)}>
-          {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
-        </button>
-      )}
       {summary && !running && (
-        <SummaryCard
-          s={summary}
-          cta={summary.status === "complete" ? { href: `/runs?id=${summary.run_id}`, label: "Open trace" } : { href: "/approvals", label: "Review drafts" }}
-        />
+        <div>
+          <SummaryCard
+            s={summary}
+            cta={summary.status === "complete" ? { href: `/runs?id=${summary.run_id}`, label: "Open trace" } : { href: "/approvals", label: "Review drafts" }}
+          />
+          {steps.length > 0 && (
+            <button className="btn btn-quiet -ml-3 mt-3" onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
+              {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
+            </button>
+          )}
+        </div>
       )}
 
       {state && (
