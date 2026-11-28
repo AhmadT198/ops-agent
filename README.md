@@ -3,7 +3,7 @@
 [![CI](https://github.com/AhmadT198/ops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmadT198/ops-agent/actions/workflows/ci.yml)
 [![Evals (live model)](https://github.com/AhmadT198/ops-agent/actions/workflows/evals.yml/badge.svg)](https://github.com/AhmadT198/ops-agent/actions/workflows/evals.yml)
 
-**Live demo:** _link added at deploy_ · **2-minute video:** _link added at release_ · No login needed.
+**Live demo:** https://ops-agent-two.vercel.app · **2-minute video:** _link added at release_ · No login needed.
 
 ---
 

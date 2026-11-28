@@ -95,9 +95,9 @@ The *management API key* (a UUID under Account → Management API) is **not** us
 
 1. **https://vercel.com/signup** → *Continue with GitHub* (Hobby plan).
 2. In a terminal: `vercel login`.
-3. Deployment (two projects from this repo) is scripted in `scripts/deploy.sh`:
-   - `ops-agent-api`: root directory `backend/` (FastAPI as Python functions, 300 s max)
-   - `ops-agent`: root directory `web/` (Next.js), with `API_ORIGIN` = the API project URL
+3. Deployment is two Vercel projects from this repo (`npx vercel@latest deploy --prod` in each folder):
+   - `ops-agent-api`: root directory `backend/` (FastAPI via `api/index.py`, region `fra1`, 300 s max)
+   - `ops-agent`: root directory `web/` (Next.js, `vercel.json` sets the framework), with `API_ORIGIN` = the API project URL
 
 ## 8. Cloudflare Turnstile (bot check on "Run now")
 

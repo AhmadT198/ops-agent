@@ -1,7 +1,23 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "fra1"
+  ],
   "functions": {
-    "app.py": { "maxDuration": 300 }
+    "api/index.py": {
+      "maxDuration": 300
+    }
   },
-  "crons": [{ "path": "/api/cron/nightly-reset", "schedule": "30 3 * * *" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/nightly-reset",
+      "schedule": "30 3 * * *"
+    }
+  ]
 }
