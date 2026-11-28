@@ -11,19 +11,32 @@ limits before launch).
 
 ---
 
-## 1. Gemini API (the main LLM, free tier)
+## 0. NVIDIA NIM (the main LLM, free tier)
+
+1. Go to **https://build.nvidia.com** and sign in (an NVIDIA developer account is free).
+2. Open any model page (e.g. *nemotron-3-ultra*) and click **Get API Key**. The key starts
+   with `nvapi-`.
+3. `.env`: `NVIDIA_API_KEY=…` (base URL `https://integrate.api.nvidia.com/v1` is the default)
+
+NIM's hosted endpoints speak the OpenAI chat API, so the app uses `langchain-openai` with
+that base URL. Runs nobody is watching (Slack, the daily schedule, evals) use
+`nvidia/nemotron-3.5-lightning-30b-a3b`, then `nemotron-3-ultra`, then Gemini. The free tier
+has quota to spare but answers in 5-15 s a call, so the public web demo (`DEMO_LLM_CHAIN`)
+tries Gemini first and uses NIM when Gemini is out of quota or overloaded.
+
+## 1. Gemini API (fallback LLM, free tier)
 
 1. Go to **https://aistudio.google.com** and sign in with a Google account.
 2. Click **Get API key** → **Create API key**. Don't link a billing account; that keeps
    you on the free tier.
 3. `.env`: `GOOGLE_API_KEY=…`
 
-The free tier sets per-project limits on requests per minute and per day. The app falls
-back to `gemini-3.8-flash`, then Ollama, when the primary model is overloaded.
+The free tier sets per-project limits on requests per minute and per day. Gemini is the
+fallback when NIM is overloaded or rate-limited.
 Free-tier prompts may be used by Google to improve its products, so the demo uses fake
 data only.
 
-## 2. Ollama Cloud (fallback LLM, free tier)
+## 2. Ollama Cloud (optional, needs paid credits)
 
 1. **https://ollama.com** → **Sign up**.
 2. Avatar → **Settings** → **Keys** → **Add API key**.
@@ -128,5 +141,5 @@ python -c "import secrets; print(secrets.token_urlsafe(24))"                    
 ## 11. GitHub
 
 The repository's Actions need these secrets for the live eval run
-(**Settings → Secrets and variables → Actions**): `GOOGLE_API_KEY`, `OLLAMA_API_KEY`.
+(**Settings → Secrets and variables → Actions**): `NVIDIA_API_KEY`, `GOOGLE_API_KEY`.
 Add a repository *variable* `DEMO_URL` (the deployed web URL) for the keepalive job.

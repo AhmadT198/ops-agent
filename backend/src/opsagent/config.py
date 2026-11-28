@@ -16,6 +16,8 @@ PRICE_TABLE: dict[str, tuple[float, float]] = {
     "gemini-3.1-flash-lite": (0.30, 2.50),
     "claude-haiku-5-5": (0.10, 0.50),
     "claude-sonnet-5-5": (2.00, 10.00),
+    # NVIDIA NIM's hosted free tier has no per-token price; its runs are estimated at the
+    # default (Flash-Lite) rate below so the "at paid rates" figure stays comparable.
     "default": (0.30, 2.50),
 }
 
@@ -28,14 +30,27 @@ class Settings(BaseSettings):
     web_origin: str = "http://localhost:3000"
 
     # LLM
-    llm_provider: str = "google_genai"  # google_genai | ollama | anthropic
-    llm_model: str = "gemini-3.5-flash-lite"
+    # Default order, for runs nobody is watching live (Slack, the daily schedule, evals):
+    # NVIDIA NIM's free tier has quota to spare but is slow (5-15 s a call), then Gemini.
+    llm_provider: str = "nvidia"  # nvidia | google_genai | ollama | anthropic
+    llm_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
     # Tried in order when the primary is overloaded (503) or rate-limited (429).
-    # Format: "provider:model,provider:model". Ollama entries are skipped without a key.
-    llm_fallbacks: str = "google_genai:gemini-3.1-flash-lite,google_genai:gemini-3.8-flash,ollama:gpt-oss:120b"
+    # Format: "provider:model,provider:model". Entries whose provider has no key are skipped.
+    llm_fallbacks: str = (
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b,"
+        "google_genai:gemini-3.5-flash-lite,google_genai:gemini-3.1-flash-lite,google_genai:gemini-3.8-flash"
+    )
+    # The public web demo, where a visitor is watching: Gemini first (about 6 s a run when it
+    # has quota), NIM when Gemini is out of quota or overloaded.
+    demo_llm_chain: str = (
+        "google_genai:gemini-3.5-flash-lite,google_genai:gemini-3.1-flash-lite,"
+        "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b"
+    )
     llm_free_tier: bool = True
     llm_timeout_s: float = 40  # per model call; prod sets 20 so a stuck model hands over sooner
     llm_max_retries: int = 1
+    nvidia_api_key: str = ""  # build.nvidia.com, free tier
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     google_api_key: str = ""
     ollama_api_key: str = ""
     ollama_base_url: str = "https://ollama.com"

@@ -40,8 +40,8 @@ jobs:
       UPSTASH_REDIS_REST_TOKEN: local-dev-token
       QUEUE_MODE: inline
       ENV: test
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-      OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
       EVAL_PAUSE_S: "4"
     defaults:
       run:

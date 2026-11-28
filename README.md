@@ -100,7 +100,7 @@ flowchart LR
 | Layer | Choice |
 |---|---|
 | Agent | Python 3.12, LangGraph (interrupts, Postgres checkpointer) |
-| LLM | Gemini (free tier) with an automatic fallback chain; provider is a config switch, so Claude or Ollama work too |
+| LLM | Two free tiers with automatic fallback: NVIDIA NIM (Nemotron) for runs nobody is watching, Gemini first for the live web demo because it answers faster. The provider is a config switch, so Claude works too |
 | API | FastAPI on Vercel Python functions |
 | State | Postgres (Supabase): checkpoints, proposals, outbox, audit, traces |
 | Locks, limits, schedule | Upstash Redis + QStash |
@@ -161,6 +161,13 @@ answer), and in 19 of 110 model-driven scenarios the primary model was overloade
 fallback model did the work. The scenarios passed either way. Cost at paid rates:
 ≈ $0.05 per full suite run.
 
+**Model choice, measured.** When Gemini's free quota ran out, the full live suite was run
+on two NVIDIA NIM models with no fallback: Nemotron 3.5 Lightning passed **25 / 25**,
+Nemotron 3 Ultra 24 / 25. NIM's free tier has quota to spare but answers in 5-15 s a call
+against about 1 s for Gemini, so a demo run takes 30-60 s instead of 6. That decided the
+split: Slack, the daily schedule and the evals use NIM first; the public demo, where a
+visitor is waiting, tries Gemini first and falls back to NIM.
+
 ---
 
 ## Run it locally
@@ -183,7 +190,7 @@ make kill-test                    # the duplicate-send proof
 
 | | Per run | Per 100 runs |
 |---|---|---|
-| Gemini free tier (demo default) | $0.00 | $0.00 |
+| Gemini and NVIDIA NIM free tiers | $0.00 | $0.00 |
 | Same tokens at paid Flash-Lite rates (~11K tokens/run) | ≈ $0.0045 | ≈ $0.45 |
 | Hosting (Vercel Hobby, Supabase, Upstash, QStash free tiers) | $0 | $0 |
 

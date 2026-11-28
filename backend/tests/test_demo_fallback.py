@@ -25,7 +25,7 @@ def test_all_models_down_falls_back_to_recorded_run(demo_ws, monkeypatch):
 
 def test_healthy_run_has_no_notice(demo_ws, monkeypatch):
     run_id = runs.create_run(demo_ws, "web")
-    monkeypatch.setattr(runs, "stream_run", lambda rid, mode, cas, deadline=0: iter([{"type": "run"}, {"type": "done", "run_id": rid}]))
+    monkeypatch.setattr(runs, "stream_run", lambda rid, mode, cas, deadline=0, chain="": iter([{"type": "run"}, {"type": "done", "run_id": rid}]))
     events = list(api.demo_events(demo_ws, run_id, live=True))
     assert [e["type"] for e in events] == ["run", "done"]
 

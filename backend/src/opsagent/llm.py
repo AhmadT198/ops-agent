@@ -1,7 +1,7 @@
 """Provider-agnostic chat model factory + cost accounting.
 
-The provider is a config switch (`LLM_PROVIDER` / `LLM_MODEL`): Gemini free tier by
-default, Ollama Cloud as an automatic fallback, and any Claude model for client work.
+The provider is a config switch (`LLM_PROVIDER` / `LLM_MODEL`): NVIDIA NIM's free tier by
+default, Gemini's free tier as the automatic fallback, and any Claude model for client work.
 """
 
 from __future__ import annotations
@@ -25,6 +25,14 @@ def _build(provider: str, model: str, s: Settings) -> BaseChatModel:
         return ChatGoogleGenerativeAI(
             model=model, google_api_key=s.google_api_key, max_retries=s.llm_max_retries, timeout=s.llm_timeout_s
         )
+    if provider == "nvidia":
+        # NVIDIA NIM's hosted models speak the OpenAI chat API, tool calls included.
+        from langchain_openai import ChatOpenAI
+
+        return ChatOpenAI(
+            model=model, base_url=s.nvidia_base_url, api_key=s.nvidia_api_key,  # type: ignore[arg-type]
+            timeout=s.llm_timeout_s, max_retries=s.llm_max_retries, temperature=0.2, max_tokens=2048,
+        )
     if provider == "ollama":
         from langchain_ollama import ChatOllama
 
@@ -47,17 +55,34 @@ def chat_model(settings: Settings | None = None) -> BaseChatModel:
     return _build(s.llm_provider, s.llm_model, s)
 
 
+def _has_key(provider: str, s: Settings) -> bool:
+    return {"ollama": s.ollama_api_key, "google_genai": s.google_api_key, "nvidia": s.nvidia_api_key}.get(provider, "x") != ""
+
+
+def _parse(spec: str, s: Settings) -> list[tuple[str, BaseChatModel]]:
+    out: list[tuple[str, BaseChatModel]] = []
+    for entry in filter(None, (e.strip() for e in spec.split(","))):
+        provider, _, model = entry.partition(":")
+        if _has_key(provider, s):
+            out.append((model, _build(provider, model, s)))
+    return out
+
+
 def fallback_models(settings: Settings | None = None) -> list[tuple[str, BaseChatModel]]:
     s = settings or get_settings()
-    out: list[tuple[str, BaseChatModel]] = []
-    for entry in filter(None, (e.strip() for e in s.llm_fallbacks.split(","))):
-        provider, _, model = entry.partition(":")
-        if provider == "ollama" and not s.ollama_api_key:
-            continue
-        if provider == "google_genai" and not s.google_api_key:
-            continue
-        out.append((model, _build(provider, model, s)))
-    return out
+    return _parse(s.llm_fallbacks, s)
+
+
+def model_chain(settings: Settings | None = None, spec: str = "") -> list[tuple[str, BaseChatModel]]:
+    """Models to try in order, leaving out any whose provider has no API key configured.
+
+    `spec` ("provider:model,...") overrides the default order (LLM_PROVIDER/LLM_MODEL, then
+    LLM_FALLBACKS), e.g. the web demo's Gemini-first DEMO_LLM_CHAIN."""
+    s = settings or get_settings()
+    if spec:
+        return _parse(spec, s)
+    primary = [(s.llm_model, _build(s.llm_provider, s.llm_model, s))] if _has_key(s.llm_provider, s) else []
+    return primary + fallback_models(s)
 
 
 @dataclass

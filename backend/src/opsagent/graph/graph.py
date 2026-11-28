@@ -50,6 +50,7 @@ class RunState(TypedDict, total=False):
     llm_mode: str  # live | record | replay
     cassette: str
     deadline: float  # epoch seconds; live model calls stop after it (0 = no limit)
+    llm_chain: str  # model order for this run ("" = the default order)
     decisions: Annotated[list[dict[str, Any]], operator.add]
 
 
@@ -141,9 +142,13 @@ class RunDeadline(RuntimeError):
     """The run's time budget ran out before the models answered."""
 
 
-def _invoke_with_fallbacks(messages: list[AnyMessage], run_id: str = "", deadline: float = 0) -> tuple[AIMessage, str]:
+def _invoke_with_fallbacks(
+    messages: list[AnyMessage], run_id: str = "", deadline: float = 0, chain_spec: str = ""
+) -> tuple[AIMessage, str]:
     s = get_settings()
-    chain = _ordered([(s.llm_model, llm.chat_model(s)), *llm.fallback_models(s)])
+    chain = _ordered(llm.model_chain(s, chain_spec))
+    if not chain:
+        raise RuntimeError("no LLM configured: set NVIDIA_API_KEY or GOOGLE_API_KEY")
     errors: list[str] = []
     for name, model in chain:
         if deadline and time.time() > deadline:
@@ -173,7 +178,9 @@ def _next_message(state: RunState) -> tuple[AIMessage, str]:
     mode = state.get("llm_mode", "live")
     if mode == "replay":
         return _replayed(state)
-    msg, model_name = _invoke_with_fallbacks(state["messages"], state["run_id"], state.get("deadline", 0))
+    msg, model_name = _invoke_with_fallbacks(
+        state["messages"], state["run_id"], state.get("deadline", 0), state.get("llm_chain", "")
+    )
     if mode == "record":
         from opsagent import cassette
 

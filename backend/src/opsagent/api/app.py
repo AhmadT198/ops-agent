@@ -100,7 +100,8 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
         yield from runs.stream_run(run_id, "replay", "demo")
         return
     failed: dict[str, Any] | None = None
-    for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S):
+    chain = get_settings().demo_llm_chain  # Gemini first here: a visitor is watching
+    for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S, chain=chain):
         if ev.get("type") == "error":
             failed = ev
             break

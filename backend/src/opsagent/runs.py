@@ -70,7 +70,9 @@ def create_run(workspace_id: str, trigger: str, as_of: date | None = None) -> st
     return run_id
 
 
-def stream_run(run_id: str, llm_mode: str = "live", cassette: str = "", deadline: float = 0) -> Iterator[dict[str, Any]]:
+def stream_run(
+    run_id: str, llm_mode: str = "live", cassette: str = "", deadline: float = 0, chain: str = ""
+) -> Iterator[dict[str, Any]]:
     """Execute a run until it pauses for approvals, yielding live progress events."""
     run = db.fetchone("SELECT * FROM runs WHERE id=%s", (run_id,))
     if run is None:
@@ -78,6 +80,7 @@ def stream_run(run_id: str, llm_mode: str = "live", cassette: str = "", deadline
     init = {
         "run_id": run_id, "workspace_id": run["workspace_id"], "as_of": run["as_of_date"].isoformat(),
         "proposal_ids": [], "decisions": [], "llm_mode": llm_mode, "cassette": cassette, "deadline": deadline,
+        "llm_chain": chain,
     }
     yield {"type": "run", "run_id": run_id, "status": "running"}
     finished = False
