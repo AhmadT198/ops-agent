@@ -192,8 +192,13 @@ def client_questions(ctx: Context) -> list[dict[str, Any]]:
     return out
 
 
-def validate_draft(tool: str, args: dict[str, Any], ctx: Context, tasks: list[Task]) -> ProposalDraft:
-    """Validate a draft tool call against the real data. Raises ToolError on problems."""
+def validate_draft(
+    tool: str, args: dict[str, Any], ctx: Context, tasks: list[Task],
+    drafted: frozenset[tuple[str, str]] = frozenset(),
+) -> ProposalDraft:
+    """Validate a draft tool call against the real data. Raises ToolError on problems.
+
+    `drafted`: (kind, task ID) pairs already drafted in this run, so repeats are refused."""
     task_index = {t.id: t for t in tasks}
     task_ids = [str(i).strip() for i in args.get("task_ids") or []]
     unknown = [i for i in task_ids if i not in task_index]
@@ -218,6 +223,15 @@ def validate_draft(tool: str, args: dict[str, Any], ctx: Context, tasks: list[Ta
         raise ToolError(
             f"No note needed for {task_ids}: not overdue and no data problem. "
             f"Notes are only for overdue tasks with owner problems, or for {sorted(flagged) or 'no other tasks'}."
+        )
+    # No duplicates within a run: the same kind of draft for tasks it already covers, or a note
+    # for tasks whose owner already gets a follow-up (unless the task has a data problem).
+    if all((kind, t) in drafted for t in task_ids):
+        raise ToolError(f"Already drafted a {kind} for {task_ids} in this run; don't repeat it.")
+    followed_up = {t for k, t in drafted if k == "followup_email"}
+    if kind == "task_note" and set(task_ids) <= followed_up and not set(task_ids) & flagged:
+        raise ToolError(
+            f"{task_ids} already has a follow-up to its owner in this run; a note would only duplicate it."
         )
     if kind == "followup_email" and not set(task_ids) & overdue_ids:
         raise ToolError(f"Follow-ups are only for overdue tasks. Overdue: {sorted(overdue_ids) or 'none'}.")

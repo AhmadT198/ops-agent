@@ -72,3 +72,28 @@ def test_gmail_reads_only_threads_with_known_contacts():
     assert q == ("newer_than:14d {from:dana@client.example to:dana@client.example cc:dana@client.example "
                  "from:marco@photo.example to:marco@photo.example cc:marco@photo.example} -in:chats")
     assert contacts_query([]) is None  # no contacts: read nothing at all
+
+
+def test_note_that_duplicates_a_followup_is_refused():
+    from datetime import date
+
+    import pytest
+
+    from opsagent.models import Context, Person, TrackerRow
+    from opsagent.tools.agent_tools import ToolError, validate_draft
+    from opsagent.tools.normalize import normalize_rows
+
+    people = [Person(name="Priya Raman", email="priya@x.example", role="team")]
+    ctx = Context(workspace_id="w", as_of=date(2026, 11, 28), rows=[], threads=[], people=people,
+                  feedback=[], agency_name="A", sender_name="J")
+    rows = [TrackerRow(row=2, cells={"ID": "T-2", "Task": "Hero copy", "Owner": "Priya", "Due": "2026-11-20", "Status": "in progress"})]
+    tasks = normalize_rows(rows, people, date(2026, 11, 28))
+    note = {"task_ids": ["T-2"], "subject": "Note", "body": "T-2 is overdue, please check in with Priya.", "reason": "Overdue."}
+    assert validate_draft("create_task_note", note, ctx, tasks).kind == "task_note"  # alone: fine
+    with pytest.raises(ToolError, match="already has a follow-up"):
+        validate_draft("create_task_note", note, ctx, tasks, frozenset({("followup_email", "T-2")}))
+    fu = {"task_ids": ["T-2"], "to_name": "Priya Raman", "subject": "Hero copy",
+          "body": "Hi Priya, the hero copy was due on 20 Nov. When can we expect it?", "reason": "Overdue."}
+    assert validate_draft("draft_followup_email", fu, ctx, tasks).kind == "followup_email"
+    with pytest.raises(ToolError, match="Already drafted"):  # the model repeating itself
+        validate_draft("draft_followup_email", fu, ctx, tasks, frozenset({("followup_email", "T-2")}))

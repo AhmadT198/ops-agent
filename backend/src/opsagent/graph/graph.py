@@ -238,6 +238,13 @@ def tools(state: RunState) -> RunState:
     assert isinstance(last, AIMessage)
     out_msgs: list[ToolMessage] = []
     new_ids: list[str] = []
+    # (kind, task) pairs already drafted in this run, so the draft tools can refuse repeats
+    prior = state.get("proposal_ids") or []
+    drafted: set[tuple[str, str]] = {
+        (r["kind"], t)
+        for r in (db.fetchall("SELECT kind, task_ids FROM proposals WHERE id = ANY(%s)", (prior,)) if prior else [])
+        for t in r["task_ids"]
+    }
     for tc in last.tool_calls:
         name, args, tcid = tc["name"], tc.get("args") or {}, tc["id"] or ""
         try:
@@ -256,10 +263,11 @@ def tools(state: RunState) -> RunState:
                 kind = T.KIND_BY_TOOL[name]
                 who = args.get("to_name") or "ops lead"
                 with tool_span(run_id, name, f"Drafting {_KIND_LABEL[kind]} for {who}…", args) as span:
-                    draft = T.validate_draft(name, args, ctx, tasks)
+                    draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted))
                     pid = proposal_id_for(run_id, tcid)
                     insert_proposal(run_id, ws_id, pid, draft)
                     new_ids.append(pid)
+                    drafted.update((draft.kind, t) for t in draft.task_ids)
                     result = {"ok": True, "proposal_id": pid, "status": "pending human approval"}
                     span["output"] = {**result, "to": draft.to_email, "task_ids": draft.task_ids}
                     span["label"] = f"Drafted {_KIND_LABEL[kind]} for {draft.to_name or 'ops lead'}"
