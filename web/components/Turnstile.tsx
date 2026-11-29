@@ -24,9 +24,10 @@ function problem(code: string): HumanProblem {
 }
 
 /** Cloudflare Turnstile (only when a site key is configured). Remount it (change `key`) to try again. */
-export function Turnstile({ onToken, onProblem, skip }: {
+export function Turnstile({ onToken, onProblem, onInteractive, skip }: {
   onToken: (t: string | null) => void;
   onProblem: (p: HumanProblem) => void;
+  onInteractive: (on: boolean) => void; // Cloudflare is showing its checkbox, waiting for the visitor
   skip?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -42,6 +43,8 @@ export function Turnstile({ onToken, onProblem, skip }: {
         appearance: "interaction-only",
         callback: (t: string) => !gone && onToken(t),
         "expired-callback": () => !gone && onToken(null),
+        "before-interactive-callback": () => !gone && onInteractive(true),
+        "after-interactive-callback": () => !gone && onInteractive(false),
         "error-callback": (code?: string | number) => {
           if (gone) return true;
           onToken(null);
@@ -66,7 +69,7 @@ export function Turnstile({ onToken, onProblem, skip }: {
       gone = true;
       if (id) window.turnstile?.remove(id);
     };
-  }, [onToken, onProblem, skip]);
+  }, [onToken, onProblem, onInteractive, skip]);
   return SITE_KEY && !skip ? <div ref={ref} /> : null;
 }
 

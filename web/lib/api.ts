@@ -164,12 +164,12 @@ export type StreamEvent =
   | { type: "error"; message: string };
 
 /** POST /api/demo/runs and read the server-sent progress events. */
-export async function startRun(turnstileToken: string | null, onEvent: (e: StreamEvent) => void): Promise<void> {
+export async function startRun(turnstileToken: string | null, onEvent: (e: StreamEvent) => void, recorded = false): Promise<void> {
   const res = await reach("/api/demo/runs", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ turnstile_token: turnstileToken }),
+    body: JSON.stringify({ turnstile_token: turnstileToken, recorded }),
   });
   if (!res.ok || !res.body) {
     throw await apiError(res);

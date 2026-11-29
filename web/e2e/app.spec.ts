@@ -28,6 +28,8 @@ async function cloudflare(page: Page, ...answers: string[]) {
           const a = ${JSON.stringify(answers)}, x = a[Math.min(window.renders++, a.length - 1)];
           if (x === "pass") setTimeout(() => o.callback("token-" + window.renders), 20);
           else if (x === "late") { setTimeout(() => o["error-callback"]("300030"), 20); setTimeout(() => o.callback("token"), 1500); }
+          else if (x === "tick") { setTimeout(() => o["before-interactive-callback"](), 20);
+            setTimeout(() => { o["after-interactive-callback"](); o.callback("token"); }, 2500); }
           else if (x !== "silent") setTimeout(() => o["error-callback"](x), 20);
           return "w" + window.renders;
         },
@@ -62,6 +64,9 @@ test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) 
   await expect(page.getByTestId("outbox-item")).toHaveCount(2);
   await expect(page.getByTestId("dup-count")).toHaveText("0");
   await expect(page.getByText("Recovered from crash")).toHaveCount(1);
+  await expect(page.getByTestId("recovery")).toHaveText(
+    ["Sent once. The worker crashed after sending; the retry found the email and didn't resend."]);
+  await expect(page.getByText("Delivered once")).toHaveCount(2);
   await page.getByTestId("retry-send").first().click();
   await expect(page.getByTestId("skipped-safely")).toBeVisible();
 
@@ -216,6 +221,7 @@ test("the outbox tells queued, failed and sent apart, and each can be retried", 
   await expect(queued).toContainText("Queued…");
   await expect(failed).toContainText("Not sent");
   await expect(failed).toContainText("Gave up: Mailbox unavailable");
+  await expect(failed).toContainText("Tried 5 times");
   for (const row of [queued, failed]) await expect(row.getByTestId("retry-send")).toBeEnabled();
 });
 
@@ -347,6 +353,7 @@ test.describe("bot check", () => {
 test.skip(!process.env.E2E_TURNSTILE, "built without a Turnstile site key");
 
 const runNow = (page: Page) => page.getByTestId("run-now");
+const step = (page: Page, name: string) => page.locator(`[data-testid="human-check"][data-step="${name}"]`);
 const trouble = (page: Page) => page.getByTestId("human-problem");
 
 for (const [code, says] of [["300030", "didn't finish"], ["300010", "didn't finish"], ["200500", "didn't finish"],
@@ -383,11 +390,38 @@ test("a bot check that can't be downloaded can be tried again", async ({ page })
   await expect(runNow(page)).toBeEnabled();
 });
 
-test("while the check is waiting for the visitor, the page says what to do", async ({ page }) => {
+test("while the check runs, the button and a line below it show it's working", async ({ page }) => {
   await cloudflare(page, "silent");
   await page.goto("/");
-  await expect(page.getByText("If a checkbox appears above, tick it.")).toBeVisible();
+  await expect(runNow(page)).toHaveText("Getting ready…");
   await expect(runNow(page)).toBeDisabled();
+  await expect(step(page, "checking")).toContainText("Making sure you're human");
+});
+
+test("a check that passes quickly shows no message", async ({ page }) => {
+  await cloudflare(page, "pass");
+  await page.goto("/");
+  await expect(runNow(page)).toHaveText("Run now");
+  await page.waitForTimeout(2000);
+  await expect(page.getByTestId("human-check")).toHaveCount(0);
+});
+
+test("when Cloudflare needs a tick, the page says so, then confirms it and clears up", async ({ page }) => {
+  await cloudflare(page, "tick");
+  await page.goto("/");
+  await expect(step(page, "tick")).toContainText("tick the box below");
+  await expect(runNow(page)).toHaveText("Run now"); // the wait is the visitor's, so nothing spins
+  await expect(runNow(page)).toBeDisabled();
+  await expect(step(page, "verified")).toBeVisible();
+  await expect(runNow(page)).toBeEnabled();
+  await expect(page.getByTestId("human-check")).toHaveCount(0);
+});
+
+test("a slow check offers another try", async ({ page }) => {
+  await cloudflare(page, "silent", "pass");
+  await page.goto("/");
+  await step(page, "slow").getByRole("button", { name: "Try again" }).click();
+  await expect(runNow(page)).toBeEnabled();
 });
 
 test("a refused run gets a fresh check, because a token works only once", async ({ page }) => {
@@ -406,4 +440,56 @@ test("a refused run gets a fresh check, because a token works only once", async 
   }
   expect(tokens).toEqual(["token-1", "token-2"]);
 });
+
+test("a visitor whose check fails can play the recorded run and use everything after it", async ({ page }) => {
+  await cloudflare(page, "600010");
+  await page.goto("/");
+  await page.getByTestId("run-recorded").click();
+  await expect(page.getByText("This is a recorded run.")).toBeVisible();
+  await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
+  await expect(runNow(page)).toBeDisabled(); // playing it doesn't count as passing the check
+  await expect(trouble(page)).toBeVisible();
+  await page.goto("/approvals");
+  await card(page).getByTestId("approve").click();
+  await expect(card(page)).toHaveAttribute("data-status", "sent", { timeout: 30_000 });
+});
+
+test("a check that hangs offers the recorded run too, and asks the server for exactly that", async ({ page }) => {
+  await cloudflare(page, "silent");
+  let sent: unknown;
+  await page.route("**/api/demo/runs", (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    sent = r.request().postDataJSON();
+    return r.fulfill(json({ detail: "The demo is restarting." }, 503));
+  });
+  await page.goto("/");
+  await step(page, "slow").getByRole("button", { name: "Play the recorded run" }).click();
+  await expect(page.getByText("The demo is restarting.")).toBeVisible();
+  expect(sent).toEqual({ turnstile_token: null, recorded: true });
+  expect(await page.evaluate(() => (window as unknown as { renders: number }).renders)).toBe(1); // the check was left alone
+});
+});
+
+test("the tracker says where its tasks come from", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Built-in sample data. In real use, this is your Google Sheet.")).toBeVisible();
+});
+
+test("nothing can run before the visitor's sandbox exists, however slow the first answer is", async ({ page }) => {
+  let posts = 0;
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/demo/runs", (r) => { if (r.request().method() === "POST") posts++; return r.continue(); });
+  await page.route("**/api/demo/state", async (r) => { await held; await r.continue(); });
+  await page.goto("/");
+  await page.waitForTimeout(1500); // the bot check has long passed
+  await expect(page.getByTestId("run-now")).toHaveText("Getting ready…");
+  await expect(page.getByTestId("run-now")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Reset demo" })).toBeDisabled();
+  expect(posts).toBe(0);
+  release();
+  await page.getByTestId("run-now").click();
+  await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
+  await page.goto("/approvals");
+  await expect(card(page)).toBeVisible(); // in the same sandbox
 });
