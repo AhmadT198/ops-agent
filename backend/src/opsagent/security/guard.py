@@ -48,6 +48,12 @@ def demo_workspace(request: Request, response: Response) -> str:
     return ws_id  # type: ignore[return-value]
 
 
+def visitor_today(request: Request) -> date:
+    """Today where the visitor is. The browser says which timezone that is; anything odd means UTC."""
+    tz = request.headers.get("x-timezone", "")
+    return workspace.today(tz if workspace.valid_timezone(tz) else "UTC")
+
+
 def set_demo_cookie(response: Response, ws_id: str) -> None:
     response.set_cookie(
         DEMO_COOKIE, _signer("demo").dumps(ws_id), max_age=DEMO_MAX_AGE, httponly=True,

@@ -95,8 +95,54 @@ _DURATION = re.compile(r"^(?:~|about |approx\.? |in )?\d+(?:\s*-\s*\d+)?\s*(?:h|
 _SLASH = re.compile(r"^\s*(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?\s*$")
 
 
-def parse_due(raw: str, as_of: date, date_order: str = "MDY") -> date | None:
-    """Parse a human-written date relative to `as_of`. Returns None if unparseable."""
+_WEEKDAYS = {n: i for i, names in enumerate((
+    ("monday", "mon"), ("tuesday", "tue", "tues"), ("wednesday", "wed", "weds"), ("thursday", "thu", "thur", "thurs"),
+    ("friday", "fri"), ("saturday", "sat"), ("sunday", "sun"))) for n in names}
+_LEAD = re.compile(r"^(?:(?:by|on|due|before|for|until|til|till)\s+)+")
+_PART_OF_DAY = re.compile(r"\s+(?:eod|cob|am|pm|morning|noon|midday|afternoon|evening|night|end of day)$")
+
+
+def relative_due(raw: str, anchor: date) -> date | None:
+    """A date written relative to the day it was typed ("EOW", "by Friday"), read from `anchor`.
+    None if the text isn't relative. A bare or "next" weekday is the nearest one it can mean."""
+    s = " ".join(raw.lower().replace(".", " ").strip(" ?!~").split())
+    s = _PART_OF_DAY.sub("", _LEAD.sub("", s))
+    if s in {"today", "tonight", "eod", "cob", "end of day", "now"}:
+        return anchor
+    if s in {"tomorrow", "tmrw", "tmr", "tmw"}:
+        return anchor + timedelta(days=1)
+    if s == "yesterday":
+        return anchor - timedelta(days=1)
+    friday = anchor + timedelta(days=(4 - anchor.weekday()) % 7)
+    if s in {"eow", "end of week", "end of the week", "this week"}:
+        return friday
+    if s in {"next week", "end of next week"}:
+        return anchor - timedelta(days=anchor.weekday()) + timedelta(days=11)  # Friday of next week
+    if s in {"eom", "end of month", "end of the month", "this month"}:
+        return _month_end(anchor)
+    if s in {"next month", "end of next month"}:
+        return _month_end(_month_end(anchor) + timedelta(days=1))
+    m = re.fullmatch(r"(?:(this|next|coming|this coming|last) )?([a-z]+)", s)
+    if m and m.group(2) in _WEEKDAYS:
+        ahead = (_WEEKDAYS[m.group(2)] - anchor.weekday()) % 7
+        if m.group(1) == "last":
+            return anchor + timedelta(days=ahead - 7)
+        if m.group(1) == "next" and ahead == 0:
+            ahead = 7
+        return anchor + timedelta(days=ahead)
+    return None
+
+
+def _month_end(d: date) -> date:
+    return (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+
+def parse_due(raw: str, as_of: date, date_order: str = "MDY", anchor: date | None = None) -> date | None:
+    """Parse a human-written date. Returns None if unparseable.
+
+    `as_of` supplies a missing year. `anchor` is the day relative words count from: the day the text
+    first appeared, when that is known. Counting from today instead would move the deadline along
+    with the calendar, and it would never be missed."""
     s = raw.strip()
     if not s or s.lower() in {"tbd", "tbc", "?", "n/a", "na", "-", "—", "asap?"}:
         return None
@@ -105,11 +151,9 @@ def parse_due(raw: str, as_of: date, date_order: str = "MDY") -> date | None:
     except ValueError:
         pass
     low = s.lower().rstrip(".")
-    if low in {"eow", "end of week", "end of the week", "this week"}:
-        return as_of + timedelta(days=(4 - as_of.weekday()) % 7)  # this Friday
-    if low in {"eom", "end of month", "end of the month", "this month"}:
-        nxt = (as_of.replace(day=28) + timedelta(days=4)).replace(day=1)
-        return nxt - timedelta(days=1)
+    rel = relative_due(s, min(anchor or as_of, as_of))
+    if rel is not None:
+        return rel
 
     m = _SLASH.match(s)
     if m:
@@ -216,9 +260,26 @@ def infer_date_order(rows: list[TrackerRow]) -> str:
     return "DMY" if dmy > mdy else "MDY"
 
 
+def task_key(r: TrackerRow) -> str:
+    """Identifies a task between runs. Row numbers shift, so without an ID the title has to do."""
+    return cell(r, "id") or cell(r, "title").lower() or f"row-{r.row}"
+
+
+def due_texts(rows: list[TrackerRow], as_of: date) -> dict[str, str | None]:
+    """Per task: its due date as written if that is relative, else None."""
+    out: dict[str, str | None] = {}
+    for r in rows:
+        text, key = cell(r, "due"), task_key(r)
+        relative = text if relative_due(text, as_of) else None
+        out[key] = out.get(key) or relative  # two rows with one ID: a plain date must not erase the other's
+    return out
+
+
 def normalize_rows(
-    rows: list[TrackerRow], people: list[Person], as_of: date, date_order: str | None = None
+    rows: list[TrackerRow], people: list[Person], as_of: date, date_order: str | None = None,
+    anchors: dict[str, date] | None = None,
 ) -> list[Task]:
+    """`anchors`: when each relative due date was first seen, by `task_key` (see workspace.due_anchors)."""
     date_order = date_order or infer_date_order(rows)
     people = [p for p in people if p.name.strip()]
     tasks: list[Task] = []
@@ -241,7 +302,8 @@ def normalize_rows(
         status = normalize_status(status_raw)
         owner_status, cands = resolve_owner(owner_raw, people)
         owner = cands[0] if owner_status == "resolved" else None
-        due = parse_due(due_raw, as_of, date_order)
+        anchor = (anchors or {}).get(task_key(r)) if relative_due(due_raw, as_of) else None
+        due = parse_due(due_raw, as_of, date_order, anchor)
         notes = cell(r, "notes")
         waiting_on_client = (owner is not None and owner.role == "client") or any(
             h in (status_raw + " " + notes).lower() for h in _CLIENT_HINTS
@@ -259,6 +321,7 @@ def normalize_rows(
                 owner_candidates=[c.name for c in cands],
                 due_raw=due_raw,
                 due=due,
+                due_first_seen=anchor,
                 status_raw=status_raw,
                 status=status,
                 waiting_on_client=waiting_on_client,

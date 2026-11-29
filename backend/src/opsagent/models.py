@@ -37,6 +37,7 @@ class Task(BaseModel):
     owner_candidates: list[str] = Field(default_factory=list)
     due_raw: str = ""
     due: date | None = None
+    due_first_seen: date | None = None  # for relative dates ("EOW"): the day they are counted from
     status_raw: str = ""
     status: Literal["todo", "in_progress", "waiting", "blocked", "done", "unknown"] = "unknown"
     waiting_on_client: bool = False
@@ -80,3 +81,4 @@ class Context(BaseModel):
     feedback: list[str] = Field(default_factory=list)
     agency_name: str = "Northwind Studio"
     sender_name: str = "Jordan Lee"
+    timezone: str = "UTC"  # which day a message was sent on

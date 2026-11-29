@@ -12,7 +12,7 @@ from typing import Any
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
 
-from opsagent import db, kv, llm
+from opsagent import db, kv, llm, workspace
 from opsagent.connectors.mail import duplicates
 from opsagent.graph.graph import build
 from opsagent.trace.recorder import emit
@@ -74,7 +74,7 @@ def create_run(workspace_id: str, trigger: str, as_of: date | None = None, run_i
     run_id = run_id or new_id("run")
     n = db.execute(
         "INSERT INTO runs (id, workspace_id, trigger, as_of_date) VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
-        (run_id, workspace_id, trigger, as_of or date.today()),
+        (run_id, workspace_id, trigger, as_of or workspace.today(workspace.timezone_of(workspace.get(workspace_id)))),
     )
     if not n:
         raise AlreadyStarted(run_id)

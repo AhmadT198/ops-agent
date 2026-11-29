@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel, ConfigDict, Field
 
-from opsagent import db, runs
+from opsagent import db, runs, workspace
 from opsagent.config import get_settings
 from opsagent.connectors import google, sheets
 from opsagent.security import guard
@@ -97,6 +97,7 @@ class SettingsIn(BaseModel):
     agency_name: str | None = Field(default=None, max_length=120)
     sender_name: str | None = Field(default=None, max_length=120)
     schedule_cron: str | None = Field(default=None, max_length=60)  # e.g. "0 8 * * 1-5" (UTC)
+    timezone: str | None = Field(default=None, max_length=64)  # IANA, e.g. "Europe/Berlin"
     slack_channel: str | None = Field(default=None, max_length=40)
     people: list[PersonIn] | None = None
 
@@ -132,6 +133,11 @@ def save_ws(body: SettingsIn, email: str = Depends(guard.lead_email)) -> Any:
         st["agency_name"] = body.agency_name
     if body.sender_name is not None:
         st["sender_name"] = body.sender_name
+    if body.timezone is not None:
+        tz = body.timezone.strip() or "UTC"
+        if not workspace.valid_timezone(tz):
+            raise HTTPException(400, f"{tz!r} isn't a timezone. Use a name such as Europe/Berlin. Nothing was saved.")
+        st["timezone"] = tz
     sheet_id = sheets.sheet_id_from_url(body.sheet) if body.sheet else ws["sheet_id"]
     db.execute("UPDATE workspaces SET sheet_id=%s, settings=%s, slack_channel=COALESCE(%s, slack_channel) WHERE id=%s",
                (sheet_id, db.jsonb(st), body.slack_channel, ws["id"]))
@@ -147,20 +153,22 @@ def save_ws(body: SettingsIn, email: str = Depends(guard.lead_email)) -> Any:
                     "slack_user_id=EXCLUDED.slack_user_id",
                     (ws["id"], p.name, p.email, p.role, p.slack_user_id),
                 )
-    if body.schedule_cron is not None:
-        _set_schedule(ws, body.schedule_cron.strip())
+    cron = ws["schedule_cron"] or "" if body.schedule_cron is None else body.schedule_cron.strip()
+    _set_schedule(ws, cron, st.get("timezone", "UTC"))
     db.execute("INSERT INTO audit_log (workspace_id, actor, action, detail) VALUES (%s,%s,'settings_updated',%s)",
                (ws["id"], email, db.jsonb(body.model_dump(exclude={"people"}))))
     return get_ws(email)
 
 
-def _set_schedule(ws: dict[str, Any], cron: str) -> None:
+def _set_schedule(ws: dict[str, Any], cron: str, tz: str) -> None:
     """Create the new schedule first and delete the old one last, so a failure in between never
     leaves the agency with no daily run."""
     from qstash import QStash
 
-    if (ws["schedule_cron"] or "") == cron:
+    if (ws["schedule_cron"] or "") == cron and (not cron or (ws["settings"] or {}).get("schedule_tz", "UTC") == tz):
         return
+    if cron.upper().startswith(("CRON_TZ", "TZ")):
+        raise HTTPException(400, "Set the timezone in its own field. The other settings were saved.")
     s = get_settings()
     client = QStash(s.qstash_token, base_url=s.qstash_url)
     old_id = (ws["settings"] or {}).get("qstash_schedule_id")
@@ -168,7 +176,7 @@ def _set_schedule(ws: dict[str, Any], cron: str) -> None:
     if cron:
         try:
             new_id = client.schedule.create_json(
-                destination=f"{s.public_base_url}/api/scheduled/run", cron=cron, body={"workspace_id": ws["id"]}, retries=1,
+                destination=f"{s.public_base_url}/api/scheduled/run", cron=cron if tz == "UTC" else f"CRON_TZ={tz} {cron}", body={"workspace_id": ws["id"]}, retries=1,
             )
         except Exception as e:  # noqa: BLE001
             log.warning("could not create schedule %r: %s", cron, e)
@@ -176,7 +184,7 @@ def _set_schedule(ws: dict[str, Any], cron: str) -> None:
                                      "The earlier schedule is still active; the other settings were saved.") from None
     # merge into what is stored now: the settings may have been saved earlier in this same request
     db.execute("UPDATE workspaces SET schedule_cron=%s, settings = settings || %s WHERE id=%s",
-               (cron or None, db.jsonb({"qstash_schedule_id": new_id}), ws["id"]))
+               (cron or None, db.jsonb({"qstash_schedule_id": new_id, "schedule_tz": tz}), ws["id"]))
     if old_id:
         try:
             client.schedule.delete(old_id)

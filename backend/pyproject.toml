@@ -29,6 +29,7 @@ dependencies = [
     "redis>=8.2.0",
     "slack-bolt>=1.30.0",
     "sse-starlette>=3.7.1",
+    "tzdata>=2026.6",
     "upstash-redis>=1.10.0",
     "uvicorn[standard]>=0.54.0",
 ]

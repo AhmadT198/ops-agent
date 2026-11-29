@@ -28,13 +28,15 @@ from opsagent.graph import prompts
 from opsagent.models import Context, Task
 from opsagent.outbox import service as outbox
 from opsagent.tools import agent_tools as T
-from opsagent.tools.normalize import check_columns, normalize_rows, overdue
+from opsagent.tools.normalize import check_columns, due_texts, normalize_rows, overdue
 from opsagent.trace.recorder import emit, tool_span
+from opsagent.workspace import due_anchors
 from opsagent.workspace import get as get_workspace
 from opsagent.workspace import load_context as load_ws_context
 
 MAX_AGENT_STEPS = 14
 MAX_NUDGES = 2
+MAX_TONE_REWRITES = 2  # then the draft goes to the human with a warning, rather than not at all
 
 
 class RunState(TypedDict, total=False):
@@ -104,7 +106,8 @@ def load_context(state: RunState) -> RunState:
     t0 = time.perf_counter()
     ctx = load_ws_context(state["workspace_id"], as_of)
     check_columns(ctx.rows)
-    tasks = normalize_rows(ctx.rows, ctx.people, as_of)
+    anchors = due_anchors(state["workspace_id"], due_texts(ctx.rows, as_of), as_of)
+    tasks = normalize_rows(ctx.rows, ctx.people, as_of, anchors=anchors)
     emit(
         run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",
         output={"rows": len(ctx.rows), "tasks": len(tasks)}, duration_ms=int((time.perf_counter() - t0) * 1000),
@@ -144,6 +147,27 @@ class RunDeadline(RuntimeError):
     """The run's time budget ran out before the models answered."""
 
 
+class UnusableReply(RuntimeError):
+    """The model answered, but not with anything a run can act on."""
+
+
+def _require_usable(msg: AIMessage, messages: list[AnyMessage]) -> None:
+    """An empty or cut-off reply is a failed call. Read as an answer, it means "nothing more to
+    draft", and every overdue task would quietly end up as a safety-net note."""
+    if msg.tool_calls:
+        return
+    meta = msg.response_metadata or {}
+    reason = str(meta.get("finish_reason") or meta.get("stop_reason") or "").lower()
+    if reason in ("length", "max_tokens"):
+        raise UnusableReply("ran out of output tokens before answering")
+    if msg.invalid_tool_calls:
+        raise UnusableReply("sent a tool call that can't be parsed")
+    # After drafting, an empty message is just how some models stop.
+    drafted = any(isinstance(m, ToolMessage) and "proposal_id" in str(m.content) for m in messages)
+    if not str(msg.text or "").strip() and not drafted:
+        raise UnusableReply("sent an empty reply")
+
+
 def _invoke_with_fallbacks(
     messages: list[AnyMessage], run_id: str = "", deadline: float = 0, chain_spec: str = ""
 ) -> tuple[AIMessage, str]:
@@ -157,6 +181,7 @@ def _invoke_with_fallbacks(
             raise RunDeadline("models too slow for this run's time budget: " + " | ".join(errors))
         try:
             msg = model.bind_tools(T.TOOLS).invoke(messages)
+            _require_usable(msg, messages)
             _model_down_until.pop(name, None)
             return msg, name  # type: ignore[return-value]
         except Exception as e:  # overloaded / rate-limited / timeout: try the next model
@@ -249,6 +274,8 @@ def tools(state: RunState) -> RunState:
         for r in (db.fetchall("SELECT kind, task_ids, to_name FROM proposals WHERE id = ANY(%s)", (prior,)) if prior else [])
         for t in r["task_ids"]
     }
+    rewrites = sum(isinstance(m, ToolMessage) and m.status == "error" and "Rewrite this update" in str(m.content)
+                   for m in state["messages"])
     for tc in last.tool_calls:
         name, args, tcid = tc["name"], tc.get("args") or {}, tc["id"] or ""
         try:
@@ -268,7 +295,8 @@ def tools(state: RunState) -> RunState:
                 who = args.get("to_name") or "ops lead"
                 with tool_span(run_id, name, f"Drafting {_KIND_LABEL[kind]} for {who}…", args) as span:
                     try:
-                        draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted))
+                        draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted),
+                                                 allow_claims=rewrites >= MAX_TONE_REWRITES)
                     except T.ToolError:
                         raise
                     except Exception as e:  # arguments of the wrong type: the model's mistake, not a crash

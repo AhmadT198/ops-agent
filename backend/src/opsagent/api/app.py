@@ -6,7 +6,6 @@ import json
 import logging
 import time
 from collections.abc import Iterator
-from datetime import date
 from typing import Any
 
 import psycopg
@@ -93,10 +92,11 @@ def demo_state(request: Request, ws: str = Depends(guard.demo_workspace)) -> Any
     latest = db.fetchone("SELECT id, status FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
     if latest and latest["status"] == "running":  # closes it if the process behind it is long gone
         sweeper.sweep_quietly(ws)
+    today = guard.visitor_today(request)
     return _json({
         "workspace_id": ws,
-        "today": date.today().isoformat(),
-        "sheet": workspace.sheet_preview(ws, date.today()),
+        "today": today.isoformat(),
+        "sheet": workspace.sheet_preview(ws, today),
         "latest_run": runs.summary(latest["id"]) if latest else None,
         "budget_left": guard.budget_left(),
         "human_verified": guard.passed_human_check(request, ws),
@@ -133,6 +133,7 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
         yield {"type": "notice", "message": "Today's live AI budget is used up, so this is a recorded run."}
         yield from runs.stream_run(run_id, "replay", "demo")
         return
+    started = db.fetchone("SELECT as_of_date FROM runs WHERE id=%s", (run_id,))
     failed: dict[str, Any] | None = None
     chain = get_settings().demo_llm_chain  # Gemini first here: a visitor is watching
     try:
@@ -148,7 +149,7 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
     log.warning("demo run %s failed, falling back to the recorded run: %s", run_id, failed["message"])
     # Drop the half-finished run so the visitor's sandbox holds one clean run, then replay.
     db.execute("DELETE FROM runs WHERE id=%s", (run_id,))
-    replay_id = runs.create_run(ws, "replay")
+    replay_id = runs.create_run(ws, "replay", started["as_of_date"] if started else None)
     yield {"type": "notice", "message": BUSY_NOTICE}
     yield from runs.stream_run(replay_id, "replay", "demo")
 
@@ -159,7 +160,7 @@ def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_wo
     guard.check_run_limit(ip)  # first: a refused run must not use up the visitor's one-time human check
     fresh_human = guard.require_human(body.turnstile_token, request, ws, ip)
     live = guard.reserve_budget()
-    run_id = runs.create_run(ws, "web" if live else "replay")
+    run_id = runs.create_run(ws, "web" if live else "replay", guard.visitor_today(request))
 
     resp = StreamingResponse(
         _sse(demo_events(ws, run_id, live)), media_type="text/event-stream",

@@ -62,10 +62,20 @@ def message_id_for(key: str) -> str:
     return f"<ops-{key[:40]}@opsagent.mail>"
 
 
-def channel_for(proposal: dict[str, Any], workspace: dict[str, Any]) -> str:
-    if proposal["kind"] == "task_note":
-        return "note"
-    return "gmail" if workspace["kind"] == "real" else "sandbox"
+def channel_for(proposal: dict[str, Any], workspace: dict[str, Any], to_email: str | None) -> str:
+    if workspace["kind"] == "real" and to_email:
+        return "gmail"  # notes too: a note nobody receives helps nobody
+    return "note" if proposal["kind"] == "task_note" else "sandbox"
+
+
+def note_recipient(workspace_id: str, actor: str) -> str | None:
+    """Notes go to an ops lead: the one who approved it, if that's who it was."""
+    row = db.fetchone(
+        "SELECT email FROM people WHERE workspace_id=%s AND role='ops_lead' AND email <> '' "
+        "ORDER BY lower(email) = lower(%s) DESC, name LIMIT 1",
+        (workspace_id, actor),
+    )
+    return row["email"] if row else None
 
 
 def enqueue(
@@ -77,12 +87,8 @@ def enqueue(
     body = proposal["body_current"] if body is None else body
     key = idempotency_key(proposal["workspace_id"], proposal["id"], version)
     to_email = proposal["to_email"]
-    if proposal["kind"] == "task_note":  # notes go to the ops lead's notes log
-        lead = db.fetchone(
-            "SELECT email FROM people WHERE workspace_id = %s AND role = 'ops_lead' LIMIT 1",
-            (proposal["workspace_id"],),
-        )
-        to_email = lead["email"] if lead else None
+    if proposal["kind"] == "task_note":
+        to_email = note_recipient(proposal["workspace_id"], actor)
     with db.tx() as c:
         inserted = c.execute(
             """
@@ -94,7 +100,7 @@ def enqueue(
                 key,
                 proposal["id"],
                 proposal["workspace_id"],
-                channel_for(proposal, workspace),
+                channel_for(proposal, workspace, to_email),
                 message_id_for(key),
                 to_email,
                 proposal["subject"],
