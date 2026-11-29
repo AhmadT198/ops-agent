@@ -52,6 +52,7 @@ def people(workspace_id: str) -> list[Person]:
             "SELECT name, email, role, slack_user_id FROM people WHERE workspace_id = %s ORDER BY name",
             (workspace_id,),
         )
+        if r["name"].strip()  # a blank row left in the people list
     ]
 
 

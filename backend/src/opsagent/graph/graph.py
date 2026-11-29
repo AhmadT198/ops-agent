@@ -27,7 +27,7 @@ from opsagent.graph import prompts
 from opsagent.models import Context, Task
 from opsagent.outbox import service as outbox
 from opsagent.tools import agent_tools as T
-from opsagent.tools.normalize import normalize_rows, overdue
+from opsagent.tools.normalize import check_columns, normalize_rows, overdue
 from opsagent.trace.recorder import emit, tool_span
 from opsagent.workspace import get as get_workspace
 from opsagent.workspace import load_context as load_ws_context
@@ -102,6 +102,7 @@ def load_context(state: RunState) -> RunState:
     emit(run_id, "step", "load_context", "Reading tracker")
     t0 = time.perf_counter()
     ctx = load_ws_context(state["workspace_id"], as_of)
+    check_columns(ctx.rows)
     tasks = normalize_rows(ctx.rows, ctx.people, as_of)
     emit(
         run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",
@@ -240,11 +241,11 @@ def tools(state: RunState) -> RunState:
     assert isinstance(last, AIMessage)
     out_msgs: list[ToolMessage] = []
     new_ids: list[str] = []
-    # (kind, task) pairs already drafted in this run, so the draft tools can refuse repeats
+    # (kind, task, recipient) already drafted in this run, so the draft tools can refuse repeats
     prior = state.get("proposal_ids") or []
-    drafted: set[tuple[str, str]] = {
-        (r["kind"], t)
-        for r in (db.fetchall("SELECT kind, task_ids FROM proposals WHERE id = ANY(%s)", (prior,)) if prior else [])
+    drafted: set[tuple[str, str, str]] = {
+        (r["kind"], t, r["to_name"])
+        for r in (db.fetchall("SELECT kind, task_ids, to_name FROM proposals WHERE id = ANY(%s)", (prior,)) if prior else [])
         for t in r["task_ids"]
     }
     for tc in last.tool_calls:
@@ -274,7 +275,7 @@ def tools(state: RunState) -> RunState:
                     pid = proposal_id_for(run_id, tcid)
                     insert_proposal(run_id, ws_id, pid, draft)
                     new_ids.append(pid)
-                    drafted.update((draft.kind, t) for t in draft.task_ids)
+                    drafted.update((draft.kind, t, draft.to_name) for t in draft.task_ids)
                     result = {"ok": True, "proposal_id": pid, "status": "pending human approval"}
                     span["output"] = {**result, "to": draft.to_email, "task_ids": draft.task_ids}
                     span["label"] = f"Drafted {_KIND_LABEL[kind]} for {draft.to_name or 'ops lead'}"

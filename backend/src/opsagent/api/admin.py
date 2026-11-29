@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from opsagent import db, runs
 from opsagent.config import get_settings
@@ -84,6 +84,8 @@ def google_callback(request: Request, code: str, state: str) -> RedirectResponse
 
 
 class PersonIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str = Field(max_length=120)
     email: str | None = Field(default=None, max_length=200)
     role: str = Field(default="team", pattern="^(team|client|freelancer|ops_lead)$")
@@ -137,6 +139,8 @@ def save_ws(body: SettingsIn, email: str = Depends(guard.lead_email)) -> Any:
         with db.tx() as c:
             c.execute("DELETE FROM people WHERE workspace_id=%s AND role <> 'ops_lead'", (ws["id"],))
             for p in body.people:
+                if not p.name:
+                    continue  # an empty row in the form
                 c.execute(
                     "INSERT INTO people (workspace_id, name, email, role, slack_user_id) VALUES (%s,%s,%s,%s,%s) "
                     "ON CONFLICT (workspace_id, name) DO UPDATE SET email=EXCLUDED.email, role=EXCLUDED.role, "

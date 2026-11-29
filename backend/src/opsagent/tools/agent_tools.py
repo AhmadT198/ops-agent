@@ -192,13 +192,18 @@ def client_questions(ctx: Context) -> list[dict[str, Any]]:
     return out
 
 
+def one_line(text: str) -> str:
+    """Email headers can't contain line breaks: a subject with one could be approved but never sent."""
+    return " ".join(str(text).split())[:200]
+
+
 def validate_draft(
     tool: str, args: dict[str, Any], ctx: Context, tasks: list[Task],
-    drafted: frozenset[tuple[str, str]] = frozenset(),
+    drafted: frozenset[tuple[str, str, str]] = frozenset(),
 ) -> ProposalDraft:
     """Validate a draft tool call against the real data. Raises ToolError on problems.
 
-    `drafted`: (kind, task ID) pairs already drafted in this run, so repeats are refused."""
+    `drafted`: (kind, task ID, recipient) already drafted in this run, so repeats are refused."""
     task_index = {t.id: t for t in tasks}
     task_ids = [str(i).strip() for i in args.get("task_ids") or []]
     unknown = [i for i in task_ids if i not in task_index]
@@ -226,9 +231,7 @@ def validate_draft(
         )
     # No duplicates within a run: the same kind of draft for tasks it already covers, or a note
     # for tasks whose owner already gets a follow-up (unless the task has a data problem).
-    if all((kind, t) in drafted for t in task_ids):
-        raise ToolError(f"Already drafted a {kind} for {task_ids} in this run; don't repeat it.")
-    followed_up = {t for k, t in drafted if k == "followup_email"}
+    followed_up = {t for k, t, _ in drafted if k == "followup_email"}
     if kind == "task_note" and set(task_ids) <= followed_up and not set(task_ids) & flagged:
         raise ToolError(
             f"{task_ids} already has a follow-up to its owner in this run; a note would only duplicate it."
@@ -240,7 +243,8 @@ def validate_draft(
         wanted = (args.get("to_name") or "").strip().lower()
         person = next((p for p in ctx.people if p.name.lower() == wanted), None)
         if person is None:  # be lenient on first-name-only, strict on unknown people
-            firsts = [p for p in ctx.people if p.name.lower().split()[0] == wanted.split()[0]] if wanted else []
+            # "Sam" may mean Sam Okafor. "Sam Patel" never does.
+            firsts = [p for p in ctx.people if p.name.lower().split()[:1] == [wanted]] if wanted else []
             person = firsts[0] if len(firsts) == 1 else None
         if person is None or not person.email:
             raise ToolError(
@@ -250,11 +254,12 @@ def validate_draft(
             )
         to_name, to_email = person.name, person.email
         if kind == "followup_email":
-            owners = {task_index[i].owner for i in task_ids if task_index[i].owner}
-            if person.name not in owners:
+            # every task, not just one: otherwise the email chases people for other people's work
+            others = {i: task_index[i].owner or "no clear owner" for i in task_ids if task_index[i].owner != person.name}
+            if others:
                 raise ToolError(
-                    f"{person.name} does not own {task_ids} (owners: {sorted(o for o in owners if o) or 'none'}). "
-                    "Follow up with the task owner, or use create_task_note if the owner is unclear."
+                    f"{person.name} does not own {sorted(others)} (owners: {others}). Write one follow-up per owner, "
+                    "with only their own tasks, or use create_task_note if the owner is unclear."
                 )
         if kind == "stakeholder_update" and person.role != "client":
             clients = [p.name for p in ctx.people if p.role == "client"]
@@ -262,12 +267,14 @@ def validate_draft(
         if not (args.get("subject") or "").strip():
             raise ToolError("subject is required for emails.")
 
+    if all((kind, t, to_name) in drafted for t in task_ids):
+        raise ToolError(f"Already drafted a {kind} for {task_ids} in this run; don't repeat it.")
     return ProposalDraft(
         kind=kind,  # type: ignore[arg-type]
         task_ids=task_ids,
         to_name=to_name,
         to_email=to_email,
-        subject=(args.get("subject") or ("Note: " + ", ".join(task_ids))).strip(),
+        subject=one_line(args.get("subject") or ("Note: " + ", ".join(task_ids))),
         body=body,
         reason=reason,
     )

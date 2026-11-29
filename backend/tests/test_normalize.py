@@ -91,9 +91,9 @@ def test_note_that_duplicates_a_followup_is_refused():
     note = {"task_ids": ["T-2"], "subject": "Note", "body": "T-2 is overdue, please check in with Priya.", "reason": "Overdue."}
     assert validate_draft("create_task_note", note, ctx, tasks).kind == "task_note"  # alone: fine
     with pytest.raises(ToolError, match="already has a follow-up"):
-        validate_draft("create_task_note", note, ctx, tasks, frozenset({("followup_email", "T-2")}))
+        validate_draft("create_task_note", note, ctx, tasks, frozenset({("followup_email", "T-2", "Priya Raman")}))
     fu = {"task_ids": ["T-2"], "to_name": "Priya Raman", "subject": "Hero copy",
           "body": "Hi Priya, the hero copy was due on 20 Nov. When can we expect it?", "reason": "Overdue."}
     assert validate_draft("draft_followup_email", fu, ctx, tasks).kind == "followup_email"
     with pytest.raises(ToolError, match="Already drafted"):  # the model repeating itself
-        validate_draft("draft_followup_email", fu, ctx, tasks, frozenset({("followup_email", "T-2")}))
+        validate_draft("draft_followup_email", fu, ctx, tasks, frozenset({("followup_email", "T-2", "Priya Raman")}))

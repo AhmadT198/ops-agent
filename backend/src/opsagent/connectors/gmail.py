@@ -9,9 +9,11 @@ recipient + subject + time window, verifying our header on each candidate.
 from __future__ import annotations
 
 import base64
+import re
 from datetime import UTC, datetime
 from email.message import EmailMessage as MimeMessage
-from email.utils import formatdate, parseaddr
+from email.utils import formatdate, getaddresses, parseaddr
+from html.parser import HTMLParser
 from typing import Any
 
 import httpx
@@ -32,16 +34,64 @@ def _plain_text(payload: dict[str, Any]) -> str:
         return _b64url_decode(payload["body"]["data"])
     for part in payload.get("parts", []) or []:
         t = _plain_text(part)
-        if t:
+        if t.strip():
             return t
     return ""
 
 
+def _html(payload: dict[str, Any]) -> str:
+    if payload.get("mimeType") == "text/html" and payload.get("body", {}).get("data"):
+        return _b64url_decode(payload["body"]["data"])
+    return next((h for part in payload.get("parts", []) or [] if (h := _html(part))), "")
+
+
+class _Text(HTMLParser):
+    """Enough HTML to read an email: drops styles and quoted history, keeps line breaks."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.out: list[str] = []
+        self.skip: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("style", "script", "head", "title", "blockquote"):
+            self.skip.append(tag)
+        elif tag in ("br", "p", "div", "tr", "li"):
+            self.out.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.skip and self.skip[-1] == tag:
+            self.skip.pop()
+        elif tag in ("p", "div", "tr", "li"):
+            self.out.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self.skip:
+            self.out.append(data)
+
+
+def _body_text(payload: dict[str, Any]) -> str:
+    text = _plain_text(payload)
+    if not text.strip():  # an HTML-only email must not read as empty
+        p = _Text()
+        p.feed(_html(payload))
+        text = re.sub(r"\n\s*\n+", "\n\n", "".join(p.out))
+    return _strip_quoted(text)
+
+
+# "On Mon, 23 Nov 2026 at 09:30, Dana <dana@x> wrote:", which mail clients often wrap onto two lines
+_WROTE = re.compile(r"^>?\s*On [^\n]{4,200}(?:\n[^\n]{0,120})?\bwrote:[ \t]*$", re.MULTILINE)
+
+
 def _strip_quoted(text: str) -> str:
     keep = []
+    text = _WROTE.sub("", text)
     for line in text.splitlines():
-        if line.startswith(">") or (line.startswith("On ") and line.rstrip().endswith("wrote:")):
-            break
+        if line.startswith(("-----Original Message", "________________________________")):
+            break  # everything below is the earlier email, unmarked
+        # Skip the quoted lines rather than stop at them: some people answer underneath.
+        if line.lstrip().startswith(">"):
+            continue
         keep.append(line)
     return "\n".join(keep).strip()
 
@@ -79,9 +129,9 @@ def recent_threads(ws: dict[str, Any], emails: list[str], days: int = 14, limit:
                 name, addr = parseaddr(h.get("from", ""))
                 msgs.append(EmailMessage(
                     sender=name or addr, sender_email=addr.lower(),
-                    to=[parseaddr(x)[1].lower() for x in h.get("to", "").split(",") if x.strip()],
+                    to=[a.lower() for _, a in getaddresses([h.get("to", "")]) if a],
                     sent_at=datetime.fromtimestamp(int(m.get("internalDate", 0)) / 1000, tz=UTC),
-                    body=_strip_quoted(_plain_text(m["payload"]))[:1500],
+                    body=_body_text(m["payload"])[:1500],
                 ))
             if msgs:
                 out.append(EmailThread(id=th["id"], subject=subject, messages=msgs[-4:]))
@@ -99,7 +149,7 @@ class GmailMail:
     def _mime(self, msg: OutgoingMessage) -> str:
         m = MimeMessage()
         m["To"] = msg.to_email or ""
-        m["Subject"] = msg.subject
+        m["Subject"] = " ".join(msg.subject.split())
         m["Date"] = formatdate(localtime=False)
         m["Message-ID"] = msg.message_id
         m["X-Ops-Idempotency-Key"] = msg.idempotency_key
@@ -130,8 +180,10 @@ class GmailMail:
             after = ""
             if isinstance(msg.started_at, datetime):
                 after = f" after:{int(msg.started_at.timestamp()) - 120}"
-            q = f'in:sent to:{msg.to_email} subject:"{msg.subject[:60]}"{after}'
-            for h in get(c, "/messages", {"q": q, "maxResults": 10}).get("messages", []):
+            # Narrowed by recipient and time only. The header below decides, so a subject with quotes
+            # or odd characters can't make an earlier send invisible.
+            q = f"in:sent to:{msg.to_email}{after}"
+            for h in get(c, "/messages", {"q": q, "maxResults": 100}).get("messages", []):
                 meta = get(c, f"/messages/{h['id']}", {"format": "metadata", "metadataHeaders": "X-Ops-Idempotency-Key"})
                 hdrs = {x["name"].lower(): x["value"] for x in meta.get("payload", {}).get("headers", [])}
                 if hdrs.get("x-ops-idempotency-key") == msg.idempotency_key:

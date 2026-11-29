@@ -16,15 +16,27 @@ from opsagent.models import Person, Task, TrackerRow
 # Header aliases seen in real trackers. Matched case-insensitively.
 COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "id": ("id", "task id", "#", "ref"),
-    "title": ("task", "title", "item", "deliverable", "name"),
+    "title": ("task", "task name", "title", "item", "deliverable", "name"),
     "owner": ("owner", "assignee", "assigned to", "who", "responsible"),
-    "due": ("due", "due date", "deadline", "eta", "date"),
+    "due": ("due", "due date", "deadline", "due by", "target date", "eta", "date"),
     "status": ("status", "state", "progress"),
     "client": ("client", "account", "customer", "project"),
     "notes": ("notes", "comments", "comment", "details"),
 }
 
-_DONE = ("done", "complete", "completed", "shipped", "closed", "finished", "✅", "delivered", "live")
+# Whole words only: "incomplete" and "not live yet" must not read as complete or live.
+_DONE = re.compile(
+    r"\b(done|completed?|shipped|closed|finished|delivered|live|cancell?ed|won'?t (?:do|fix))\b|✅|☑|✔", re.IGNORECASE
+)
+# Anything that says the work isn't there yet wins over a done word. Wrongly open costs a person one
+# glance at a draft; wrongly done hides an overdue task.
+_NOT_DONE = re.compile(
+    r"\b(not|never|isn'?t|hasn'?t|won'?t be|can'?t|almost|nearly|mostly|partly|partially|partial|half|part|some|soon|"
+    r"until|when|once|if|to be|will be|should be|going|go|ready to|needs?|awaiting|waiting|pending|blocked|stuck|on hold|"
+    r"in review|for review|under review|in progress|left|remaining|except|undone|unfinished|incomplete|target|eta)\b|\?",
+    re.IGNORECASE,
+)
+_PERCENT = re.compile(r"(\d{1,3})\s*%")
 _BLOCKED = ("blocked", "stuck", "on hold")
 _WAITING = ("waiting", "pending", "awaiting")
 _TODO = ("todo", "to do", "not started", "backlog", "planned", "")
@@ -34,30 +46,52 @@ _CLIENT_HINTS = ("client", "customer", "their side", "on them")
 
 
 def cell(row: TrackerRow, field: str) -> str:
-    aliases = COLUMN_ALIASES[field]
+    """The value of a field. Aliases are in order of preference, so "Due date" wins over a "Date"
+    column that happens to come first."""
+    by_header: dict[str, str] = {}
     for key, value in row.cells.items():
-        if key.strip().lower() in aliases:
-            return (value or "").strip()
-    return ""
+        by_header.setdefault(" ".join(key.lower().split()), (value or "").strip())
+    found = [by_header[a] for a in COLUMN_ALIASES[field] if a in by_header]
+    return next((v for v in found if v), "")
+
+
+class TrackerError(Exception):
+    """The sheet can't be read as a tracker. Says what to fix; never treated as "no tasks"."""
+
+
+def check_columns(rows: list[TrackerRow]) -> None:
+    if not rows:
+        return
+    headers = {" ".join(k.lower().split()) for r in rows for k in r.cells}
+    missing = [f for f in ("title", "due") if not headers & set(COLUMN_ALIASES[f])]
+    if missing:
+        wanted = " and ".join(f"a {'Task' if f == 'title' else 'Due'} column" for f in missing)
+        raise TrackerError(
+            f"The tracker has no header row with {wanted}, so nothing in it can be checked. "
+            f"Headers found in row 1: {', '.join(sorted(h for h in headers if h)) or 'none'}."
+        )
 
 
 def normalize_status(raw: str) -> str:
-    s = raw.strip().lower()
+    s = raw.strip().lower().replace("’", "'")
     if s.startswith(("not started", "not yet", "no progress")):
         return "todo"
-    if any(k in s for k in _DONE):
+    pct = _PERCENT.search(s)
+    unfinished = bool(_NOT_DONE.search(s)) or (pct is not None and int(pct.group(1)) < 100)
+    if (_DONE.search(s) or pct) and not unfinished:
         return "done"
     if any(k in s for k in _BLOCKED):
         return "blocked"
     if any(k in s for k in _WAITING):
         return "waiting"
-    if any(k in s for k in _PROGRESS):
+    if any(k in s for k in _PROGRESS) or pct or _DONE.search(s):  # "50%", "almost done"
         return "in_progress"
     if s in _TODO:
         return "todo"
     return "unknown"
 
 
+_DURATION = re.compile(r"^(?:~|about |approx\.? |in )?\d+(?:\s*-\s*\d+)?\s*(?:h|hours?|d|days?|wks?|w|weeks?|months?|mo|sprints?)$")
 _SLASH = re.compile(r"^\s*(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?\s*$")
 
 
@@ -93,6 +127,10 @@ def parse_due(raw: str, as_of: date, date_order: str = "MDY") -> date | None:
             return None
         return _fix_year(d, as_of) if not y else d
 
+    # "2 weeks" in a Due column is a length of time, not a date (a parser would read it as 2 weeks
+    # ago, or ahead, at a guess). Unreadable is the honest answer, and it reaches a person as a note.
+    if _DURATION.match(low):
+        return None
     base = datetime.combine(as_of, datetime.min.time())
     settings = {
         "RELATIVE_BASE": base,
@@ -165,14 +203,38 @@ def _match_person(fragment: str, people: list[Person]) -> list[Person]:
     return out
 
 
+def infer_date_order(rows: list[TrackerRow]) -> str:
+    """Is this sheet written day first or month first? "25/11" can only be day first, and that tells
+    us how to read "5/11" in the same sheet. With no evidence, or as much for each, month first."""
+    dmy = mdy = 0
+    for r in rows:
+        m = _SLASH.match(cell(r, "due"))
+        if m:
+            a, b = int(m.group(1)), int(m.group(2))
+            dmy += a > 12 >= b
+            mdy += b > 12 >= a
+    return "DMY" if dmy > mdy else "MDY"
+
+
 def normalize_rows(
-    rows: list[TrackerRow], people: list[Person], as_of: date, date_order: str = "MDY"
+    rows: list[TrackerRow], people: list[Person], as_of: date, date_order: str | None = None
 ) -> list[Task]:
+    date_order = date_order or infer_date_order(rows)
+    people = [p for p in people if p.name.strip()]
     tasks: list[Task] = []
+    seen: set[str] = set()
     for r in rows:
         title = cell(r, "title")
         if not title:
-            continue  # blank / separator rows are common in hand-kept sheets
+            # Blank and separator rows are common in hand-kept sheets. A row with a date and an owner or
+            # status is real work that someone forgot to name.
+            if not (cell(r, "due") and (cell(r, "owner") or cell(r, "status"))):
+                continue
+            title = f"(untitled, row {r.row})"
+        task_id = cell(r, "id") or f"row-{r.row}"
+        if task_id in seen:  # a copied row: without its own ID, one of the two would vanish
+            task_id = f"{task_id}-row{r.row}"
+        seen.add(task_id)
         owner_raw = cell(r, "owner")
         due_raw = cell(r, "due")
         status_raw = cell(r, "status")
@@ -187,7 +249,7 @@ def normalize_rows(
         days_overdue = (as_of - due).days if due and status != "done" and due < as_of else None
         tasks.append(
             Task(
-                id=cell(r, "id") or f"row-{r.row}",
+                id=task_id,
                 title=title,
                 owner_raw=owner_raw,
                 owner=owner.name if owner else None,

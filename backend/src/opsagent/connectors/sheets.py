@@ -30,7 +30,10 @@ def rows_from_values(values: list[list[str]]) -> list[TrackerRow]:
     return out
 
 
-def read_rows(ws: dict[str, Any], range_: str = "A1:Z500") -> list[TrackerRow]:
+ALL_ROWS = "A:AZ"  # no row limit: anything past a fixed last row would be silently ignored
+
+
+def read_rows(ws: dict[str, Any], range_: str = ALL_ROWS) -> list[TrackerRow]:
     """Read the workspace's tracker with the ops lead's OAuth token."""
     from opsagent.connectors import google
 
@@ -43,7 +46,7 @@ def read_rows(ws: dict[str, Any], range_: str = "A1:Z500") -> list[TrackerRow]:
         return rows_from_values(r.json().get("values", []))
 
 
-def read_public(sheet_id: str, range_: str = "A1:Z500") -> list[TrackerRow]:
+def read_public(sheet_id: str, range_: str = ALL_ROWS) -> list[TrackerRow]:
     """Read a link-shared sheet with an API key (the public sample sheet)."""
     r = httpx.get(f"{API}/{sheet_id}/values/{range_}", params={"key": get_settings().google_sheets_api_key}, timeout=20)
     r.raise_for_status()
