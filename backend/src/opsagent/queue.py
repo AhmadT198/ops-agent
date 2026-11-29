@@ -9,15 +9,21 @@ import time
 from functools import lru_cache
 from typing import Any
 
+import httpx
+
 from opsagent.config import get_settings
 
 
 @lru_cache
 def _client():  # type: ignore[no-untyped-def]
+    """A person is usually waiting on this call, and the sweeper re-sends whatever isn't accepted. The
+    library's defaults (six tries, 600 s to read) would hang an Approve click for 30 s or more."""
     from qstash import QStash
 
     s = get_settings()
-    return QStash(s.qstash_token, base_url=s.qstash_url)
+    client = QStash(s.qstash_token, base_url=s.qstash_url, retry={"retries": 1, "backoff": lambda _: 300})
+    client.http._client.timeout = httpx.Timeout(8, connect=3)
+    return client
 
 
 def publish_send(idempotency_key: str, delay_s: int = 0, dedup: str = "") -> dict[str, Any]:

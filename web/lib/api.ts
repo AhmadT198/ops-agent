@@ -21,6 +21,7 @@ export interface RunSummary {
   cost_usd: number;
   paid_cost_usd: number;
   started_at: string;
+  error: string | null;
   finished_at: string | null;
 }
 
@@ -73,9 +74,10 @@ export interface OutboxItem {
   to_name: string;
   subject: string;
   body: string;
-  state: string;
+  state: "queued" | "sending" | "sent" | "failed";
   attempts: number;
   skipped_retries: number;
+  last_error: string | null;
   sent_at: string | null;
   created_at: string;
   kind: Kind;
@@ -113,8 +115,16 @@ export async function apiError(res: Response): Promise<ApiError> {
   return new ApiError(msg, res.status, body?.code);
 }
 
+async function reach(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch {
+    throw new ApiError("The server can't be reached. Check your connection and try again.", 0);
+  }
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await reach(path, {
     credentials: "same-origin",
     cache: "no-store",
     ...init,
@@ -152,7 +162,7 @@ export type StreamEvent =
 
 /** POST /api/demo/runs and read the server-sent progress events. */
 export async function startRun(turnstileToken: string | null, onEvent: (e: StreamEvent) => void): Promise<void> {
-  const res = await fetch("/api/demo/runs", {
+  const res = await reach("/api/demo/runs", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
@@ -183,6 +193,11 @@ export const KIND_LABEL: Record<Kind, string> = {
   followup_email: "Follow-up",
   task_note: "Task note",
 };
+
+/** "replay:demo" is how the API names the recorded run. */
+export function modelLabel(model: string): string {
+  return model.startsWith("replay:") ? "recorded run" : model;
+}
 
 export function money(n: number): string {
   if (n === 0) return "$0.00";

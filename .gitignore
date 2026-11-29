@@ -16,3 +16,5 @@ video/work/
 .claude/
 backend/evals/results.json
 backend/.dev-session-secret
+web/test-results/
+web/playwright-report/

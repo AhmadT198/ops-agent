@@ -2,8 +2,9 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
-import { api, KIND_LABEL, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
+import { api, ApiError, KIND_LABEL, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
 import { Spinner } from "./CheckMark";
+import { LoadError, useLoad } from "./LoadError";
 import { SummaryCard } from "./SummaryCard";
 import { useToast } from "./Toast";
 import { Turnstile, turnstileEnabled } from "./Turnstile";
@@ -40,6 +41,8 @@ export function TodayView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [humanOk, setHumanOk] = useState(false); // passed the check already (remembered for an hour)
+  const [check, setCheck] = useState(0);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [humanError, setHumanError] = useState(false);
   // the bot check is usually invisible and instant; only explain it if it takes a while
   const [slowCheck, setSlowCheck] = useState(false);
@@ -64,25 +67,15 @@ export function TodayView() {
     setDrafted(byTask);
   }, []);
 
-  const load = useCallback(async () => {
+  const { error, busy, load } = useLoad(async () => {
     const s = await api.state();
     setState(s);
-    if (finished(s.latest_run) && !summary) setSummary(s.latest_run);
-  }, [summary]);
-
-  useEffect(() => {
-    api
-      .state()
-      .then((s) => {
-        setState(s);
-        setHumanOk(s.human_verified);
-        if (finished(s.latest_run)) {
-          setSummary(s.latest_run);
-          annotate(s.latest_run.run_id).catch(() => {});
-        }
-      })
-      .catch(() => toast({ title: "Can't reach the API", detail: "Is the backend running?", tone: "warn" }));
-  }, [toast, annotate]);
+    setHumanOk(s.human_verified);
+    if (finished(s.latest_run)) {
+      setSummary(s.latest_run);
+      annotate(s.latest_run.run_id).catch(() => {});
+    }
+  });
 
   const onTrace = (e: TraceEvent) => {
     if (!e.label) return;
@@ -102,13 +95,20 @@ export function TodayView() {
 
   async function run() {
     setRunning(true);
-    setSteps([]);
-    setSummary(null);
     setNotice(null);
-    setOverdue(new Map());
-    setDrafted({});
+    let started = false;
+    let ended = false;
     try {
       await startRun(token, (e) => {
+        if (!started) {
+          // clear the last run only once this one really starts: it may be refused
+          started = true;
+          setSteps([]);
+          setSummary(null);
+          setOverdue(new Map());
+          setDrafted({});
+        }
+        if (e.type === "done" || e.type === "error") ended = true;
         if (e.type === "trace") onTrace(e);
         else if (e.type === "done") {
           setSummary(e);
@@ -125,19 +125,37 @@ export function TodayView() {
       });
       setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
       setHumanOk(true);
+      if (!ended) throw new ApiError("The connection was lost before the run finished. Run it again.", 0);
     } catch (err) {
-      toast({ title: "Couldn't start the run", detail: (err as Error).message, tone: "warn" });
+      const e = err as ApiError;
+      setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
+      toast({ title: started ? "The run stopped" : "Couldn't start the run", detail: e.message, tone: "warn" });
+      if (e.status === 400) setHumanOk(false); // the hour-long pass ran out: ask for a new check
+      if (e.status !== 429) newCheck();
     } finally {
       setRunning(false);
     }
   }
 
+  /** A check's token works once. Put up a fresh widget so the next Run now has one to use. */
+  function newCheck() {
+    setToken(null);
+    setCheck((n) => n + 1);
+  }
+
   async function reset() {
-    await api.reset();
+    setConfirmReset(false);
+    try {
+      await api.reset();
+    } catch (e) {
+      toast({ title: "Couldn't reset", detail: (e as Error).message, tone: "warn" });
+      return;
+    }
     setSteps([]);
     setSummary(null);
+    setNotice(null);
     setOverdue(new Map());
-          setDrafted({});
+    setDrafted({});
     await load();
     toast({ title: "Demo reset", detail: "Fresh sample data, empty outbox.", tone: "neutral" });
   }
@@ -157,9 +175,17 @@ export function TodayView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="btn btn-quiet" onClick={reset} disabled={running}>
-            Reset demo
-          </button>
+          {confirmReset ? (
+            <>
+              <button className="btn btn-quiet" onClick={() => setConfirmReset(false)}>Keep it</button>
+              <button className="btn btn-ghost" onClick={reset} autoFocus data-testid="confirm-reset">Clear everything</button>
+            </>
+          ) : (
+            // nothing to lose on an unused demo, so nothing to confirm
+            <button className="btn btn-quiet" onClick={() => (state?.latest_run || summary ? setConfirmReset(true) : reset())} disabled={running}>
+              Reset demo
+            </button>
+          )}
           <button
             className="btn btn-primary px-6 py-3 text-base"
             onClick={run}
@@ -170,7 +196,7 @@ export function TodayView() {
           </button>
         </div>
       </section>
-      <Turnstile onToken={setToken} onError={onHumanError} skip={humanOk} />
+      <Turnstile key={check} onToken={setToken} onError={onHumanError} skip={humanOk} />
       {turnstileEnabled && !humanOk && !token && (humanError || slowCheck) && (
         <p className="text-sm text-muted -mt-6 sm:text-right" role="status">
           {humanError
@@ -179,13 +205,15 @@ export function TodayView() {
         </p>
       )}
 
-      {state && !state.budget_left && (
+      {error && !running && <LoadError message={error} busy={busy} onRetry={load} />}
+
+      {state && !state.budget_left && !notice && (
         <div className="card px-5 py-4 text-sm text-muted">
           Today&apos;s live AI budget is used up, so <b className="text-text">Run now</b> replays a recorded run. The approvals,
           outbox and trace are still fully live.
         </div>
       )}
-      {notice && <div className="text-sm text-muted">{notice}</div>}
+      {notice && <div className="card px-5 py-4 text-sm text-muted" role="status">{notice}</div>}
 
       <AnimatePresence>
         {steps.length > 0 && (running || showSteps || !summary) && (
@@ -209,6 +237,9 @@ export function TodayView() {
         )}
       </AnimatePresence>
 
+      {state?.latest_run?.status === "failed" && !summary && !running && steps.length === 0 && (
+        <SummaryCard s={state.latest_run} cta={{ href: `/runs?id=${state.latest_run.run_id}`, label: "Open trace" }} />
+      )}
       {summary && !running && (
         <div>
           <SummaryCard
@@ -233,7 +264,7 @@ export function TodayView() {
             Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
             &ldquo;Marco (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
           </p>
-          <div className="card overflow-x-auto">
+          <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Project tracker, scrolls sideways on small screens">
             <table className="w-full text-sm" data-testid="sheet">
               <thead>
                 <tr className="text-left text-faint">
@@ -267,7 +298,7 @@ export function TodayView() {
               </tbody>
             </table>
           </div>
-          <button className="btn btn-quiet -ml-3" onClick={() => setShowThreads((v) => !v)}>
+          <button className="btn btn-quiet -ml-3" onClick={() => setShowThreads((v) => !v)} aria-expanded={showThreads}>
             {showThreads ? "Hide" : "Show"} {state.sheet.threads.length} email threads the agent reads
           </button>
           <AnimatePresence>

@@ -56,7 +56,7 @@ changes anything without a human click**:
 
 **Result.** On the sample tracker, one click produces correct drafts for every overdue
 task in about 6 seconds, for **$0.00** on the Gemini free tier (≈ **$0.0045 per run** at
-paid rates, about **$0.45 per 100 runs**). The 25-scenario eval suite passes in CI, and a
+paid rates, about **$0.45 per 100 runs**; the recorded run is a little longer, $0.0050). The 25-scenario eval suite passes in CI, and a
 kill-the-worker test proves there are no duplicate sends.
 
 ---
@@ -90,7 +90,16 @@ flowchart LR
 - **Exactly-once sends.** Each approved draft has an idempotency key and a deterministic
   `Message-ID`. The worker takes a Redis lock. If a retry finds the row half-sent, it asks
   the mail provider whether that Message-ID already exists before sending, so a crash
-  between "delivered" and "recorded" never produces a second email.
+  between "delivered" and "recorded" never produces a second email. Gmail's search can lag, so
+  "not found" only counts once the latest attempt is 2 minutes old. Each attempt is also
+  claimed in Postgres, so a lock that expires under a slow worker can't cause a second send.
+- **Approved means that exact text.** A decision names the version the person was looking at.
+  Checking it, saving an edit and recording the decision are one transaction, and the send
+  uses the text stored with the decision. If someone changed the draft meanwhile, the approval
+  is refused and the new version is shown.
+- **Nothing approved gets stuck.** Retries are queued with a delay that outlasts a provider
+  outage. A sweeper (every 15 minutes, and whenever someone opens a page with unfinished work)
+  finishes lost sends and decisions. After 24 hours it stops and asks a person instead.
 - **Prompt-injection safe by construction.** Tracker cells and email bodies are fenced as
   untrusted data. Even if the model were fooled, the draft tools reject unknown
   recipients, and nothing is sent without a human.
@@ -121,6 +130,8 @@ flowchart LR
 | Rejections change the next run | Eval scenarios 18–19 |
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
+| What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
+| Failures are visible and recover | `tests/test_failures.py`, and 26 browser tests on the real stack |
 
 ```text
 $ make kill-test
@@ -153,6 +164,12 @@ during the build, and each now has a test or an eval guarding it.
 | The model drafted things nobody needed: notes for healthy tasks, follow-ups to people who didn't own the task | live eval runs | Scope rules in the draft tools: follow-ups only to the task's owner and only when overdue, client updates only to clients. The model gets the rejection back and corrects itself | evals 08–13, 16–17 |
 | A client asked "where are we?" with nothing overdue, and got no reply | eval 15 failed | `coverage_check` now requires a client update for every unanswered client question | evals 14–15 |
 | A live eval failed for a reason unrelated to the agent | eval 06: Gemini returned 503 and the fallback model wasn't reachable | Fixed the fallback chain and timeouts. The runner retries infrastructure errors only, never a wrong answer | `evals.yml` |
+| The replay evals failed the day after they were recorded (14/25), and recorded demo runs showed old due dates | QA pass on 29 November, a day after everything was green | Evals run on a fixed date. The demo recording stores day offsets | `test_dates.py` (four years of dates) |
+| Approving from an old tab sent text that tab never showed | QA: wrong text in 9 of 50 edit/approve races | Decisions carry the version, in one transaction with the edit | `test_approvals.py`, browser tests |
+| One failed Gmail attempt left the email on "Sending…" for good | Code review: every queue retry landed inside the window where "not found" means "wait" | Delayed retries, the window counted from the latest attempt, the sweeper, Retry in every state | `test_sending.py` |
+| `make kill-test` could print PASS without killing anything | QA: another server was already on port 8000 | Own port, checks its own worker died and that the retry reconciled. Runs in CI | Breaking the protection on purpose makes it fail |
+| "Not done" and "50% complete" counted as done | Code review | Whole words, and any sign of unfinished work wins | `test_tracker_reading.py` |
+| Approve hung for 32 s while the queue was down | Outage drill with the QStash container stopped | Short client timeouts; the sweeper delivers later | `test_sending.py` |
 | Live progress arrived all at once in production | manual check on the deployed site | The Next.js server's gzip was buffering the event stream; compression is off (`next.config.ts`) | manual check |
 
 **Reliability, not one lucky run.** The live suite was run 5 times back to back
@@ -186,12 +203,25 @@ make api                          # terminal 1: http://localhost:8000
 make test                         # terminal 3: unit + integration tests (ignore .env, local services only)
 make evals-replay                 # 25 scenarios, recorded
 make kill-test                    # the duplicate-send proof
+make e2e                          # browser tests (terminals 1 and 2 running)
 make evals                        # 25 scenarios, live model (needs a key)
 ```
 
 Without an AI key, **Run now** replays the recorded run and everything after it (approvals,
 outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidia.com) or
 `GOOGLE_API_KEY` (free at aistudio.google.com) to `.env`.
+
+---
+
+## Known limits
+
+- **Relative dates in a tracker** ("EOW", "tomorrow", "next fri") are read from today, because the
+  sheet doesn't say when they were typed. Such a task never becomes overdue by itself.
+- **Exactly once on Gmail** relies on Gmail's search finding a sent message within 2 minutes. The
+  guarantee is tested against a real process kill with the simulated mailbox, and against a fake
+  Gmail server. A real Gmail send was verified once by hand.
+- **Dates are UTC.** Around midnight, "overdue" can be a day off for an agency in another timezone.
+- Task notes in real mode are stored in the notes log; they aren't emailed.
 
 ---
 

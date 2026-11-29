@@ -29,15 +29,20 @@ export function Turnstile({ onToken, onError, skip }: { onToken: (t: string | nu
         },
       });
     };
+    let gone = false;
+    const ready = () => !gone && render();
     if (window.turnstile) render();
     else {
       const s = document.createElement("script");
       s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
       s.async = true;
-      s.onload = render;
+      s.onload = ready;
       s.onerror = onError;
       document.head.appendChild(s);
     }
+    return () => {
+      gone = true;
+    };
   }, [onToken, onError, skip]);
   return SITE_KEY && !skip ? <div ref={ref} /> : null;
 }

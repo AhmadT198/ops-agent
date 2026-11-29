@@ -286,3 +286,23 @@ def test_lead_retry_with_the_queue_down_keeps_the_row_retryable(demo_ws, lead, q
     q.down = False
     later(key, 120)
     assert sweeper.sweep(demo_ws)["sends_requeued"] == 1
+
+
+def test_an_approve_click_does_not_hang_while_the_queue_is_down(monkeypatch):
+    """The library's own defaults took 32 s to give up, with the person watching a spinner."""
+    import socket
+    import time
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    monkeypatch.setattr(get_settings(), "qstash_url", f"http://127.0.0.1:{port}")
+    monkeypatch.setattr(get_settings(), "qstash_token", "t")
+    monkeypatch.setattr(get_settings(), "queue_mode", "qstash")
+    queue._client.cache_clear()
+    t0 = time.monotonic()
+    with pytest.raises(Exception):  # noqa: B017 - whatever the library raises
+        queue.publish_send("k")
+    assert time.monotonic() - t0 < 3
+    assert queue._client().http._client.timeout.read <= 10
+    queue._client.cache_clear()

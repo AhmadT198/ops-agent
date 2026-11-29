@@ -18,7 +18,7 @@ PREFIX = "opsagent:"
 @lru_cache
 def redis() -> Redis:
     s = get_settings()
-    return Redis(url=s.upstash_redis_rest_url, token=s.upstash_redis_rest_token)
+    return Redis(url=s.upstash_redis_rest_url, token=s.upstash_redis_rest_token, rest_retries=1, rest_retry_interval=0.3)
 
 
 def k(*parts: str) -> str:
