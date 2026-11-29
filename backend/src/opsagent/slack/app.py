@@ -123,7 +123,7 @@ def job_decision(
             client().chat_postEphemeral(channel=p["slack_channel"], user=user_id, text=str(e))
         return
     verb = ":white_check_mark: Approved" if decision == "approve" else ":x: Rejected"
-    line = f"{verb} by <@{user_id}>" + (f" · _{reason}_" if reason else "") + (" · queued to send" if decision == "approve" else "")
+    line = f"{verb} by <@{user_id}>" + (f" · _{blocks.esc(reason)}_" if reason else "") + (" · queued to send" if decision == "approve" else "")
     if p.get("slack_channel") and p.get("slack_ts"):
         client().chat_update(channel=p["slack_channel"], ts=p["slack_ts"], text=line, blocks=blocks.proposal_card(p, line))
         if body is not None and body.strip() != before.strip():
@@ -195,7 +195,10 @@ def bolt() -> App:
     def on_edit(ack, body, action):  # type: ignore[no-untyped-def]
         ack()
         p = _guard(body, action["value"])
-        if p:
+        if p and len(p["body_current"]) > blocks.MODAL_LIMIT:
+            client().chat_postEphemeral(channel=body["channel"]["id"], user=body["user"]["id"],
+                                        text="This draft is too long to edit in Slack. Approve or reject it here, or edit it on the web.")
+        elif p:
             client().views_open(trigger_id=body["trigger_id"], view=blocks.edit_modal(p))
 
     @app.action("reject")

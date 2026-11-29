@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import operator
+import re
 import time
 from datetime import date
 from typing import Annotated, Any, TypedDict
@@ -283,7 +284,7 @@ def tools(state: RunState) -> RunState:
                 raise T.ToolError(f"Unknown tool {name}")
             out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name))
         except T.ToolError as e:
-            emit(run_id, "error", name, f"Rejected draft: {e}", output={"error": str(e)})
+            emit(run_id, "error", name, "Rejected draft: " + re.sub(r"[\[\]']", "", str(e)), output={"error": str(e)})
             out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error"))
     return {"messages": out_msgs, "proposal_ids": new_ids}
 

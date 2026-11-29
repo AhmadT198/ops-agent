@@ -9,7 +9,9 @@ from collections.abc import Iterator
 from datetime import date
 from typing import Any
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -40,6 +42,35 @@ def _decision_error(_: Request, e: runs.DecisionError) -> JSONResponse:
     return JSONResponse({"detail": str(e), "code": e.code}, status_code=code)
 
 
+@app.exception_handler(RequestValidationError)
+def _bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
+    """One readable sentence instead of a list of objects."""
+    parts = []
+    for err in e.errors():
+        field = str(err["loc"][-1]) if err.get("loc") else ""
+        if err["type"] == "string_too_long":
+            parts.append(f"The {'reason' if field == 'reason' else 'draft'} is too long "
+                         f"(at most {err['ctx']['max_length']} characters).")
+        else:
+            parts.append(f"{field}: {err['msg']}")
+    return JSONResponse({"detail": " ".join(parts) or "Invalid request."}, status_code=422)
+
+
+@app.exception_handler(UnicodeError)
+@app.exception_handler(json.JSONDecodeError)
+@app.exception_handler(psycopg.DataError)
+def _bad_text(_: Request, e: Exception) -> JSONResponse:
+    """Text Postgres or UTF-8 can't represent (NUL bytes, lone surrogates, broken encoding)."""
+    return JSONResponse({"detail": "That contains characters that can't be saved."}, status_code=400)
+
+
+@app.exception_handler(Exception)
+def _unexpected(_: Request, e: Exception) -> JSONResponse:
+    """Also what a page shows when Postgres, Redis or QStash is unreachable."""
+    log.error("unhandled error", exc_info=e)
+    return JSONResponse({"detail": "The server had a problem. Please try again in a moment."}, status_code=500)
+
+
 def _json(v: Any) -> Any:
     return json.loads(json.dumps(v, default=str))
 
@@ -59,7 +90,9 @@ def health() -> dict[str, Any]:
 
 @app.get("/api/demo/state")
 def demo_state(request: Request, ws: str = Depends(guard.demo_workspace)) -> Any:
-    latest = db.fetchone("SELECT id FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
+    latest = db.fetchone("SELECT id, status FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
+    if latest and latest["status"] == "running":  # closes it if the process behind it is long gone
+        sweeper.sweep_quietly(ws)
     return _json({
         "workspace_id": ws,
         "today": date.today().isoformat(),
@@ -141,11 +174,11 @@ def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_wo
 # ---- runs, proposals, trace ---------------------------------------------------------------
 
 
-def _own_run(run_id: str, ws: str) -> dict[str, Any]:
-    r = db.fetchone("SELECT * FROM runs WHERE id=%s", (run_id,))
-    if r is None or r["workspace_id"] != ws:
+def _readable_run(run_id: str, ws: str) -> None:
+    """Your own runs, plus the shared Slack sandbox: its cards link here, and its data is fake."""
+    r = db.fetchone("SELECT w.id, w.kind FROM runs r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id=%s", (run_id,))
+    if r is None or not (r["id"] == ws or r["kind"] == "slack_demo"):
         raise HTTPException(404, "Run not found.")
-    return r
 
 
 def _own_proposal(pid: str, ws: str) -> dict[str, Any]:
@@ -171,14 +204,14 @@ def proposal_view(p: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str, ws: str = Depends(guard.demo_workspace)) -> Any:
-    _own_run(run_id, ws)
+    _readable_run(run_id, ws)
     props = db.fetchall("SELECT * FROM proposals WHERE run_id=%s ORDER BY created_at", (run_id,))
     return _json({"summary": runs.summary(run_id), "proposals": [proposal_view(p) for p in props]})
 
 
 @app.get("/api/runs/{run_id}/trace")
 def get_trace(run_id: str, ws: str = Depends(guard.demo_workspace)) -> Any:
-    _own_run(run_id, ws)
+    _readable_run(run_id, ws)
     audit = db.fetchall(
         "SELECT actor, action, proposal_id, detail, created_at FROM audit_log WHERE run_id=%s ORDER BY id", (run_id,)
     )

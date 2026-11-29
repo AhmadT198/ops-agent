@@ -320,6 +320,7 @@ def summary(run_id: str) -> dict[str, Any]:
         "cost_usd": float(r["cost_usd"]),
         "paid_cost_usd": float(r["paid_cost_usd"]),
         "started_at": r["started_at"].isoformat(),
+        "error": r["error"],
         "finished_at": r["finished_at"].isoformat() if r["finished_at"] else None,
     }
 

@@ -16,7 +16,7 @@ from opsagent.outbox import service as outbox
 log = logging.getLogger(__name__)
 
 QUIET_S = 60  # leave fresh work to the queue
-RUN_TIMEOUT_S = 15 * 60  # longer than any function may run
+RUN_TIMEOUT_S = 6 * 60  # longer than any function may run (300 s)
 # Older than this, an approved email may no longer make sense, so a person decides, not a timer.
 TOO_OLD_H = 24
 
