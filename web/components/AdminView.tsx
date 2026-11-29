@@ -76,7 +76,7 @@ export function AdminView() {
   async function decide(p: Proposal, decision: "approve" | "reject") {
     setBusy(p.id);
     try {
-      await call(`/api/admin/proposals/${p.id}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
+      await call(`/api/admin/proposals/${p.id}/decision`, { method: "POST", body: JSON.stringify({ decision, version: p.version }) });
       toast({ title: decision === "approve" ? "Approved, sending via Gmail" : "Rejected" });
       apply(await call<Ws>("/api/admin/workspace"));
     } finally {

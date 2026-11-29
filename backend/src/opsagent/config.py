@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,7 +24,10 @@ PRICE_TABLE: dict[str, tuple[float, float]] = {
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
+    # Tests switch .env off: it may hold the real database and API keys.
+    model_config = SettingsConfigDict(
+        env_file=None if os.environ.get("OPSAGENT_NO_DOTENV") else (".env", "../.env"), extra="ignore"
+    )
 
     env: str = "dev"  # dev | test | prod
     public_base_url: str = "http://localhost:8000"  # where QStash can reach the worker
@@ -77,6 +81,7 @@ class Settings(BaseSettings):
     slack_bot_token: str = ""
     slack_signing_secret: str = ""
     slack_demo_channel: str = ""
+    slack_ops_lead_ids: str = ""  # comma-separated Slack user IDs that may decide real drafts
 
     # Google
     google_oauth_client_id: str = ""
@@ -104,6 +109,10 @@ class Settings(BaseSettings):
     @property
     def is_prod(self) -> bool:
         return self.env == "prod"
+
+    @property
+    def slack_leads(self) -> set[str]:
+        return {x.strip() for x in self.slack_ops_lead_ids.split(",") if x.strip()}
 
     @property
     def ops_leads(self) -> set[str]:

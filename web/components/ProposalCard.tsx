@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { api, KIND_LABEL, type Proposal } from "@/lib/api";
+import { api, ApiError, KIND_LABEL, type Proposal } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { DiffView } from "./DiffView";
 import { useToast } from "./Toast";
@@ -10,11 +10,13 @@ import { useToast } from "./Toast";
 type Mode = "view" | "edit" | "reject";
 
 export function ProposalCard({
-  p, rows, onChange,
+  p, rows, onChange, onConflict,
 }: {
   p: Proposal;
   rows: Record<string, string>[];
   onChange: (p: Proposal) => void;
+  /** someone else changed or decided this draft: fetch what it looks like now */
+  onConflict: () => void;
 }) {
   const [mode, setMode] = useState<Mode>("view");
   const [draft, setDraft] = useState(p.body_current);
@@ -35,7 +37,12 @@ export function ProposalCard({
       setMode("view");
       toast({ title: done, detail });
     } catch (e) {
-      toast({ title: "Couldn't do that", detail: (e as Error).message, tone: "warn" });
+      if (e instanceof ApiError && e.status === 409) {
+        // keep what was typed, so a lost race doesn't also lose the edit
+        if (mode !== "edit") setMode("view");
+        onConflict();
+      }
+      toast({ title: "Not saved", detail: (e as Error).message, tone: "warn" });
     } finally {
       setBusy(false);
     }
@@ -43,14 +50,14 @@ export function ProposalCard({
 
   const approve = () =>
     act(
-      () => api.decide(p.id, { decision: "approve", body: mode === "edit" ? draft : undefined, simulate_crash: crash }),
+      () => api.decide(p.id, { decision: "approve", version: p.version, body: mode === "edit" ? draft : undefined, simulate_crash: crash }),
       "Approved",
       crash ? "Moved to the outbox. The worker will crash mid-send, then recover." : "Moved to the outbox.",
     );
   const reject = () =>
-    act(() => api.decide(p.id, { decision: "reject", reason: reason.trim() || undefined }), "Rejected",
+    act(() => api.decide(p.id, { decision: "reject", version: p.version, reason: reason.trim() || undefined }), "Rejected",
       reason.trim() ? "The agent will learn from your reason on the next run." : undefined);
-  const save = () => act(() => api.edit(p.id, draft), "Draft saved", `Version ${p.version + 1}`);
+  const save = () => act(() => api.edit(p.id, draft, p.version), "Draft saved", `Version ${p.version + 1}`);
 
   return (
     <motion.article layout className="card p-6 sm:p-7" data-testid={`proposal-${p.kind}`} data-status={p.status}>
@@ -156,7 +163,7 @@ export function ProposalCard({
                 </>
               ) : (
                 <>
-                  <button className="btn btn-ghost" onClick={() => setMode("edit")} disabled={busy} data-testid="edit">Edit</button>
+                  <button className="btn btn-ghost" onClick={() => { setDraft(p.body_current); setMode("edit"); }} disabled={busy} data-testid="edit">Edit</button>
                   <button className="btn btn-quiet" onClick={() => setMode("reject")} disabled={busy} data-testid="reject">Reject</button>
                 </>
               )}

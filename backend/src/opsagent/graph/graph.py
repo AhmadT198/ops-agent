@@ -263,7 +263,12 @@ def tools(state: RunState) -> RunState:
                 kind = T.KIND_BY_TOOL[name]
                 who = args.get("to_name") or "ops lead"
                 with tool_span(run_id, name, f"Drafting {_KIND_LABEL[kind]} for {who}…", args) as span:
-                    draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted))
+                    try:
+                        draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted))
+                    except T.ToolError:
+                        raise
+                    except Exception as e:  # arguments of the wrong type: the model's mistake, not a crash
+                        raise T.ToolError(f"Invalid arguments ({e}). Follow the tool's schema exactly.") from None
                     pid = proposal_id_for(run_id, tcid)
                     insert_proposal(run_id, ws_id, pid, draft)
                     new_ids.append(pid)
@@ -346,23 +351,27 @@ def route_after_coverage(state: RunState) -> Any:
 
 def approval(inp: ApprovalInput) -> RunState:
     """Pause until a human decides. Nothing below `interrupt()` runs without a decision."""
-    decision: dict[str, Any] = interrupt({"proposal_id": inp["proposal_id"]})
+    interrupt({"proposal_id": inp["proposal_id"]})
     run_id, pid = inp["run_id"], inp["proposal_id"]
     p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,))
-    assert p is not None
-    actor = decision.get("actor", "unknown")
-    if decision["decision"] == "approve":
+    # The decision row is the truth, not the resume payload: it holds the exact version and text
+    # the person saw, whoever or whatever resumed the run.
+    d = db.fetchone("SELECT * FROM decisions WHERE proposal_id=%s", (pid,))
+    if p is None or d is None:
+        raise RuntimeError(f"{pid} was resumed without a recorded decision")
+    actor = d["actor"]
+    if d["decision"] == "approve":
         ws = get_workspace(p["workspace_id"]) or {}
-        key = outbox.enqueue(p, ws, actor)
+        key = outbox.enqueue(p, ws, actor, d["version"], d["body"])
         db.execute("UPDATE proposals SET status='approved', decided_at=COALESCE(decided_at, now()) WHERE id=%s AND status='pending'", (pid,))
         emit(run_id, "decision", "approve", f"{actor} approved the {_KIND_LABEL[p['kind']]} to {p['to_name'] or 'ops lead'}",
-             output={"proposal_id": pid, "version": p["version"], "key": key}, actor=actor)
+             output={"proposal_id": pid, "version": d["version"], "key": key}, actor=actor)
         try:
             queue.publish_send(key)
         except Exception as e:  # row stays queued; the sweeper or "Retry send" delivers it
             emit(run_id, "error", "queue", f"Queue unavailable, send will be retried: {e}", output={"key": key})
     else:
-        reason = (decision.get("reason") or "").strip()
+        reason = (d["reason"] or "").strip()
         db.execute("UPDATE proposals SET status='rejected', decided_at=COALESCE(decided_at, now()) WHERE id=%s", (pid,))
         if reason:
             exists = db.fetchone("SELECT 1 FROM feedback WHERE workspace_id=%s AND reason=%s AND proposal_kind=%s",
@@ -373,7 +382,8 @@ def approval(inp: ApprovalInput) -> RunState:
         emit(run_id, "decision", "reject",
              f"{actor} rejected the {_KIND_LABEL[p['kind']]}" + (f": “{reason}”" if reason else ""),
              output={"proposal_id": pid, "reason": reason}, actor=actor)
-    return {"decisions": [{"proposal_id": pid, "decision": decision["decision"], "actor": actor}]}
+    db.execute("UPDATE decisions SET applied_at=now() WHERE proposal_id=%s", (pid,))
+    return {"decisions": [{"proposal_id": pid, "decision": d["decision"], "actor": actor}]}
 
 
 def summarize(state: RunState) -> RunState:

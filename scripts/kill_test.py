@@ -59,7 +59,7 @@ def main() -> None:
         print(f"✓ {len(props)} drafts. Approving the {target['kind']} to {target['to_name']}")
 
         crash_flag.touch()  # arm: the next delivery kills the process
-        c.post(f"/api/proposals/{target['id']}/decision", json={"decision": "approve"})
+        c.post(f"/api/proposals/{target['id']}/decision", json={"decision": "approve", "version": target["version"]})
 
         print("… waiting for the worker to die mid-send")
         deadline = time.time() + 30

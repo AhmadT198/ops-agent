@@ -22,6 +22,10 @@ def _approved(ws):
     return outbox.enqueue(p, get(ws), "tester")
 
 
+def _row(key):
+    return db.fetchone("SELECT * FROM outbox WHERE idempotency_key=%s", (key,))
+
+
 def deliveries(key):
     return db.fetchone("SELECT COUNT(*) AS n FROM sandbox_mailbox m JOIN outbox o ON o.message_id=m.message_id "
                        "WHERE o.idempotency_key=%s", (key,))["n"]
@@ -47,7 +51,7 @@ def test_retry_after_success_is_skipped(demo_ws):
 
 def test_crash_after_delivery_reconciles_without_resending(demo_ws):
     key = _approved(demo_ws)
-    outbox.arm_crash(key)
+    outbox.arm_crash(_row(key)["proposal_id"])
     with pytest.raises(outbox.SimulatedCrash):
         outbox.send(key)
     row = db.fetchone("SELECT state FROM outbox WHERE idempotency_key=%s", (key,))
@@ -104,8 +108,7 @@ def test_failed_lookup_after_crash_never_resends(demo_ws, monkeypatch):
             return "x"
 
     monkeypatch.setattr(outbox, "adapter_for", lambda channel, ws: Unreachable())
-    with pytest.raises(RuntimeError):
-        outbox.send(key)
+    assert outbox.send(key).status == "retry_later"
     assert sent == []
     assert db.fetchone("SELECT state FROM outbox WHERE idempotency_key=%s", (key,))["state"] == "sending"
 
@@ -135,7 +138,7 @@ def test_requeued_failed_send_checks_before_sending(demo_ws, monkeypatch):
 def test_search_lag_window_defers_resend(demo_ws, monkeypatch):
     """Gmail finds earlier sends by search; right after an attempt, 'not found' means 'wait'."""
     key = _approved(demo_ws)
-    db.execute("UPDATE outbox SET state='sending', attempts=1, started_at=now() WHERE idempotency_key=%s", (key,))
+    db.execute("UPDATE outbox SET state='sending', attempts=1, started_at=now(), last_attempt_at=now() WHERE idempotency_key=%s", (key,))
     sent = []
 
     class LaggySearch:
@@ -150,5 +153,5 @@ def test_search_lag_window_defers_resend(demo_ws, monkeypatch):
 
     monkeypatch.setattr(outbox, "adapter_for", lambda channel, ws: LaggySearch())
     assert outbox.send(key).status == "retry_later" and sent == []
-    db.execute("UPDATE outbox SET started_at=now() - interval '2 minutes' WHERE idempotency_key=%s", (key,))
+    db.execute("UPDATE outbox SET last_attempt_at=now() - interval '2 minutes' WHERE idempotency_key=%s", (key,))
     assert outbox.send(key).status == "sent" and len(sent) == 1

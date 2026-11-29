@@ -12,7 +12,19 @@ def _quote(text: str, limit: int = 2800) -> str:
     return "\n".join("> " + line if line else ">" for line in text.splitlines())
 
 
+def card_ref(p: dict[str, Any]) -> str:
+    """What a button carries: the draft and the version shown on the card."""
+    return f"{p['id']}|{p['version']}"
+
+
+def parse_ref(ref: str) -> tuple[str, int]:
+    """Cards posted before versions existed always showed version 1."""
+    pid, _, version = ref.partition("|")
+    return pid, int(version or 1)
+
+
 def proposal_card(p: dict[str, Any], status_line: str | None = None) -> list[dict[str, Any]]:
+    ref = card_ref(p)
     to = p["to_name"] or "Ops lead (internal note)"
     email = f" · {p['to_email']}" if p.get("to_email") else ""
     edited = f"  ·  _edited v{p['version']}_" if p["version"] > 1 else ""
@@ -27,10 +39,10 @@ def proposal_card(p: dict[str, Any], status_line: str | None = None) -> list[dic
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": status_line}]})
     else:
         blocks.append({"type": "actions", "block_id": f"act:{p['id']}", "elements": [
-            {"type": "button", "action_id": "approve", "style": "primary", "value": p["id"],
+            {"type": "button", "action_id": "approve", "style": "primary", "value": ref,
              "text": {"type": "plain_text", "text": "Approve"}},
-            {"type": "button", "action_id": "edit", "value": p["id"], "text": {"type": "plain_text", "text": "Edit"}},
-            {"type": "button", "action_id": "reject", "value": p["id"], "style": "danger",
+            {"type": "button", "action_id": "edit", "value": ref, "text": {"type": "plain_text", "text": "Edit"}},
+            {"type": "button", "action_id": "reject", "value": ref, "style": "danger",
              "text": {"type": "plain_text", "text": "Reject"}},
         ]})
     blocks.append({"type": "divider"})
@@ -39,7 +51,7 @@ def proposal_card(p: dict[str, Any], status_line: str | None = None) -> list[dic
 
 def edit_modal(p: dict[str, Any]) -> dict[str, Any]:
     return {
-        "type": "modal", "callback_id": "edit_submit", "private_metadata": p["id"],
+        "type": "modal", "callback_id": "edit_submit", "private_metadata": card_ref(p),
         "title": {"type": "plain_text", "text": "Edit draft"},
         "submit": {"type": "plain_text", "text": "Save & approve"},
         "close": {"type": "plain_text", "text": "Cancel"},
@@ -54,7 +66,7 @@ def edit_modal(p: dict[str, Any]) -> dict[str, Any]:
 
 def reject_modal(p: dict[str, Any]) -> dict[str, Any]:
     return {
-        "type": "modal", "callback_id": "reject_submit", "private_metadata": p["id"],
+        "type": "modal", "callback_id": "reject_submit", "private_metadata": card_ref(p),
         "title": {"type": "plain_text", "text": "Reject draft"},
         "submit": {"type": "plain_text", "text": "Reject"},
         "close": {"type": "plain_text", "text": "Cancel"},

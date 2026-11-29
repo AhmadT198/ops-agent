@@ -62,7 +62,7 @@ def test_edit_approve_updates_card_and_posts_diff(slack):
     assert not any(b["type"] == "actions" for b in updates[-1]["blocks"])  # buttons gone
     diffs = [kw for op, kw in slack.calls if op == "post" and "Tracked changes" in kw.get("text", "")]
     assert diffs and "*See you Thursday.*" in diffs[0]["text"]
-    assert db.fetchone("SELECT actor, source FROM decisions WHERE proposal_id=%s", (p["id"],)) == {"actor": "Jordan (Slack)", "source": "slack"}
+    assert db.fetchone("SELECT actor, source FROM decisions WHERE proposal_id=%s", (p["id"],)) == {"actor": "Jordan (Slack U1)", "source": "slack"}
 
 
 def test_assignee_rule(slack):
@@ -71,8 +71,8 @@ def test_assignee_rule(slack):
     db.execute("UPDATE proposals SET assignee='Sam Okafor' WHERE id=%s", (p["id"],))
     db.execute("UPDATE people SET slack_user_id='U_SAM' WHERE workspace_id=%s AND name='Sam Okafor'", (slack_app.SLACK_WS,))
     p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (p["id"],))
-    assert slack_app.can_decide(p, "U_SAM") == (True, "U_SAM")
-    assert slack_app.can_decide(p, "U_OTHER") == (False, "U_SAM")
+    assert slack_app.can_decide(p, "U_SAM")[0] is True
+    assert slack_app.can_decide(p, "U_OTHER")[0] is False
 
 
 def test_summary_posted_when_run_completes(slack):

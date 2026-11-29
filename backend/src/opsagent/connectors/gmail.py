@@ -91,7 +91,7 @@ def recent_threads(ws: dict[str, Any], emails: list[str], days: int = 14, limit:
 class GmailMail:
     # find() relies on Gmail search, which can lag behind a send; the outbox waits this long after an
     # attempt before treating "not found" as "not sent" (see outbox.service).
-    SEARCH_SETTLE_S = 90
+    SEARCH_SETTLE_S = 120
 
     def __init__(self, ws: dict[str, Any]) -> None:
         self.ws = ws

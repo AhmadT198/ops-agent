@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from opsagent import db, runs, workspace
+from opsagent import db, runs, sweeper, workspace
 from opsagent.config import get_settings
 from opsagent.outbox import service as outbox
 from opsagent.security import guard
@@ -34,7 +34,7 @@ app.add_middleware(
 
 @app.exception_handler(runs.DecisionError)
 def _decision_error(_: Request, e: runs.DecisionError) -> JSONResponse:
-    code = {"not_found": 404, "conflict": 409, "forbidden": 403}.get(e.code, 400)
+    code = {"not_found": 404, "conflict": 409, "stale": 409, "forbidden": 403}.get(e.code, 400)
     return JSONResponse({"detail": str(e), "code": e.code}, status_code=code)
 
 
@@ -193,15 +193,19 @@ def approvals(ws: str = Depends(guard.demo_workspace)) -> Any:
     props = db.fetchall(
         "SELECT * FROM proposals WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 50", (ws,)
     )
+    if any(p["status"] == "approved" for p in props):
+        sweeper.sweep_quietly(ws)
     return _json([proposal_view(p) for p in props])
 
 
 class EditRequest(BaseModel):
     body: str = Field(max_length=4000)
+    version: int  # the version on screen; a newer one means someone else changed it
 
 
 class DecisionRequest(BaseModel):
     decision: str
+    version: int  # required: a person can only decide on the text they were shown
     reason: str | None = Field(default=None, max_length=500)
     body: str | None = Field(default=None, max_length=4000)
     simulate_crash: bool = False
@@ -213,18 +217,22 @@ DEMO_ACTOR = "Demo visitor"
 @app.post("/api/proposals/{pid}/edit")
 def edit_proposal(pid: str, body: EditRequest, ws: str = Depends(guard.demo_workspace)) -> Any:
     _own_proposal(pid, ws)
-    runs.edit(pid, body.body, DEMO_ACTOR)
+    runs.edit(pid, body.body, DEMO_ACTOR, body.version)
     return proposal_view(db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,)))  # type: ignore[arg-type]
 
 
 @app.post("/api/proposals/{pid}/decision")
 def decide(pid: str, body: DecisionRequest, ws: str = Depends(guard.demo_workspace)) -> Any:
-    p = _own_proposal(pid, ws)
-    if body.decision == "approve" and body.body is not None:
-        p = runs.edit(pid, body.body, DEMO_ACTOR)
-    if body.simulate_crash and body.decision == "approve":
-        outbox.arm_crash(outbox.idempotency_key(p["workspace_id"], p["id"], p["version"]))
-    runs.decide(pid, body.decision, DEMO_ACTOR, "web", reason=body.reason)
+    _own_proposal(pid, ws)
+    crash = body.simulate_crash and body.decision == "approve"
+    if crash:
+        outbox.arm_crash(pid)
+    try:
+        runs.decide(pid, body.decision, DEMO_ACTOR, "web", reason=body.reason, body=body.body, version=body.version)
+    except runs.DecisionError:
+        if crash:
+            outbox.disarm_crash(pid)
+        raise
     return proposal_view(db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,)))  # type: ignore[arg-type]
 
 
@@ -235,15 +243,26 @@ def decide(pid: str, body: DecisionRequest, ws: str = Depends(guard.demo_workspa
 def demo_outbox(ws: str = Depends(guard.demo_workspace)) -> Any:
     from opsagent.connectors.mail import duplicates
 
-    return _json({"items": outbox.outbox_for(ws), "duplicates": duplicates(ws)})
+    items = outbox.outbox_for(ws)
+    if any(o["state"] in ("queued", "sending") for o in items):
+        sweeper.sweep_quietly(ws)
+    return _json({"items": items, "duplicates": duplicates(ws)})
 
 
 @app.post("/api/outbox/{key}/retry")
 def retry_send(key: str, ws: str = Depends(guard.demo_workspace)) -> Any:
-    row = db.fetchone("SELECT workspace_id FROM outbox WHERE idempotency_key=%s", (key,))
+    row = db.fetchone("SELECT workspace_id, state FROM outbox WHERE idempotency_key=%s", (key,))
     if row is None or row["workspace_id"] != ws:
         raise HTTPException(404, "Not found.")
-    return outbox.send(key, actor=DEMO_ACTOR).as_dict()
+    if row["state"] == "failed":
+        outbox.requeue_failed(key, DEMO_ACTOR)
+    try:
+        return outbox.process(key, actor=DEMO_ACTOR).as_dict()
+    except outbox.SimulatedCrash:
+        from opsagent import queue
+
+        queue.publish_retry(key, 4, "crash")
+        return {"status": "crashed", "message": "The worker crashed mid-send. It will recover by itself."}
 
 
 # ---- worker (called by QStash) ---------------------------------------------------------------
@@ -257,11 +276,11 @@ async def worker_send(request: Request) -> Response:
     from starlette.concurrency import run_in_threadpool
 
     try:
-        res = await run_in_threadpool(outbox.send, key, "worker")
+        res = await run_in_threadpool(outbox.process, key, "worker")
     except outbox.SimulatedCrash:
         return JSONResponse({"status": "crashed"}, status_code=500)  # QStash will retry
-    retry = res.status in ("retry_later", "in_progress")
-    return JSONResponse(res.as_dict(), status_code=503 if retry else 200)
+    # "retry_later" already queued its own delayed delivery; only a busy lock needs QStash's quick retry.
+    return JSONResponse(res.as_dict(), status_code=503 if res.status == "in_progress" else 200)
 
 
 def _verify_qstash(request: Request, raw: str) -> None:

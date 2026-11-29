@@ -6,6 +6,7 @@ Single-tenant by design: one real workspace (`REAL_WS`) for the agency.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,6 +18,8 @@ from opsagent import db, runs
 from opsagent.config import get_settings
 from opsagent.connectors import google, sheets
 from opsagent.security import guard
+
+log = logging.getLogger(__name__)
 
 router = APIRouter()
 REAL_WS = "real_main"
@@ -92,12 +95,18 @@ def get_ws(email: str = Depends(guard.lead_email)) -> Any:
         "SELECT p.* FROM proposals p JOIN runs r ON r.id = p.run_id WHERE p.workspace_id=%s AND p.status='pending' "
         "AND r.status = 'awaiting_approval' ORDER BY p.created_at DESC LIMIT 50", (ws["id"],)
     )
+    from opsagent import sweeper
     from opsagent.api.app import proposal_view
+    from opsagent.outbox import service as outbox
+
+    unsent = [o for o in outbox.outbox_for(ws["id"]) if o["state"] != "sent"]
+    if unsent:
+        sweeper.sweep_quietly(ws["id"])
 
     return json.loads(json.dumps({
         "you": email, "gmail_connected": bool(ws["tokens_enc"]), "sheet_id": ws["sheet_id"],
         "schedule_cron": ws["schedule_cron"], "slack_channel": ws["slack_channel"], "settings": ws["settings"],
-        "people": people, "pending": [proposal_view(p) for p in pending],
+        "people": people, "pending": [proposal_view(p) for p in pending], "unsent": unsent,
     }, default=str))
 
 
@@ -159,6 +168,7 @@ def admin_run(email: str = Depends(guard.lead_email)) -> Any:
 
 class LeadDecision(BaseModel):
     decision: str
+    version: int
     reason: str | None = Field(default=None, max_length=500)
     body: str | None = Field(default=None, max_length=4000)
 
@@ -168,22 +178,26 @@ def admin_decide(pid: str, body: LeadDecision, email: str = Depends(guard.lead_e
     p = db.fetchone("SELECT workspace_id FROM proposals WHERE id=%s", (pid,))
     if p is None or p["workspace_id"] != REAL_WS:
         raise HTTPException(404)
-    runs.decide(pid, body.decision, email, "web", reason=body.reason, body=body.body)
+    runs.decide(pid, body.decision, email, "web", reason=body.reason, body=body.body, version=body.version)
     return {"ok": True}
 
 
 @router.post("/api/admin/outbox/{key}/retry")
 def admin_retry_failed(key: str, email: str = Depends(guard.lead_email)) -> Any:
-    from opsagent import queue
     from opsagent.outbox import service as outbox
 
     o = db.fetchone("SELECT workspace_id FROM outbox WHERE idempotency_key=%s", (key,))
     if o is None or o["workspace_id"] != REAL_WS:
         raise HTTPException(404)
-    if not outbox.requeue_failed(key, email):
-        raise HTTPException(409, "Only a failed send can be retried here.")
-    queue.publish_send(key)
-    return {"ok": True}
+    try:
+        if not outbox.retry_stuck(key, email):
+            raise HTTPException(409, "This email was already sent.")
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001 - the row is ready; only the queue was unreachable
+        log.exception("retry of %s could not be queued", key)
+        return {"ok": True, "message": "The queue is unreachable right now. The send will be retried automatically."}
+    return {"ok": True, "message": "Retrying. It checks for an earlier delivery before sending again."}
 
 
 @router.post("/api/scheduled/run")

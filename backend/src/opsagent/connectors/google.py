@@ -90,4 +90,6 @@ def access_token(ws: dict[str, Any]) -> str:
 
 
 def client(ws: dict[str, Any]) -> httpx.Client:
-    return httpx.Client(headers={"Authorization": f"Bearer {access_token(ws)}"}, timeout=30)
+    return httpx.Client(headers={"Authorization": f"Bearer {access_token(ws)}"}, 
+                        # short enough that an attempt is over well before GmailMail.SEARCH_SETTLE_S
+                        timeout=httpx.Timeout(20, connect=5))

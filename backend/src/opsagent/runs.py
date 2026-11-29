@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from datetime import date
 from functools import lru_cache
@@ -15,6 +16,8 @@ from opsagent.connectors.mail import duplicates
 from opsagent.graph.graph import build
 from opsagent.trace.recorder import emit
 from opsagent.workspace import new_id
+
+log = logging.getLogger(__name__)
 
 
 class DecisionError(Exception):
@@ -129,80 +132,123 @@ def pending_interrupt(run_id: str, proposal_id: str) -> str | None:
     return None
 
 
-def edit(proposal_id: str, body: str, actor: str) -> dict[str, Any]:
-    body = body.strip()
-    if not body or len(body) > 4000:
-        raise DecisionError("Draft must be between 1 and 4000 characters.")
-    with db.tx() as c:
-        p = c.execute("SELECT * FROM proposals WHERE id=%s FOR UPDATE", (proposal_id,)).fetchone()
-        if p is None:
-            raise DecisionError("Unknown draft.", "not_found")
-        if p["status"] != "pending":
-            raise DecisionError("This draft was already decided.", "conflict")
-        if body == p["body_current"]:
-            return p
-        c.execute(
-            "INSERT INTO proposal_edits (proposal_id, version, body_before, body_after, actor) VALUES (%s,%s,%s,%s,%s)",
-            (proposal_id, p["version"] + 1, p["body_current"], body, actor),
-        )
-        p = c.execute(
-            "UPDATE proposals SET body_current=%s, version=version+1 WHERE id=%s RETURNING *", (body, proposal_id)
-        ).fetchone()
-        c.execute(
-            "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) VALUES (%s,%s,%s,%s,'edited',%s)",
-            (p["workspace_id"], p["run_id"], proposal_id, actor, db.jsonb({"version": p["version"]})),
-        )
-    emit(p["run_id"], "decision", "edit", f"{actor} edited the draft to {p['to_name'] or 'ops lead'} (v{p['version']})",
-         output={"proposal_id": proposal_id, "version": p["version"]}, actor=actor)
+STALE = "This draft changed since you opened it. Read the latest version, then decide."
+NOT_READY = "This run isn't waiting for approvals: it's still drafting, or it didn't finish."
+
+
+def _lock_pending(c: Any, proposal_id: str, version: int | None) -> dict[str, Any]:
+    """Lock a draft that is still open for changes, and check it is the version the caller saw."""
+    p = c.execute("SELECT * FROM proposals WHERE id=%s FOR UPDATE", (proposal_id,)).fetchone()
+    if p is None:
+        raise DecisionError("Unknown draft.", "not_found")
+    d = c.execute("SELECT decision, actor FROM decisions WHERE proposal_id=%s", (proposal_id,)).fetchone()
+    if d:
+        raise DecisionError(f"Already {_PAST[d['decision']]} by {d['actor']}.", "conflict")
+    if p["status"] != "pending":
+        raise DecisionError("This draft was already decided.", "conflict")
+    if version is not None and p["version"] != version:
+        raise DecisionError(STALE, "stale")
     return p
 
 
+def _write_edit(c: Any, p: dict[str, Any], body: str, actor: str) -> dict[str, Any]:
+    body = body.strip()
+    if not body or len(body) > 4000:
+        raise DecisionError("Draft must be between 1 and 4000 characters.")
+    if body == p["body_current"]:
+        return p
+    c.execute(
+        "INSERT INTO proposal_edits (proposal_id, version, body_before, body_after, actor) VALUES (%s,%s,%s,%s,%s)",
+        (p["id"], p["version"] + 1, p["body_current"], body, actor),
+    )
+    p = c.execute(
+        "UPDATE proposals SET body_current=%s, version=version+1 WHERE id=%s RETURNING *", (body, p["id"])
+    ).fetchone()
+    c.execute(
+        "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) VALUES (%s,%s,%s,%s,'edited',%s)",
+        (p["workspace_id"], p["run_id"], p["id"], actor, db.jsonb({"version": p["version"]})),
+    )
+    return p
+
+
+def _emit_edit(p: dict[str, Any], actor: str) -> None:
+    emit(p["run_id"], "decision", "edit", f"{actor} edited the draft to {p['to_name'] or 'ops lead'} (v{p['version']})",
+         output={"proposal_id": p["id"], "version": p["version"]}, actor=actor)
+
+
+def edit(proposal_id: str, body: str, actor: str, version: int | None = None) -> dict[str, Any]:
+    with db.tx() as c:
+        before = _lock_pending(c, proposal_id, version)
+        p = _write_edit(c, before, body, actor)
+    if p["version"] != before["version"]:
+        _emit_edit(p, actor)
+    return p
+
+
+_PAST = {"approve": "approved", "reject": "rejected"}
+
+
 def decide(
-    proposal_id: str, decision: str, actor: str, source: str, reason: str | None = None, body: str | None = None
+    proposal_id: str, decision: str, actor: str, source: str, reason: str | None = None, body: str | None = None,
+    version: int | None = None,
 ) -> dict[str, Any]:
+    """Record a human's decision and act on it.
+
+    Checking the version, saving the edit and recording the decision happen in one transaction on
+    the locked draft, so what gets sent is exactly the text this person approved. `version` is the
+    one they were looking at; callers acting for a person must pass it."""
     if decision not in ("approve", "reject"):
         raise DecisionError("decision must be approve or reject")
     p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (proposal_id,))
     if p is None:
         raise DecisionError("Unknown draft.", "not_found")
-    if body is not None and decision == "approve":
-        p = edit(proposal_id, body, actor)
+    waiting = pending_interrupt(p["run_id"], proposal_id) is not None
     with db.tx() as c:
-        inserted = c.execute(
-            "INSERT INTO decisions (proposal_id, decision, actor, source, reason) VALUES (%s,%s,%s,%s,%s) "
-            "ON CONFLICT (proposal_id) DO NOTHING",
-            (proposal_id, decision, actor, source, (reason or "")[:500] or None),
-        ).rowcount
-        prev = None
-        if not inserted:
-            prev = c.execute("SELECT decision, actor, source, reason FROM decisions WHERE proposal_id=%s", (proposal_id,)).fetchone()
+        c.execute("SELECT 1 FROM proposals WHERE id=%s FOR UPDATE", (proposal_id,))
+        prev = c.execute("SELECT decision, actor FROM decisions WHERE proposal_id=%s", (proposal_id,)).fetchone()
+        if prev is None:
+            before = _lock_pending(c, proposal_id, version)
+            run = c.execute("SELECT status FROM runs WHERE id=%s", (p["run_id"],)).fetchone()
+            if not waiting or run["status"] != "awaiting_approval":
+                raise DecisionError(NOT_READY, "conflict")
+            p = _write_edit(c, before, body, actor) if body is not None and decision == "approve" else before
+            c.execute(
+                "INSERT INTO decisions (proposal_id, decision, actor, source, reason, version, body) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                (proposal_id, decision, actor, source, (reason or "")[:500] or None, p["version"], p["body_current"]),
+            )
+            c.execute("UPDATE proposals SET status=%s, decided_at=now() WHERE id=%s", (_PAST[decision], proposal_id))
+            c.execute(
+                "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) VALUES (%s,%s,%s,%s,%s,%s)",
+                (p["workspace_id"], p["run_id"], proposal_id, actor, _PAST[decision],
+                 db.jsonb({"source": source, "reason": reason, "version": p["version"]})),
+            )
     if prev is not None:
         # The same person re-sending the same decision (a retried request, or a resume
         # that failed half-way) finishes the resume. Anyone else gets a conflict.
-        if prev["decision"] == decision and prev["actor"] == actor and pending_interrupt(p["run_id"], proposal_id):
-            _resume(p["run_id"], proposal_id, {"decision": decision, "actor": prev["actor"], "source": prev["source"], "reason": prev["reason"]})
-            return db.fetchone("SELECT * FROM proposals WHERE id=%s", (proposal_id,))  # type: ignore[return-value]
-        past = {"approve": "approved", "reject": "rejected"}[prev["decision"]]
-        raise DecisionError(f"Already {past} by {prev['actor']}.", "conflict")
-    with db.tx() as c:
-        c.execute(
-            "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) VALUES (%s,%s,%s,%s,%s,%s)",
-            (p["workspace_id"], p["run_id"], proposal_id, actor, {"approve": "approved", "reject": "rejected"}[decision],
-             db.jsonb({"source": source, "reason": reason, "version": p["version"]})),
-        )
-    _resume(p["run_id"], proposal_id, {"decision": decision, "actor": actor, "source": source, "reason": reason})
+        if not (prev["decision"] == decision and prev["actor"] == actor and waiting):
+            raise DecisionError(f"Already {_PAST[prev['decision']]} by {prev['actor']}.", "conflict")
+    elif p["version"] != before["version"]:
+        _emit_edit(p, actor)
+    try:
+        resume_decided(p["run_id"], proposal_id)
+    except Exception as e:  # the decision is recorded; the sweeper finishes it
+        log.exception("resume of %s failed", proposal_id)
+        emit(p["run_id"], "error", "resume", "Decision saved. Acting on it was delayed and will be retried",
+             output={"proposal_id": proposal_id, "error": str(e)[:300]})
     return db.fetchone("SELECT * FROM proposals WHERE id=%s", (proposal_id,))  # type: ignore[return-value]
 
 
-def _resume(run_id: str, proposal_id: str, payload: dict[str, Any]) -> None:
+def resume_decided(run_id: str, proposal_id: str) -> bool:
+    """Let the paused run act on a recorded decision. False if there is nothing left to resume."""
     # One resume at a time per run: parallel approvals on the same checkpoint thread
     # are serialised instead of racing each other.
     with kv.lock(f"run:{run_id}", ttl_ms=120_000, wait_ms=60_000):
         iid = pending_interrupt(run_id, proposal_id)
         if iid is None:
-            return  # already resumed (e.g. a retried request); the decision row is the truth
-        graph().invoke(Command(resume={iid: payload}), _config(run_id))
+            return False  # already resumed (e.g. a retried request); the decision row is the truth
+        graph().invoke(Command(resume={iid: {"proposal_id": proposal_id}}), _config(run_id))
     _update_cost(run_id)
+    return True
 
 
 def finalize(run_id: str) -> None:
@@ -217,7 +263,7 @@ def summary(run_id: str) -> dict[str, Any]:
     counts = db.fetchone(
         """
         SELECT COUNT(*) AS drafted,
-               COUNT(*) FILTER (WHERE status IN ('approved','sent')) AS approved,
+               COUNT(*) FILTER (WHERE status IN ('approved','sent','failed')) AS approved,
                COUNT(*) FILTER (WHERE status = 'rejected') AS rejected,
                COUNT(*) FILTER (WHERE status = 'pending') AS pending,
                COUNT(*) FILTER (WHERE status = 'sent') AS sent

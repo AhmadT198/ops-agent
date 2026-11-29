@@ -75,7 +75,8 @@ export function ApprovalsView() {
         <SummaryCard s={summary} cta={{ href: `/runs?id=${summary.run_id}`, label: "Open trace" }} />
       )}
       <div className="space-y-6">
-        {items?.map((p) => <ProposalCard key={p.id} p={p} rows={rows} onChange={onChange} />)}
+        {items?.map((p) => <ProposalCard key={p.id} p={p} rows={rows} onChange={onChange}
+          onConflict={() => fetchAll().then(apply).catch(() => {})} />)}
       </div>
     </div>
   );

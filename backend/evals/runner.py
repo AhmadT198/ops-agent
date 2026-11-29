@@ -107,7 +107,7 @@ def run_idempotency(s: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
                 fails.append(f"retries returned {statuses}")
         elif s["check"] == "crash":
             key = outbox.idempotency_key(ws, p["id"], p["version"])
-            outbox.arm_crash(key)
+            outbox.arm_crash(p["id"])
             os.environ["QUEUE_MODE"] = "manual"  # don't send inside the approval; we drive the worker
             from opsagent.config import get_settings
 
