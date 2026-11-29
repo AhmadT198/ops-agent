@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]  # branches are covered by their pull request
   pull_request:
 
 concurrency:
@@ -48,6 +49,37 @@ jobs:
         run: uv run pytest -q
       - name: Eval suite (replay, 25 scenarios, no API key needed)
         run: uv run python -m evals.runner --mode replay
+
+  real-stack:
+    name: Kill test + browser tests on the real stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: backend/uv.lock }
+      - run: cp .env.example .env && cd backend && uv sync --frozen
+      - name: Download the images  # the public registry limits anonymous downloads, so one refusal isn't a failure
+        run: for wait in 20 60 120 0; do docker compose -f infra/docker-compose.yml pull -q && exit 0; sleep $wait; done; exit 1
+      - run: docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 90 postgres redis redis-http qstash
+      - run: make migrate
+      - run: make kill-test  # real process kill, real QStash server; no LLM key, so it uses the recorded run
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: web/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
+      - name: Build the web app
+        working-directory: web
+        env: { NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA }  # Cloudflare's public test key; the tests stand in for its script
+        run: pnpm install --frozen-lockfile && pnpm build && pnpm exec playwright install --with-deps chromium
+      - name: Browser tests
+        env: { DEMO_RUNS_PER_IP_PER_HOUR: "1000", E2E_TURNSTILE: "1" }
+        run: |
+          (cd backend && .venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000 > ../api.log 2>&1 &)
+          (cd web && pnpm start -p 3000 > ../web.log 2>&1 &)
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/api/health
+          cd web && pnpm exec playwright test
+      - if: failure()
+        run: tail -100 api.log web.log || true
 
   web:
     name: Web lint + build

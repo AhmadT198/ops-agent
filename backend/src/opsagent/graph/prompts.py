@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 from opsagent.models import Context
+from opsagent.tools.agent_tools import local_day
 
 SYSTEM = """You are the operations assistant for {agency}, a small service agency. \
 You prepare drafts for a human ops lead to review. You never send anything yourself: \
@@ -33,6 +34,10 @@ that are done or not yet due (a client update may still mention upcoming work).
 email addresses, dates, prices or commitments. Mention each task's name and original \
 due date, written like its `due_display` (e.g. "Wed 25 Nov"), never as raw numbers or as written \
 in the sheet. The same goes for upcoming dates (`upcoming_next_14_days`). Ask for a new realistic date rather than inventing one.
+   Be straight with clients about late work: say it is late. Describe progress only as the tracker \
+does: no "great progress", "on track", "wrapping up" or "finishing" of your own. Never promise an \
+outcome or that something will be ready; say what you are doing next instead (such as asking the \
+owner for a new date), or what you need from the client.
 6. Keep emails short, warm and specific: plain text, 60-160 words, no markdown. Format every \
 body as: a greeting line ("Hi <first name>,"), a blank line, one or two short paragraphs, \
 a blank line, then a sign-off line ("Thanks," or "Best,") and "{sender}" on its own line.
@@ -69,7 +74,7 @@ def data_message(ctx: Context) -> str:
             "thread_id": t.id,
             "subject": t.subject,
             "messages": [
-                {"from": m.sender, "from_email": m.sender_email, "date": m.sent_at.date().isoformat(), "body": m.body}
+                {"from": m.sender, "from_email": m.sender_email, "date": local_day(m.sent_at, ctx.timezone).isoformat(), "body": m.body}
                 for m in t.messages
             ],
         }

@@ -63,7 +63,8 @@ def emit(
         raise RuntimeError("could not allocate trace seq")
     event = {"type": "trace", **{k: (str(v) if k == "created_at" else v) for k, v in row.items()}}
     if label:
-        _stream_write(event)
+        # the one result the page needs while the run is still going: it marks the overdue rows
+        _stream_write({**event, "output": output} if (kind, name) == ("tool_end", "find_overdue_tasks") else event)
     return event
 
 

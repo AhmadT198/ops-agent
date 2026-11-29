@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import operator
+import re
 import time
 from datetime import date
 from typing import Annotated, Any, TypedDict
@@ -27,13 +28,15 @@ from opsagent.graph import prompts
 from opsagent.models import Context, Task
 from opsagent.outbox import service as outbox
 from opsagent.tools import agent_tools as T
-from opsagent.tools.normalize import normalize_rows, overdue
+from opsagent.tools.normalize import check_columns, due_texts, normalize_rows, overdue
 from opsagent.trace.recorder import emit, tool_span
+from opsagent.workspace import due_anchors
 from opsagent.workspace import get as get_workspace
 from opsagent.workspace import load_context as load_ws_context
 
 MAX_AGENT_STEPS = 14
 MAX_NUDGES = 2
+MAX_TONE_REWRITES = 2  # then the draft goes to the human with a warning, rather than not at all
 
 
 class RunState(TypedDict, total=False):
@@ -102,7 +105,9 @@ def load_context(state: RunState) -> RunState:
     emit(run_id, "step", "load_context", "Reading tracker")
     t0 = time.perf_counter()
     ctx = load_ws_context(state["workspace_id"], as_of)
-    tasks = normalize_rows(ctx.rows, ctx.people, as_of)
+    check_columns(ctx.rows)
+    anchors = due_anchors(state["workspace_id"], due_texts(ctx.rows, as_of), as_of)
+    tasks = normalize_rows(ctx.rows, ctx.people, as_of, anchors=anchors)
     emit(
         run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",
         output={"rows": len(ctx.rows), "tasks": len(tasks)}, duration_ms=int((time.perf_counter() - t0) * 1000),
@@ -142,6 +147,27 @@ class RunDeadline(RuntimeError):
     """The run's time budget ran out before the models answered."""
 
 
+class UnusableReply(RuntimeError):
+    """The model answered, but not with anything a run can act on."""
+
+
+def _require_usable(msg: AIMessage, messages: list[AnyMessage]) -> None:
+    """An empty or cut-off reply is a failed call. Read as an answer, it means "nothing more to
+    draft", and every overdue task would quietly end up as a safety-net note."""
+    if msg.tool_calls:
+        return
+    meta = msg.response_metadata or {}
+    reason = str(meta.get("finish_reason") or meta.get("stop_reason") or "").lower()
+    if reason in ("length", "max_tokens"):
+        raise UnusableReply("ran out of output tokens before answering")
+    if msg.invalid_tool_calls:
+        raise UnusableReply("sent a tool call that can't be parsed")
+    # After drafting, an empty message is just how some models stop.
+    drafted = any(isinstance(m, ToolMessage) and "proposal_id" in str(m.content) for m in messages)
+    if not str(msg.text or "").strip() and not drafted:
+        raise UnusableReply("sent an empty reply")
+
+
 def _invoke_with_fallbacks(
     messages: list[AnyMessage], run_id: str = "", deadline: float = 0, chain_spec: str = ""
 ) -> tuple[AIMessage, str]:
@@ -155,6 +181,7 @@ def _invoke_with_fallbacks(
             raise RunDeadline("models too slow for this run's time budget: " + " | ".join(errors))
         try:
             msg = model.bind_tools(T.TOOLS).invoke(messages)
+            _require_usable(msg, messages)
             _model_down_until.pop(name, None)
             return msg, name  # type: ignore[return-value]
         except Exception as e:  # overloaded / rate-limited / timeout: try the next model
@@ -168,7 +195,7 @@ def _invoke_with_fallbacks(
 def _replayed(state: RunState) -> tuple[AIMessage, str]:
     from opsagent import cassette
 
-    msgs = cassette.load(state["cassette"])
+    msgs = cassette.load(state["cassette"], date.fromisoformat(state["as_of"]))
     i = state.get("steps", 0)
     msg = msgs[i] if i < len(msgs) else AIMessage("All overdue tasks are covered.")
     return msg, f"replay:{state['cassette']}"
@@ -195,7 +222,9 @@ def agent(state: RunState) -> RunState:
         msg, model_name = _next_message(state)
     except Exception as e:
         drafted = list(dict.fromkeys(state.get("proposal_ids") or []))
-        if not drafted:
+        # The demo has a recorded run to fall back on. Real work doesn't: there, no model at all still
+        # means every overdue task reaches a person, as a note.
+        if not drafted and (get_workspace(state["workspace_id"]) or {}).get("kind") != "real":
             raise
         # The models went away after drafting. Keep the work: the coverage check still makes
         # sure every overdue task has a draft (or a safety-net note), then humans decide.
@@ -238,13 +267,15 @@ def tools(state: RunState) -> RunState:
     assert isinstance(last, AIMessage)
     out_msgs: list[ToolMessage] = []
     new_ids: list[str] = []
-    # (kind, task) pairs already drafted in this run, so the draft tools can refuse repeats
+    # (kind, task, recipient) already drafted in this run, so the draft tools can refuse repeats
     prior = state.get("proposal_ids") or []
-    drafted: set[tuple[str, str]] = {
-        (r["kind"], t)
-        for r in (db.fetchall("SELECT kind, task_ids FROM proposals WHERE id = ANY(%s)", (prior,)) if prior else [])
+    drafted: set[tuple[str, str, str]] = {
+        (r["kind"], t, r["to_name"])
+        for r in (db.fetchall("SELECT kind, task_ids, to_name FROM proposals WHERE id = ANY(%s)", (prior,)) if prior else [])
         for t in r["task_ids"]
     }
+    rewrites = sum(isinstance(m, ToolMessage) and m.status == "error" and "Rewrite this update" in str(m.content)
+                   for m in state["messages"])
     for tc in last.tool_calls:
         name, args, tcid = tc["name"], tc.get("args") or {}, tc["id"] or ""
         try:
@@ -263,11 +294,17 @@ def tools(state: RunState) -> RunState:
                 kind = T.KIND_BY_TOOL[name]
                 who = args.get("to_name") or "ops lead"
                 with tool_span(run_id, name, f"Drafting {_KIND_LABEL[kind]} for {who}…", args) as span:
-                    draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted))
+                    try:
+                        draft = T.validate_draft(name, args, ctx, tasks, frozenset(drafted),
+                                                 allow_claims=rewrites >= MAX_TONE_REWRITES)
+                    except T.ToolError:
+                        raise
+                    except Exception as e:  # arguments of the wrong type: the model's mistake, not a crash
+                        raise T.ToolError(f"Invalid arguments ({e}). Follow the tool's schema exactly.") from None
                     pid = proposal_id_for(run_id, tcid)
                     insert_proposal(run_id, ws_id, pid, draft)
                     new_ids.append(pid)
-                    drafted.update((draft.kind, t) for t in draft.task_ids)
+                    drafted.update((draft.kind, t, draft.to_name) for t in draft.task_ids)
                     result = {"ok": True, "proposal_id": pid, "status": "pending human approval"}
                     span["output"] = {**result, "to": draft.to_email, "task_ids": draft.task_ids}
                     span["label"] = f"Drafted {_KIND_LABEL[kind]} for {draft.to_name or 'ops lead'}"
@@ -275,7 +312,7 @@ def tools(state: RunState) -> RunState:
                 raise T.ToolError(f"Unknown tool {name}")
             out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name))
         except T.ToolError as e:
-            emit(run_id, "error", name, f"Rejected draft: {e}", output={"error": str(e)})
+            emit(run_id, "error", name, "Rejected draft: " + re.sub(r"[\[\]']", "", str(e)), output={"error": str(e)})
             out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error"))
     return {"messages": out_msgs, "proposal_ids": new_ids}
 
@@ -346,23 +383,27 @@ def route_after_coverage(state: RunState) -> Any:
 
 def approval(inp: ApprovalInput) -> RunState:
     """Pause until a human decides. Nothing below `interrupt()` runs without a decision."""
-    decision: dict[str, Any] = interrupt({"proposal_id": inp["proposal_id"]})
+    interrupt({"proposal_id": inp["proposal_id"]})
     run_id, pid = inp["run_id"], inp["proposal_id"]
     p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,))
-    assert p is not None
-    actor = decision.get("actor", "unknown")
-    if decision["decision"] == "approve":
+    # The decision row is the truth, not the resume payload: it holds the exact version and text
+    # the person saw, whoever or whatever resumed the run.
+    d = db.fetchone("SELECT * FROM decisions WHERE proposal_id=%s", (pid,))
+    if p is None or d is None:
+        raise RuntimeError(f"{pid} was resumed without a recorded decision")
+    actor = d["actor"]
+    if d["decision"] == "approve":
         ws = get_workspace(p["workspace_id"]) or {}
-        key = outbox.enqueue(p, ws, actor)
+        key = outbox.enqueue(p, ws, actor, d["version"], d["body"])
         db.execute("UPDATE proposals SET status='approved', decided_at=COALESCE(decided_at, now()) WHERE id=%s AND status='pending'", (pid,))
         emit(run_id, "decision", "approve", f"{actor} approved the {_KIND_LABEL[p['kind']]} to {p['to_name'] or 'ops lead'}",
-             output={"proposal_id": pid, "version": p["version"], "key": key}, actor=actor)
+             output={"proposal_id": pid, "version": d["version"], "key": key}, actor=actor)
         try:
             queue.publish_send(key)
         except Exception as e:  # row stays queued; the sweeper or "Retry send" delivers it
             emit(run_id, "error", "queue", f"Queue unavailable, send will be retried: {e}", output={"key": key})
     else:
-        reason = (decision.get("reason") or "").strip()
+        reason = (d["reason"] or "").strip()
         db.execute("UPDATE proposals SET status='rejected', decided_at=COALESCE(decided_at, now()) WHERE id=%s", (pid,))
         if reason:
             exists = db.fetchone("SELECT 1 FROM feedback WHERE workspace_id=%s AND reason=%s AND proposal_kind=%s",
@@ -373,7 +414,8 @@ def approval(inp: ApprovalInput) -> RunState:
         emit(run_id, "decision", "reject",
              f"{actor} rejected the {_KIND_LABEL[p['kind']]}" + (f": “{reason}”" if reason else ""),
              output={"proposal_id": pid, "reason": reason}, actor=actor)
-    return {"decisions": [{"proposal_id": pid, "decision": decision["decision"], "actor": actor}]}
+    db.execute("UPDATE decisions SET applied_at=now() WHERE proposal_id=%s", (pid,))
+    return {"decisions": [{"proposal_id": pid, "decision": d["decision"], "actor": actor}]}
 
 
 def summarize(state: RunState) -> RunState:

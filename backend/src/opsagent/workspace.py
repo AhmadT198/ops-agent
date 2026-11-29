@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import secrets
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from opsagent import db
 from opsagent.config import get_settings
@@ -52,6 +54,7 @@ def people(workspace_id: str) -> list[Person]:
             "SELECT name, email, role, slack_user_id FROM people WHERE workspace_id = %s ORDER BY name",
             (workspace_id,),
         )
+        if r["name"].strip()  # a blank row left in the people list
     ]
 
 
@@ -69,6 +72,46 @@ def fixture_spec(ws: dict[str, Any]) -> dict[str, Any]:
     if st.get("spec"):
         return st["spec"]
     return fixtures.load_raw(st.get("fixture", "demo"))
+
+
+def due_anchors(workspace_id: str, due_texts: dict[str, str | None], as_of: date) -> dict[str, date]:
+    """Remember when each relative due date ("EOW") was first seen, and return those days.
+
+    Changing the text starts over, and so does replacing it with a real date and back again."""
+    relative = {k: t for k, t in due_texts.items() if t}
+    with db.tx() as c:
+        c.execute("DELETE FROM relative_due_dates WHERE workspace_id=%s AND task_key = ANY(%s)",
+                  (workspace_id, [k for k, t in due_texts.items() if not t]))
+        for key, text in relative.items():
+            c.execute(
+                "INSERT INTO relative_due_dates AS r (workspace_id, task_key, due_raw, first_seen) VALUES (%s,%s,%s,%s) "
+                "ON CONFLICT (workspace_id, task_key) DO UPDATE SET due_raw=EXCLUDED.due_raw, first_seen=EXCLUDED.first_seen "
+                "WHERE lower(r.due_raw) <> lower(EXCLUDED.due_raw)",
+                (workspace_id, key, text, as_of),
+            )
+        rows = c.execute("SELECT task_key, first_seen FROM relative_due_dates WHERE workspace_id=%s AND task_key = ANY(%s)",
+                         (workspace_id, list(relative))).fetchall()
+    return {r["task_key"]: r["first_seen"] for r in rows}
+
+
+def valid_timezone(name: str | None) -> bool:
+    """A real IANA zone. The pattern comes first: names reach this from requests, and end up in paths."""
+    if not name or len(name) > 64 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+){0,2}", name):
+        return False
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return False
+    return True
+
+
+def timezone_of(ws: dict[str, Any] | None) -> str:
+    tz = ((ws or {}).get("settings") or {}).get("timezone")
+    return tz if valid_timezone(tz) else "UTC"
+
+
+def today(timezone: str = "UTC") -> date:
+    return datetime.now(ZoneInfo(timezone)).date()
 
 
 def load_context(workspace_id: str, as_of: date) -> Context:
@@ -101,6 +144,7 @@ def load_context(workspace_id: str, as_of: date) -> Context:
         feedback=feedback(workspace_id),
         agency_name=agency,
         sender_name=sender,
+        timezone=timezone_of(ws),
     )
 
 
@@ -120,4 +164,19 @@ def sheet_preview(workspace_id: str, as_of: date) -> dict[str, Any]:
 
 
 def reset(workspace_id: str) -> None:
+    """Delete a workspace and everything it produced, including its simulated mail and run checkpoints."""
+    for t in _CHECKPOINT_TABLES:
+        db.execute(f"DELETE FROM {t} WHERE thread_id IN (SELECT id FROM runs WHERE workspace_id = %s)", (workspace_id,))
+    db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id = %s", (workspace_id,))
     db.execute("DELETE FROM workspaces WHERE id = %s", (workspace_id,))
+
+
+_CHECKPOINT_TABLES = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")  # LangGraph's own tables
+
+
+def delete_orphan_checkpoints() -> int:
+    """Checkpoints hold the tracker rows and emails a run read; they go when the run goes."""
+    return sum(
+        db.execute(f"DELETE FROM {t} c WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.id = c.thread_id)")
+        for t in _CHECKPOINT_TABLES
+    )

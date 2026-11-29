@@ -14,10 +14,10 @@ export function Nav() {
   const path = usePathname();
   return (
     <header className="sticky top-0 z-30 backdrop-blur-xl bg-[color-mix(in_srgb,var(--bg)_80%,transparent)] border-b border-line">
-      <nav className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-4 sm:gap-8">
+      <nav className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-2 sm:gap-8">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap shrink-0">
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-accent" aria-hidden />
-          Ops Agent
+          <span className="max-[399px]:sr-only">Ops Agent</span>
         </Link>
         <ul className="flex gap-0.5 sm:gap-1 text-sm overflow-x-auto whitespace-nowrap [scrollbar-width:none] -mr-4 pr-4 sm:mr-0 sm:pr-0">
           {LINKS.map((l) => {
@@ -26,7 +26,8 @@ export function Nav() {
               <li key={l.href}>
                 <Link
                   href={l.href}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-control transition-colors ${
+                  aria-current={active ? "page" : undefined}
+                  className={`px-2 sm:px-3 py-1.5 rounded-control transition-colors ${
                     active ? "bg-surface-2 text-text" : "text-muted hover:text-text"
                   }`}
                 >

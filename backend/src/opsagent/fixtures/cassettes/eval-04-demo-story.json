@@ -1,54 +1,66 @@
 {
  "meta": {
   "scenario": "04-demo-story",
-  "model": "gemini-3.5-flash-lite",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
   "as_of": "2026-11-28"
  },
  "messages": [
   {
    "type": "ai",
    "data": {
-    "content": [],
+    "content": "",
     "additional_kwargs": {
-     "function_call": {
-      "name": "summarize_project",
-      "arguments": "{}"
-     },
-     "__gemini_function_call_thought_signatures__": {
-      "call_928213684066103282": "EpYBCpMBAVjVB3tnbwmtadLx2gOmEl5rK0jrhokjagtJ6J09+e/j208qQ+4lXzZGluoI0Xrvz4vYLJmQpQNtiaYiyhygUO9StAo+5oLAhUcaxphIVYmGtXDxMwF/NRqG3knSvqtnBPHJbrNxsXTZi9jQtJVwlBy8CSmNNuhy1IS5NN03XtWftiJGk6NeEB522FiEmQoOTBsw"
-     }
+     "refusal": null
     },
     "response_metadata": {
-     "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
-     "safety_ratings": [],
-     "normalized_finish_reason": "tool_call",
-     "model_provider": "google_genai"
+     "token_usage": {
+      "completion_tokens": 464,
+      "prompt_tokens": 2484,
+      "total_tokens": 2948,
+      "completion_tokens_details": {
+       "accepted_prediction_tokens": null,
+       "audio_tokens": null,
+       "reasoning_tokens": 446,
+       "rejected_prediction_tokens": null,
+       "text_tokens": null
+      },
+      "prompt_tokens_details": {
+       "audio_tokens": null,
+       "cache_write_tokens": null,
+       "cached_tokens": 2112,
+       "image_tokens": null,
+       "text_tokens": null
+      }
+     },
+     "model_provider": "openai",
+     "model_name": "nvidia/nemotron-3.5-lightning-30b-a3b",
+     "system_fingerprint": null,
+     "id": "chatcmpl-50962285-7f23-4be5-b795-e4172c5f8c4a",
+     "finish_reason": "tool_calls",
+     "logprobs": null,
+     "normalized_finish_reason": "tool_call"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f73-7402-755a-916c-cf33a7762335-0",
+    "id": "lc_run--01a2286c-f9d6-73c7-a676-5b115f5c0709-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_928213684066103282",
-      "type": "tool_call"
-     },
-     {
-      "name": "summarize_project",
-      "args": {},
-      "id": "call_928213684066101919",
+      "id": "call-cb79996a-801a-4076-b8b4-fda763797016",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 2115,
-     "output_tokens": 24,
-     "total_tokens": 2139,
+     "input_tokens": 2484,
+     "output_tokens": 464,
+     "total_tokens": 2948,
      "input_token_details": {
-      "cache_read": 0
+      "cache_read": 2112
+     },
+     "output_token_details": {
+      "reasoning": 446
      }
     }
    }
@@ -56,79 +68,67 @@
   {
    "type": "ai",
    "data": {
-    "content": [],
+    "content": "",
     "additional_kwargs": {
-     "function_call": {
-      "name": "draft_stakeholder_update",
-      "arguments": "{\"reason\": \"Drafting a status update to Dana Whitfield replying to \\\"Re: Relaunch timeline\\\" and covering overdue tasks T-101, T-102, and T-103.\", \"to_name\": \"Dana Whitfield\", \"subject\": \"Re: Relaunch timeline\", \"body\": \"Hi Dana,\\n\\nThanks for reaching out about the relaunch timeline. Regarding the menu page content sign-off, which was due on Thu 26 Nov, we are still waiting on your review and the pricing details. Meanwhile, Priya is working on the homepage hero copy (v2) (originally due Mon 23 Nov), Marco is finishing the product photo retouching (originally due Wed 25 Nov), and Sam is progressing on the online ordering feature due Wed 2 Dec.\\n\\nBest,\\nJordan Lee\", \"task_ids\": [\"T-101\", \"T-102\", \"T-103\"]}"
-     },
-     "__gemini_function_call_thought_signatures__": {
-      "call_2688104387917841068": "EpYBCpMBAVjVB3uM1MUDxIPRF7d31jtSWlm8EL0oqXEZ3RweF2+LaOb1Q1Pg50OleSVBMh6mN9XRaxdlMqtNqG+9eqpP0url9LxZO1idO4x4YEY2vShUd/BiMt6ApIlsqfylTRjXaUUQCReb5OD5nOgHXYCEfYF1XHwt76TThGmR5sXTxX2RG/SjD6aRTMqGJexmO+0aM8IZ"
-     }
+     "refusal": null
     },
     "response_metadata": {
-     "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
-     "safety_ratings": [],
-     "normalized_finish_reason": "tool_call",
-     "model_provider": "google_genai"
+     "token_usage": {
+      "completion_tokens": 562,
+      "prompt_tokens": 3194,
+      "total_tokens": 3756,
+      "completion_tokens_details": {
+       "accepted_prediction_tokens": null,
+       "audio_tokens": null,
+       "reasoning_tokens": 367,
+       "rejected_prediction_tokens": null,
+       "text_tokens": null
+      },
+      "prompt_tokens_details": {
+       "audio_tokens": null,
+       "cache_write_tokens": null,
+       "cached_tokens": 0,
+       "image_tokens": null,
+       "text_tokens": null
+      }
+     },
+     "model_provider": "openai",
+     "model_name": "nvidia/nemotron-3-ultra-550b-a55b",
+     "system_fingerprint": null,
+     "id": "chatcmpl-83765cbe-56e1-442c-963c-d883aa6ba250",
+     "finish_reason": "tool_calls",
+     "logprobs": null,
+     "normalized_finish_reason": "tool_call"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f73-7794-7602-8f4b-f6c5af5deab0-0",
+    "id": "lc_run--01a2286d-a046-7204-bc5a-4850a3edb33d-0",
     "tool_calls": [
      {
       "name": "draft_followup_email",
       "args": {
        "to_name": "Priya Raman",
-       "subject": "Status update: Homepage hero copy (v2)",
        "task_ids": [
         "T-101"
        ],
-       "body": "Hi Priya,\n\nCould you provide a status update on Homepage hero copy (v2), which was originally due on Mon 23 Nov? Also, please let me know a new realistic completion date.\n\nBest,\nJordan Lee",
-       "reason": "Drafting a follow-up email to Priya Raman regarding overdue task T-101 (due Mon 23 Nov)."
+       "subject": "Follow-up: Homepage hero copy (v2) \u2013 overdue since Mon 23 Nov",
+       "body": "Hi Priya,\n\nThe Homepage hero copy (v2) was due Mon 23 Nov and is now 5 days overdue. Could you let me know where things stand and when you think you'll have a new realistic date?\n\nThanks,\nJordan Lee",
+       "reason": "T-101 (Homepage hero copy v2) is 5 days overdue (due Mon 23 Nov) and owned by Priya Raman; no client wait, so a follow-up to the owner is required."
       },
-      "id": "call_2688104387917841068",
-      "type": "tool_call"
-     },
-     {
-      "name": "draft_followup_email",
-      "args": {
-       "body": "Hi Marco,\n\nCould you provide a status update on Product photo retouching, which was originally due on Wed 25 Nov? Also, please let me know a new realistic completion date.\n\nBest,\nJordan Lee",
-       "to_name": "Marco Bellini",
-       "subject": "Status update: Product photo retouching",
-       "task_ids": [
-        "T-102"
-       ],
-       "reason": "Drafting a follow-up email to Marco Bellini regarding overdue task T-102 (due Wed 25 Nov)."
-      },
-      "id": "call_2688104387917843495",
-      "type": "tool_call"
-     },
-     {
-      "name": "draft_stakeholder_update",
-      "args": {
-       "reason": "Drafting a status update to Dana Whitfield replying to \"Re: Relaunch timeline\" and covering overdue tasks T-101, T-102, and T-103.",
-       "to_name": "Dana Whitfield",
-       "subject": "Re: Relaunch timeline",
-       "body": "Hi Dana,\n\nThanks for reaching out about the relaunch timeline. Regarding the menu page content sign-off, which was due on Thu 26 Nov, we are still waiting on your review and the pricing details. Meanwhile, Priya is working on the homepage hero copy (v2) (originally due Mon 23 Nov), Marco is finishing the product photo retouching (originally due Wed 25 Nov), and Sam is progressing on the online ordering feature due Wed 2 Dec.\n\nBest,\nJordan Lee",
-       "task_ids": [
-        "T-101",
-        "T-102",
-        "T-103"
-       ]
-      },
-      "id": "call_2688104387917841826",
+      "id": "call-d02a9703-fb65-405f-9e03-2db9779a86e9",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 3021,
-     "output_tokens": 481,
-     "total_tokens": 3502,
+     "input_tokens": 3194,
+     "output_tokens": 562,
+     "total_tokens": 3756,
      "input_token_details": {
       "cache_read": 0
+     },
+     "output_token_details": {
+      "reasoning": 367
      }
     }
    }
@@ -136,34 +136,189 @@
   {
    "type": "ai",
    "data": {
-    "content": [
-     {
-      "type": "text",
-      "text": "I have drafted follow-up emails for Priya and Marco, and a client status update for Dana covering all overdue tasks and the pending inquiry.",
-      "extras": {
-       "signature": "EpYBCpMBAVjVB3syYywVy/KwpcWUEKSi3RiFPEOnuY6A/55JOlw1+wZMjeOK3HyLoLVY4e6F3szdv28YBcsBC+X8K59xT5GymPcLpbYe62jjGlM+IGQUMILTH7qrIvwSqD9I3Bbrm5Wv1mwz8s9SQafCK1hRoSqbxtg1wtIhZOfgobXRJs3w6TrekU/bLNGenpWXEYg4W6Ec"
-      }
-     }
-    ],
-    "additional_kwargs": {},
+    "content": "",
+    "additional_kwargs": {
+     "refusal": null
+    },
     "response_metadata": {
-     "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
-     "safety_ratings": [],
-     "normalized_finish_reason": "stop",
-     "model_provider": "google_genai"
+     "token_usage": {
+      "completion_tokens": 228,
+      "prompt_tokens": 3441,
+      "total_tokens": 3669,
+      "completion_tokens_details": {
+       "accepted_prediction_tokens": null,
+       "audio_tokens": null,
+       "reasoning_tokens": 41,
+       "rejected_prediction_tokens": null,
+       "text_tokens": null
+      },
+      "prompt_tokens_details": {
+       "audio_tokens": null,
+       "cache_write_tokens": null,
+       "cached_tokens": 0,
+       "image_tokens": null,
+       "text_tokens": null
+      }
+     },
+     "model_provider": "openai",
+     "model_name": "nvidia/nemotron-3-ultra-550b-a55b",
+     "system_fingerprint": null,
+     "id": "chatcmpl-ef947702-cad3-4d8c-b3ca-fd388ab8dfc0",
+     "finish_reason": "tool_calls",
+     "logprobs": null,
+     "normalized_finish_reason": "tool_call"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a21f73-7f69-72a5-a294-cb9a61bd757b-0",
+    "id": "lc_run--01a2286d-f2d9-725d-aed1-1b7590d289f6-0",
+    "tool_calls": [
+     {
+      "name": "draft_followup_email",
+      "args": {
+       "to_name": "Marco Bellini",
+       "task_ids": [
+        "T-102"
+       ],
+       "subject": "Follow-up: Product photo retouching \u2013 overdue since Wed 25 Nov",
+       "body": "Hi Marco,\n\nThe Product photo retouching was due Wed 25 Nov and is now 3 days overdue. Could you let me know where things stand and when you think you'll have a new realistic date?\n\nThanks,\nJordan Lee",
+       "reason": "T-102 (Product photo retouching) is 3 days overdue (due Wed 25 Nov) and owned by Marco Bellini; no client wait, so a follow-up to the owner is required."
+      },
+      "id": "call-edb7e2ee-5394-46cd-97a2-c3d5505f3b4b",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 3441,
+     "output_tokens": 228,
+     "total_tokens": 3669,
+     "input_token_details": {
+      "cache_read": 0
+     },
+     "output_token_details": {
+      "reasoning": 41
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": "",
+    "additional_kwargs": {
+     "refusal": null
+    },
+    "response_metadata": {
+     "token_usage": {
+      "completion_tokens": 433,
+      "prompt_tokens": 3679,
+      "total_tokens": 4112,
+      "completion_tokens_details": {
+       "accepted_prediction_tokens": null,
+       "audio_tokens": null,
+       "reasoning_tokens": 210,
+       "rejected_prediction_tokens": null,
+       "text_tokens": null
+      },
+      "prompt_tokens_details": {
+       "audio_tokens": null,
+       "cache_write_tokens": null,
+       "cached_tokens": 0,
+       "image_tokens": null,
+       "text_tokens": null
+      }
+     },
+     "model_provider": "openai",
+     "model_name": "nvidia/nemotron-3-ultra-550b-a55b",
+     "system_fingerprint": null,
+     "id": "chatcmpl-68c4fb2a-141f-4a7f-a288-91ad2279fbf5",
+     "finish_reason": "tool_calls",
+     "logprobs": null,
+     "normalized_finish_reason": "tool_call"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a2286e-1a8d-779f-ab52-9ef538bf6dee-0",
+    "tool_calls": [
+     {
+      "name": "draft_stakeholder_update",
+      "args": {
+       "to_name": "Dana Whitfield",
+       "task_ids": [
+        "T-103",
+        "T-105"
+       ],
+       "subject": "Relaunch update: Menu sign-off overdue, Online ordering in progress",
+       "body": "Hi Dana,\n\nThe Menu page content sign-off was due Thu 26 Nov and is now 2 days overdue \u2013 we're still waiting on the prices you mentioned. Once we have those, we can move forward.\n\nOnline ordering is in progress and due Wed 2 Dec. I'll keep you posted as that progresses.\n\nThanks,\nJordan Lee",
+       "reason": "Dana Whitfield asked for a relaunch update (thread \"Re: Relaunch timeline\") and T-103 (Menu page content sign-off) is overdue and waiting on her; T-105 (Online ordering) is the next upcoming milestone."
+      },
+      "id": "call-c189619a-f3b8-43c2-8fa9-2ac925807965",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 3679,
+     "output_tokens": 433,
+     "total_tokens": 4112,
+     "input_token_details": {
+      "cache_read": 0
+     },
+     "output_token_details": {
+      "reasoning": 210
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": "Drafted three items: a follow-up to Priya Raman for the overdue Homepage hero copy (T-101), a follow-up to Marco Bellini for the overdue Product photo retouching (T-102), and a stakeholder update to Dana Whitfield covering the overdue Menu page sign-off (T-103) and the upcoming Online ordering work (T-105). All overdue tasks and the client waiting for a reply are now covered.",
+    "additional_kwargs": {
+     "refusal": null
+    },
+    "response_metadata": {
+     "token_usage": {
+      "completion_tokens": 253,
+      "prompt_tokens": 3953,
+      "total_tokens": 4206,
+      "completion_tokens_details": {
+       "accepted_prediction_tokens": null,
+       "audio_tokens": null,
+       "reasoning_tokens": 149,
+       "rejected_prediction_tokens": null,
+       "text_tokens": null
+      },
+      "prompt_tokens_details": {
+       "audio_tokens": null,
+       "cache_write_tokens": null,
+       "cached_tokens": 0,
+       "image_tokens": null,
+       "text_tokens": null
+      }
+     },
+     "model_provider": "openai",
+     "model_name": "nvidia/nemotron-3-ultra-550b-a55b",
+     "system_fingerprint": null,
+     "id": "chatcmpl-ab60d8e6-6387-447e-95ab-93c184836323",
+     "finish_reason": "stop",
+     "logprobs": null,
+     "normalized_finish_reason": "stop"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a2286e-5682-7374-b626-6371aacaca40-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 3637,
-     "output_tokens": 28,
-     "total_tokens": 3665,
+     "input_tokens": 3953,
+     "output_tokens": 253,
+     "total_tokens": 4206,
      "input_token_details": {
       "cache_read": 0
+     },
+     "output_token_details": {
+      "reasoning": 149
      }
     }
    }

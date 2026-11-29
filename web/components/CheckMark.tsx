@@ -28,3 +28,12 @@ export function Spinner() {
     />
   );
 }
+
+export function WarnMark({ size = 44 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 44 44" fill="none" stroke="var(--warn)" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
+      <circle cx="22" cy="22" r="20" />
+      <path d="M22 12v13M22 31v.5" />
+    </svg>
+  );
+}

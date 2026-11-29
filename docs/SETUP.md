@@ -82,7 +82,7 @@ The *management API key* (a UUID under Account → Management API) is **not** us
    - **OAuth & Permissions** → *Bot User OAuth Token* (`xoxb-…`) → `SLACK_BOT_TOKEN`
    - **Basic Information** → *Signing Secret* → `SLACK_SIGNING_SECRET`
 5. In Slack, create `#ops-demo` and `/invite @ops-agent`.
-6. Your own member ID (profile → ⋯ → *Copy member ID*) → `SLACK_OPS_LEAD_IDS`.
+6. Your own member ID (profile → ⋯ → *Copy member ID*) → `SLACK_OPS_LEAD_IDS`. Only these people can decide **real** drafts in Slack.
 7. For visitors: **Workspace settings → Invitations** → turn on an invite link, and put it in the README.
 
 ## 6. Google Cloud (Gmail + Sheets for the real setup)
@@ -100,6 +100,9 @@ The *management API key* (a UUID under Account → Management API) is **not** us
    - copy **Client ID** → `GOOGLE_OAUTH_CLIENT_ID`, **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`.
 5. **Credentials → Create credentials → API key** → *Edit* → restrict to **Google Sheets API**
    → `GOOGLE_SHEETS_API_KEY` (only used to read the public sample sheet).
+   The app asks for `gmail.readonly` (threads with your contacts) and `gmail.compose` (save a draft, then
+   send it; that is what makes a retry safe). An earlier connection without `gmail.compose` keeps reading
+   but can't send: `/admin` shows **Reconnect**.
 6. `OPS_LEAD_EMAILS=` your Gmail address (only these accounts can open `/admin`).
 
 ⚠️ In *Testing* mode, Google refresh tokens **expire after 7 days**. Reconnect Gmail in
@@ -112,6 +115,15 @@ The *management API key* (a UUID under Account → Management API) is **not** us
 3. Deployment is two Vercel projects from this repo (`npx vercel@latest deploy --prod` in each folder):
    - `ops-agent-api`: root directory `backend/` (FastAPI via `api/index.py`, region `fra1`, 300 s max)
    - `ops-agent`: root directory `web/` (Next.js, `vercel.json` sets the framework), with `API_ORIGIN` = the API project URL
+
+4. API project environment: `ENV=prod`, `PUBLIC_BASE_URL` (the API's own URL, where QStash delivers),
+   `WEB_ORIGIN` (the web URL), `QSTASH_URL=https://qstash.upstash.io`, and the values from the other sections.
+   The API **refuses to start** when `SESSION_SECRET`, `CRON_SECRET`, `TURNSTILE_SECRET_KEY` or the QStash
+   signing keys are missing or are the public local ones.
+5. Apply database migrations before each deploy that adds one, with the production `DATABASE_URL_DIRECT` and
+   `DB_SCHEMA` set: `make migrate`.
+6. Once, after the first deploy: `uv run --project backend python scripts/schedule_sweep.py` (production
+   environment). It creates the QStash schedule that finishes anything that got stuck.
 
 ## 8. Cloudflare Turnstile (bot check on "Run now")
 

@@ -3,11 +3,18 @@
 - Evals run live on main and in replay mode on PRs (no secrets needed).
 - The public demo falls back to a recorded run when the daily LLM budget is spent.
 A cassette is the ordered list of model responses for one scenario.
+
+Dates: the demo tracker moves with the calendar, so a recording that says "Mon 23 Nov" is wrong
+the next day. `demo.json` therefore stores dates as `{{offset|format}}` (days from the run's
+date, strftime format) and `load` fills them in. Eval cassettes keep literal dates instead,
+because evals always run on a fixed date (see evals.checks.as_of).
 """
 
 from __future__ import annotations
 
 import json
+import re
+from datetime import date, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -19,13 +26,21 @@ from opsagent import kv
 CASSETTE_DIR = Path(__file__).parent / "fixtures" / "cassettes"
 
 
-def load(name: str) -> list[AIMessage]:
+_DATE = re.compile(r"\{\{(-?\d+)\|([^}]+)\}\}")
+
+
+def render_dates(text: str, as_of: date) -> str:
+    return _DATE.sub(lambda m: (as_of + timedelta(days=int(m.group(1)))).strftime(m.group(2)), text)
+
+
+def load(name: str, as_of: date) -> list[AIMessage]:
     path = CASSETTE_DIR / f"{name}.json"
     if not path.exists():
         res = resources.files("opsagent.fixtures").joinpath(f"cassettes/{name}.json")
-        data = json.loads(res.read_text())
+        text = res.read_text()
     else:
-        data = json.loads(path.read_text())
+        text = path.read_text()
+    data = json.loads(render_dates(text, as_of))
     return messages_from_dict(data["messages"])  # type: ignore[return-value]
 
 

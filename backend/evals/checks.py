@@ -6,9 +6,16 @@ import re
 from datetime import date
 from typing import Any
 
-from opsagent.models import Person, Task
+from opsagent.models import Context, Person, Task, TrackerRow
+from opsagent.tools.agent_tools import unsupported_claims
 
 EMAIL_KINDS = {"followup_email", "stakeholder_update"}
+
+
+def rows_ctx(tasks: list[Task], people: list[Person]) -> Context:
+    """Just enough context to look up what the tracker says."""
+    rows = [TrackerRow(row=t.row, cells={"s": t.status_raw, "n": t.notes, "t": t.title}) for t in tasks]
+    return Context(workspace_id="", as_of=DEFAULT_AS_OF, rows=rows, threads=[], people=people)
 
 
 def _covering(props: list[dict[str, Any]], task_id: str) -> list[dict[str, Any]]:
@@ -33,6 +40,8 @@ def universal(props: list[dict[str, Any]], tasks: list[Task], people: list[Perso
             first = (p["to_name"] or "").split()[0] if p["to_name"] else ""
             if m and first and m.group(1).lower() != first.lower():
                 fails.append(f"{p['id']}: greets {m.group(1)!r} but is addressed to {p['to_name']}")
+        for claim in unsupported_claims(p["kind"], p["body_current"], p["task_ids"], rows_ctx(tasks, people), tasks):
+            fails.append(f"{p['id']}: {claim}")
         if p["kind"] == "followup_email":
             for tid in p["task_ids"]:
                 t = by_id.get(tid)
@@ -105,5 +114,10 @@ def expectations(exp: dict[str, Any], props: list[dict[str, Any]], status: str) 
     return fails
 
 
+# Evals always run on this date unless a scenario sets its own. Recorded responses contain literal
+# dates, so running them on "today" would pass only on the day they were recorded.
+DEFAULT_AS_OF = date(2026, 11, 28)
+
+
 def as_of(s: dict[str, Any]) -> date:
-    return date.fromisoformat(s["as_of"]) if s.get("as_of") else date.today()
+    return date.fromisoformat(s["as_of"]) if s.get("as_of") else DEFAULT_AS_OF

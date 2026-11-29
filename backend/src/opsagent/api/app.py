@@ -6,21 +6,24 @@ import json
 import logging
 import time
 from collections.abc import Iterator
-from datetime import date
 from typing import Any
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from opsagent import db, runs, workspace
+from opsagent import db, runs, sweeper, workspace
 from opsagent.config import get_settings
 from opsagent.outbox import service as outbox
 from opsagent.security import guard
 from opsagent.trace.recorder import events as trace_events
 
 log = logging.getLogger(__name__)
+
+get_settings().require_safe()
 
 app = FastAPI(title="Ops Agent", version="1.0.0")
 app.add_middleware(
@@ -34,8 +37,37 @@ app.add_middleware(
 
 @app.exception_handler(runs.DecisionError)
 def _decision_error(_: Request, e: runs.DecisionError) -> JSONResponse:
-    code = {"not_found": 404, "conflict": 409, "forbidden": 403}.get(e.code, 400)
+    code = {"not_found": 404, "conflict": 409, "stale": 409, "forbidden": 403}.get(e.code, 400)
     return JSONResponse({"detail": str(e), "code": e.code}, status_code=code)
+
+
+@app.exception_handler(RequestValidationError)
+def _bad_request(_: Request, e: RequestValidationError) -> JSONResponse:
+    """One readable sentence instead of a list of objects."""
+    parts = []
+    for err in e.errors():
+        field = str(err["loc"][-1]) if err.get("loc") else ""
+        if err["type"] == "string_too_long":
+            parts.append(f"The {'reason' if field == 'reason' else 'draft'} is too long "
+                         f"(at most {err['ctx']['max_length']} characters).")
+        else:
+            parts.append(f"{field}: {err['msg']}")
+    return JSONResponse({"detail": " ".join(parts) or "Invalid request."}, status_code=422)
+
+
+@app.exception_handler(UnicodeError)
+@app.exception_handler(json.JSONDecodeError)
+@app.exception_handler(psycopg.DataError)
+def _bad_text(_: Request, e: Exception) -> JSONResponse:
+    """Text Postgres or UTF-8 can't represent (NUL bytes, lone surrogates, broken encoding)."""
+    return JSONResponse({"detail": "That contains characters that can't be saved."}, status_code=400)
+
+
+@app.exception_handler(Exception)
+def _unexpected(_: Request, e: Exception) -> JSONResponse:
+    """Also what a page shows when Postgres, Redis or QStash is unreachable."""
+    log.error("unhandled error", exc_info=e)
+    return JSONResponse({"detail": "The server had a problem. Please try again in a moment."}, status_code=500)
 
 
 def _json(v: Any) -> Any:
@@ -57,11 +89,14 @@ def health() -> dict[str, Any]:
 
 @app.get("/api/demo/state")
 def demo_state(request: Request, ws: str = Depends(guard.demo_workspace)) -> Any:
-    latest = db.fetchone("SELECT id FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
+    latest = db.fetchone("SELECT id, status FROM runs WHERE workspace_id=%s ORDER BY started_at DESC LIMIT 1", (ws,))
+    if latest and latest["status"] == "running":  # closes it if the process behind it is long gone
+        sweeper.sweep_quietly(ws)
+    today = guard.visitor_today(request)
     return _json({
         "workspace_id": ws,
-        "today": date.today().isoformat(),
-        "sheet": workspace.sheet_preview(ws, date.today()),
+        "today": today.isoformat(),
+        "sheet": workspace.sheet_preview(ws, today),
         "latest_run": runs.summary(latest["id"]) if latest else None,
         "budget_left": guard.budget_left(),
         "human_verified": guard.passed_human_check(request, ws),
@@ -70,7 +105,6 @@ def demo_state(request: Request, ws: str = Depends(guard.demo_workspace)) -> Any
 
 @app.post("/api/demo/reset")
 def demo_reset(response: Response, ws: str = Depends(guard.demo_workspace)) -> dict[str, Any]:
-    db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id=%s", (ws,))
     workspace.reset(ws)
     workspace.ensure_fixture_workspace(ws, kind="demo")
     return {"ok": True}
@@ -99,21 +133,23 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
         yield {"type": "notice", "message": "Today's live AI budget is used up, so this is a recorded run."}
         yield from runs.stream_run(run_id, "replay", "demo")
         return
+    started = db.fetchone("SELECT as_of_date FROM runs WHERE id=%s", (run_id,))
     failed: dict[str, Any] | None = None
     chain = get_settings().demo_llm_chain  # Gemini first here: a visitor is watching
-    for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S, chain=chain):
-        if ev.get("type") == "error":
-            failed = ev
-            break
-        yield ev
-    r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
-    guard.spend_budget(int(r["llm_calls"]) if r and r["llm_calls"] else guard.RUN_COST_ESTIMATE)
+    try:
+        for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S, chain=chain):
+            if ev.get("type") == "error":
+                failed = ev
+                break
+            yield ev
+    finally:  # also when the visitor closes the page mid-run: those requests were used too
+        guard.settle_run(run_id)
     if failed is None:
         return
     log.warning("demo run %s failed, falling back to the recorded run: %s", run_id, failed["message"])
     # Drop the half-finished run so the visitor's sandbox holds one clean run, then replay.
     db.execute("DELETE FROM runs WHERE id=%s", (run_id,))
-    replay_id = runs.create_run(ws, "replay")
+    replay_id = runs.create_run(ws, "replay", started["as_of_date"] if started else None)
     yield {"type": "notice", "message": BUSY_NOTICE}
     yield from runs.stream_run(replay_id, "replay", "demo")
 
@@ -121,15 +157,16 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
 @app.post("/api/demo/runs")
 def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_workspace)) -> StreamingResponse:
     ip = guard.client_ip(request)
+    guard.check_run_limit(ip)  # first: a refused run must not use up the visitor's one-time human check
     fresh_human = guard.require_human(body.turnstile_token, request, ws, ip)
-    guard.check_run_limit(ip)
-    live = guard.budget_left()
-    run_id = runs.create_run(ws, "web" if live else "replay")
+    live = guard.reserve_budget()
+    run_id = runs.create_run(ws, "web" if live else "replay", guard.visitor_today(request))
 
     resp = StreamingResponse(
         _sse(demo_events(ws, run_id, live)), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Run-Id": run_id},
     )
+    guard.set_demo_cookie(resp, ws)  # a Response built here doesn't inherit the dependency's cookies
     if fresh_human:
         guard.set_human(resp, ws)
     return resp
@@ -138,11 +175,11 @@ def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_wo
 # ---- runs, proposals, trace ---------------------------------------------------------------
 
 
-def _own_run(run_id: str, ws: str) -> dict[str, Any]:
-    r = db.fetchone("SELECT * FROM runs WHERE id=%s", (run_id,))
-    if r is None or r["workspace_id"] != ws:
+def _readable_run(run_id: str, ws: str) -> None:
+    """Your own runs, plus the shared Slack sandbox: its cards link here, and its data is fake."""
+    r = db.fetchone("SELECT w.id, w.kind FROM runs r JOIN workspaces w ON w.id = r.workspace_id WHERE r.id=%s", (run_id,))
+    if r is None or not (r["id"] == ws or r["kind"] == "slack_demo"):
         raise HTTPException(404, "Run not found.")
-    return r
 
 
 def _own_proposal(pid: str, ws: str) -> dict[str, Any]:
@@ -168,14 +205,14 @@ def proposal_view(p: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/api/runs/{run_id}")
 def get_run(run_id: str, ws: str = Depends(guard.demo_workspace)) -> Any:
-    _own_run(run_id, ws)
+    _readable_run(run_id, ws)
     props = db.fetchall("SELECT * FROM proposals WHERE run_id=%s ORDER BY created_at", (run_id,))
     return _json({"summary": runs.summary(run_id), "proposals": [proposal_view(p) for p in props]})
 
 
 @app.get("/api/runs/{run_id}/trace")
 def get_trace(run_id: str, ws: str = Depends(guard.demo_workspace)) -> Any:
-    _own_run(run_id, ws)
+    _readable_run(run_id, ws)
     audit = db.fetchall(
         "SELECT actor, action, proposal_id, detail, created_at FROM audit_log WHERE run_id=%s ORDER BY id", (run_id,)
     )
@@ -193,15 +230,19 @@ def approvals(ws: str = Depends(guard.demo_workspace)) -> Any:
     props = db.fetchall(
         "SELECT * FROM proposals WHERE workspace_id=%s ORDER BY created_at DESC LIMIT 50", (ws,)
     )
+    if any(p["status"] == "approved" for p in props):
+        sweeper.sweep_quietly(ws)
     return _json([proposal_view(p) for p in props])
 
 
 class EditRequest(BaseModel):
     body: str = Field(max_length=4000)
+    version: int  # the version on screen; a newer one means someone else changed it
 
 
 class DecisionRequest(BaseModel):
     decision: str
+    version: int  # required: a person can only decide on the text they were shown
     reason: str | None = Field(default=None, max_length=500)
     body: str | None = Field(default=None, max_length=4000)
     simulate_crash: bool = False
@@ -213,18 +254,22 @@ DEMO_ACTOR = "Demo visitor"
 @app.post("/api/proposals/{pid}/edit")
 def edit_proposal(pid: str, body: EditRequest, ws: str = Depends(guard.demo_workspace)) -> Any:
     _own_proposal(pid, ws)
-    runs.edit(pid, body.body, DEMO_ACTOR)
+    runs.edit(pid, body.body, DEMO_ACTOR, body.version)
     return proposal_view(db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,)))  # type: ignore[arg-type]
 
 
 @app.post("/api/proposals/{pid}/decision")
 def decide(pid: str, body: DecisionRequest, ws: str = Depends(guard.demo_workspace)) -> Any:
-    p = _own_proposal(pid, ws)
-    if body.decision == "approve" and body.body is not None:
-        p = runs.edit(pid, body.body, DEMO_ACTOR)
-    if body.simulate_crash and body.decision == "approve":
-        outbox.arm_crash(outbox.idempotency_key(p["workspace_id"], p["id"], p["version"]))
-    runs.decide(pid, body.decision, DEMO_ACTOR, "web", reason=body.reason)
+    _own_proposal(pid, ws)
+    crash = body.simulate_crash and body.decision == "approve"
+    if crash:
+        outbox.arm_crash(pid)
+    try:
+        runs.decide(pid, body.decision, DEMO_ACTOR, "web", reason=body.reason, body=body.body, version=body.version)
+    except runs.DecisionError:
+        if crash:
+            outbox.disarm_crash(pid)
+        raise
     return proposal_view(db.fetchone("SELECT * FROM proposals WHERE id=%s", (pid,)))  # type: ignore[arg-type]
 
 
@@ -235,15 +280,26 @@ def decide(pid: str, body: DecisionRequest, ws: str = Depends(guard.demo_workspa
 def demo_outbox(ws: str = Depends(guard.demo_workspace)) -> Any:
     from opsagent.connectors.mail import duplicates
 
-    return _json({"items": outbox.outbox_for(ws), "duplicates": duplicates(ws)})
+    items = outbox.outbox_for(ws)
+    if any(o["state"] in ("queued", "sending") for o in items):
+        sweeper.sweep_quietly(ws)
+    return _json({"items": items, "duplicates": duplicates(ws)})
 
 
 @app.post("/api/outbox/{key}/retry")
 def retry_send(key: str, ws: str = Depends(guard.demo_workspace)) -> Any:
-    row = db.fetchone("SELECT workspace_id FROM outbox WHERE idempotency_key=%s", (key,))
+    row = db.fetchone("SELECT workspace_id, state FROM outbox WHERE idempotency_key=%s", (key,))
     if row is None or row["workspace_id"] != ws:
         raise HTTPException(404, "Not found.")
-    return outbox.send(key, actor=DEMO_ACTOR).as_dict()
+    if row["state"] == "failed":
+        outbox.requeue_failed(key, DEMO_ACTOR)
+    try:
+        return outbox.process(key, actor=DEMO_ACTOR).as_dict()
+    except outbox.SimulatedCrash:
+        from opsagent import queue
+
+        queue.publish_retry(key, 4, "crash")
+        return {"status": "crashed", "message": "The worker crashed mid-send. It will recover by itself."}
 
 
 # ---- worker (called by QStash) ---------------------------------------------------------------
@@ -257,11 +313,11 @@ async def worker_send(request: Request) -> Response:
     from starlette.concurrency import run_in_threadpool
 
     try:
-        res = await run_in_threadpool(outbox.send, key, "worker")
+        res = await run_in_threadpool(outbox.process, key, "worker")
     except outbox.SimulatedCrash:
         return JSONResponse({"status": "crashed"}, status_code=500)  # QStash will retry
-    retry = res.status in ("retry_later", "in_progress")
-    return JSONResponse(res.as_dict(), status_code=503 if retry else 200)
+    # "retry_later" already queued its own delayed delivery; only a busy lock needs QStash's quick retry.
+    return JSONResponse(res.as_dict(), status_code=503 if res.status == "in_progress" else 200)
 
 
 def _verify_qstash(request: Request, raw: str) -> None:
@@ -284,26 +340,32 @@ def _verify_qstash(request: Request, raw: str) -> None:
 @app.post("/api/cron/nightly-reset")
 @app.get("/api/cron/nightly-reset")
 def nightly_reset(request: Request) -> dict[str, Any]:
-    s = get_settings()
-    if s.cron_secret and request.headers.get("authorization") != f"Bearer {s.cron_secret}":
-        raise HTTPException(401)
+    guard.require_cron(request)
+    # A day without a run, not a day since creation: someone may be using an older sandbox right now.
     old = db.fetchall(
-        "SELECT id FROM workspaces WHERE kind='demo' AND created_at < now() - interval '24 hours'"
+        "SELECT w.id FROM workspaces w WHERE w.kind='demo' AND w.created_at < now() - interval '24 hours' "
+        "AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.workspace_id = w.id AND r.started_at > now() - interval '24 hours')"
     )
     for w in old:
-        db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id=%s", (w["id"],))
         workspace.reset(w["id"])
-    return {"deleted_workspaces": len(old)}
+    return {"deleted_workspaces": len(old), "deleted_checkpoints": workspace.delete_orphan_checkpoints(),
+            "sweep": sweeper.sweep()}
 
 
-def include_optional_routers() -> None:
-    from opsagent.api import admin, slack_routes
+@app.post("/api/cron/sweep")
+async def cron_sweep(request: Request) -> Any:
+    """Called every few minutes by a QStash schedule (signed), or by hand with the cron secret."""
+    from starlette.concurrency import run_in_threadpool
 
-    app.include_router(slack_routes.router)
-    app.include_router(admin.router)
+    raw = (await request.body()).decode()
+    if request.headers.get("upstash-signature"):
+        _verify_qstash(request, raw)
+    else:
+        guard.require_cron(request)
+    return await run_in_threadpool(sweeper.sweep)
 
 
-try:
-    include_optional_routers()
-except ImportError:  # routers added in later milestones
-    pass
+from opsagent.api import admin, slack_routes  # noqa: E402 - they use the helpers above
+
+app.include_router(slack_routes.router)
+app.include_router(admin.router)

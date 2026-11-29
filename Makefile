@@ -1,4 +1,4 @@
-.PHONY: up down migrate api web test kill-test evals evals-replay lint video
+.PHONY: up down migrate api web test kill-test evals evals-replay lint video e2e
 
 up:          ## start local Postgres, Redis (+REST), QStash dev
 	docker compose -f infra/docker-compose.yml up -d
@@ -16,6 +16,8 @@ lint:
 	cd backend && uv run ruff check src tests
 kill-test:   ## kill the worker mid-send, restart it, prove exactly one email
 	backend/.venv/bin/python scripts/kill_test.py
+e2e:         ## browser tests; needs `make api` and `make web` running
+	cd web && pnpm test:e2e
 evals:       ## 25 scenarios against the live model
 	cd backend && uv run python -m evals.runner --mode live
 evals-replay:

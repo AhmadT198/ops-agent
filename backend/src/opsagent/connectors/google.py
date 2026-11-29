@@ -12,11 +12,13 @@ from cryptography.fernet import Fernet
 from opsagent import db
 from opsagent.config import get_settings
 
+# Drafts and sending. gmail.send alone can't save the draft that makes a retry safe.
+COMPOSE = "https://www.googleapis.com/auth/gmail.compose"
 SCOPES = [
     "openid",
     "email",
     "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.send",
+    COMPOSE,
     "https://www.googleapis.com/auth/spreadsheets.readonly",
 ]
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -39,6 +41,18 @@ def load_tokens(ws: dict[str, Any]) -> dict[str, Any]:
     if not ws.get("tokens_enc"):
         raise RuntimeError("Gmail/Sheets not connected for this workspace")
     return json.loads(_fernet().decrypt(ws["tokens_enc"].encode()))
+
+
+def has_scope(ws: dict[str, Any], scope: str) -> bool:
+    try:
+        return scope in load_tokens(ws).get("scope", "").split()
+    except Exception:  # noqa: BLE001 - not connected, or the key changed: either way, not usable
+        return False
+
+
+def require_scope(ws: dict[str, Any], scope: str) -> None:
+    if not has_scope(ws, scope):
+        raise RuntimeError("Gmail needs a new permission (managing drafts): reconnect Gmail in /admin")
 
 
 def auth_url(redirect_uri: str, state: str) -> str:
@@ -90,4 +104,6 @@ def access_token(ws: dict[str, Any]) -> str:
 
 
 def client(ws: dict[str, Any]) -> httpx.Client:
-    return httpx.Client(headers={"Authorization": f"Bearer {access_token(ws)}"}, timeout=30)
+    return httpx.Client(headers={"Authorization": f"Bearer {access_token(ws)}"}, 
+                        # short enough that an attempt is over well before GmailMail.SEARCH_SETTLE_S
+                        timeout=httpx.Timeout(20, connect=5))

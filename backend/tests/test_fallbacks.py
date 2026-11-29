@@ -73,3 +73,52 @@ def test_demo_chain_puts_gemini_first_default_puts_nim_first():
     s = Settings(nvidia_api_key="n", google_api_key="g")
     assert llm.model_chain(s)[0][0].startswith("nvidia/")
     assert llm.model_chain(s, s.demo_llm_chain)[0][0].startswith("gemini-")
+
+
+def _says(msg):
+    class M(Ok):
+        def invoke(self, _messages):
+            return msg
+
+    return M()
+
+
+def test_an_empty_or_cut_off_reply_goes_to_the_next_model(monkeypatch):
+    """A reasoning model that ran out of tokens used to count as "nothing to draft"."""
+    from langchain_core.messages import AIMessage
+
+    bad = [
+        AIMessage("", response_metadata={"finish_reason": "length"}),
+        AIMessage("I will now draft the", response_metadata={"finish_reason": "length"}),
+        AIMessage("", response_metadata={"stop_reason": "max_tokens"}),
+        AIMessage(""),
+        AIMessage([]),
+        AIMessage("Drafting the note now.", invalid_tool_calls=[{"name": "create_task_note", "args": "{", "id": "1", "error": "bad json"}]),
+    ]
+    for m in bad:
+        graph._model_down_until.clear()
+        monkeypatch.setattr(graph.llm, "model_chain", lambda s, spec="", m=m: [("first", _says(m)), ("backup", Ok())])
+        assert graph._invoke_with_fallbacks([])[1] == "backup", m
+
+
+def test_a_usable_reply_is_kept(monkeypatch):
+    from langchain_core.messages import AIMessage
+
+    call = {"name": "find_overdue_tasks", "args": {}, "id": "1"}
+    for m in (AIMessage("All done."), AIMessage("", tool_calls=[call]),
+              AIMessage("", tool_calls=[call], response_metadata={"finish_reason": "length"}), AIMessage([{"type": "text", "text": "ok"}])):
+        graph._model_down_until.clear()
+        monkeypatch.setattr(graph.llm, "model_chain", lambda s, spec="", m=m: [("first", _says(m)), ("backup", Ok())])
+        assert graph._invoke_with_fallbacks([])[1] == "first", m
+
+
+def test_stopping_silently_after_drafting_is_fine_but_being_cut_off_is_not(monkeypatch):
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    drafted = [ToolMessage('{"ok": true, "proposal_id": "p_1"}', tool_call_id="1")]
+    cases = [(AIMessage("", response_metadata={"finish_reason": "stop"}), "first"),
+             (AIMessage("", response_metadata={"finish_reason": "length"}), "backup")]
+    for m, expected in cases:
+        graph._model_down_until.clear()
+        monkeypatch.setattr(graph.llm, "model_chain", lambda s, spec="", m=m: [("first", _says(m)), ("backup", Ok())])
+        assert graph._invoke_with_fallbacks(drafted)[1] == expected

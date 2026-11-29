@@ -7,6 +7,7 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
+from opsagent import runs
 from opsagent.config import get_settings
 
 router = APIRouter()
@@ -36,7 +37,10 @@ async def job_run(request: Request) -> dict:
     from opsagent.slack.app import job_run as run
 
     body = await _job_body(request)
-    s = await run_in_threadpool(run, body["channel"], body["user_id"])
+    try:
+        s = await run_in_threadpool(run, body["channel"], body["user_id"], request.headers.get("upstash-message-id"))
+    except runs.AlreadyStarted:
+        return {"ok": True, "already_started": True}
     return {"ok": True, "drafted": s["drafted"]}
 
 

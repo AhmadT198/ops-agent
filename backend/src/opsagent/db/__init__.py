@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib import resources
 from typing import Any
+from weakref import WeakKeyDictionary
 
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -32,6 +34,18 @@ def conn_kwargs() -> dict[str, Any]:
     return kw
 
 
+# A connection idle for longer than this is tested before use. The database, or a pooler in front of
+# it, may have closed it meanwhile, and without the test each dead one costs somebody an error page.
+CHECK_AFTER_IDLE_S = 2.0
+_last_used: WeakKeyDictionary[Connection, float] = WeakKeyDictionary()
+
+
+def _check(c: Connection) -> None:
+    if time.monotonic() - _last_used.get(c, 0) > CHECK_AFTER_IDLE_S:
+        ConnectionPool.check_connection(c)
+    _last_used[c] = time.monotonic()
+
+
 def pool() -> ConnectionPool:
     global _pool
     if _pool is None:
@@ -40,6 +54,7 @@ def pool() -> ConnectionPool:
             min_size=1,
             max_size=get_settings().db_pool_max,
             kwargs=conn_kwargs(),
+            check=_check,
             open=True,
         )
     return _pool

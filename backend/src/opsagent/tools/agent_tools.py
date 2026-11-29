@@ -7,7 +7,10 @@ the tracker. Execution only happens after a human approves (see graph.approval).
 
 from __future__ import annotations
 
+import re
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
 
@@ -73,6 +76,40 @@ class ToolError(Exception):
     """Returned to the model as a tool error so it can correct itself."""
 
 
+class ToneError(ToolError):
+    """The draft claims something the data doesn't show. The model gets a chance to rewrite it."""
+
+
+# Words that tell a client something about the work. They're fine when the tracker says so too.
+_CLAIM = re.compile(
+    r"\b(?:great|good|excellent|solid|strong|steady|significant) progress\b|\bon (?:track|schedule|target)\b|"
+    r"\b(?:progressing|going|coming along|moving(?: along)?) (?:well|nicely|smoothly)\b|\bin good shape\b|\bwrapping(?: \w+)? up\b|"
+    r"\b(?:nearly|almost|close to(?: being)?) (?:done|finished|complete[d]?|ready|there)\b|\bfinal(?:ising|izing)\b|"
+    r"\bfinishing(?: up| touches)?\b|\bfinal (?:stages|touches)\b|\bno (?:delays?|issues|problems)\b", re.IGNORECASE)
+# A promise about the outcome is the human's to make. Promising to get back to someone is fine.
+_PROMISE = re.compile(
+    r"\b(?:will|'ll|going to) (?:all )?(?:be|have \w+(?: \w+){0,4}?) (?:\w+ )?(?:ready|done|finished|completed?|live|delivered|resolved)\b|"
+    r"\b(?:will|'ll) (?:finish|complete|deliver|launch|meet|hit|make) |\bguarantee|\brest assured\b|\bwe promise\b", re.IGNORECASE)
+_SAYS_LATE = re.compile(
+    r"\b(?:late|overdue|behind|delay\w*|slipp\w+|missed|past (?:its|their|the|due)|not (?:yet )?(?:been )?(?:done|finished|complete\w*|"
+    r"delivered|received|ready)|outstanding|(?:was|were|had been) (?:originally )?due|originally due|should have been|still waiting)\b",
+    re.IGNORECASE)
+
+
+def unsupported_claims(kind: str, body: str, task_ids: list[str], ctx: Context, tasks: list[Task]) -> list[str]:
+    """What a client update says, or leaves out, that the tracker doesn't support."""
+    if kind != "stakeholder_update":
+        return []
+    out = [f'it promises an outcome ("{m.group(0).strip()}")' for m in _PROMISE.finditer(body.replace("’", "'"))]
+    late = [t for t in overdue(tasks) if t.id in task_ids]
+    if late:
+        known = " ".join(v for r in ctx.rows for v in r.cells.values()).lower()
+        out += [f'it says "{m.group(0)}", which the tracker doesn\'t' for m in _CLAIM.finditer(body) if m.group(0).lower() not in known]
+        if not _SAYS_LATE.search(body):
+            out.append(f"it doesn't say that {', '.join(t.id for t in late)} {'is' if len(late) == 1 else 'are'} late")
+    return out
+
+
 # ---- Implementations ------------------------------------------------------------------
 
 
@@ -116,6 +153,7 @@ def _task_brief(t: Task) -> dict[str, Any]:
         "due": t.due.isoformat() if t.due else None,
         "due_display": due_display(t),
         "due_as_written": t.due_raw,
+        **({"due_counted_from": t.due_first_seen.strftime("%a %-d %b")} if t.due_first_seen else {}),
         "days_overdue": t.days_overdue,
         "status": t.status,
         "status_as_written": t.status_raw,
@@ -178,6 +216,10 @@ def run_find_overdue_tasks(ctx: Context, tasks: list[Task]) -> dict[str, Any]:
     }
 
 
+def local_day(moment: datetime, timezone: str) -> date:
+    return moment.astimezone(ZoneInfo(timezone)).date()
+
+
 def client_questions(ctx: Context) -> list[dict[str, Any]]:
     """Threads where a client sent the last message and asked something: they need a reply."""
     clients = {p.email.lower(): p.name for p in ctx.people if p.role == "client" and p.email}
@@ -185,20 +227,26 @@ def client_questions(ctx: Context) -> list[dict[str, Any]]:
     for th in ctx.threads:
         last = th.messages[-1] if th.messages else None
         if last and last.sender_email.lower() in clients and "?" in last.body:
-            age = (ctx.as_of - last.sent_at.date()).days
+            age = (ctx.as_of - local_day(last.sent_at, ctx.timezone)).days
             if age <= 14:
                 out.append({"thread_id": th.id, "subject": th.subject, "client": clients[last.sender_email.lower()],
                             "days_ago": age, "question": last.body[:400]})
     return out
 
 
+def one_line(text: str) -> str:
+    """Email headers can't contain line breaks: a subject with one could be approved but never sent."""
+    return " ".join(str(text).split())[:200]
+
+
 def validate_draft(
     tool: str, args: dict[str, Any], ctx: Context, tasks: list[Task],
-    drafted: frozenset[tuple[str, str]] = frozenset(),
+    drafted: frozenset[tuple[str, str, str]] = frozenset(), allow_claims: bool = False,
 ) -> ProposalDraft:
     """Validate a draft tool call against the real data. Raises ToolError on problems.
 
-    `drafted`: (kind, task ID) pairs already drafted in this run, so repeats are refused."""
+    `drafted`: (kind, task ID, recipient) already drafted in this run, so repeats are refused.
+    `allow_claims`: accept a client update that oversells, with a warning to the approver in its reason."""
     task_index = {t.id: t for t in tasks}
     task_ids = [str(i).strip() for i in args.get("task_ids") or []]
     unknown = [i for i in task_ids if i not in task_index]
@@ -226,9 +274,7 @@ def validate_draft(
         )
     # No duplicates within a run: the same kind of draft for tasks it already covers, or a note
     # for tasks whose owner already gets a follow-up (unless the task has a data problem).
-    if all((kind, t) in drafted for t in task_ids):
-        raise ToolError(f"Already drafted a {kind} for {task_ids} in this run; don't repeat it.")
-    followed_up = {t for k, t in drafted if k == "followup_email"}
+    followed_up = {t for k, t, _ in drafted if k == "followup_email"}
     if kind == "task_note" and set(task_ids) <= followed_up and not set(task_ids) & flagged:
         raise ToolError(
             f"{task_ids} already has a follow-up to its owner in this run; a note would only duplicate it."
@@ -240,7 +286,8 @@ def validate_draft(
         wanted = (args.get("to_name") or "").strip().lower()
         person = next((p for p in ctx.people if p.name.lower() == wanted), None)
         if person is None:  # be lenient on first-name-only, strict on unknown people
-            firsts = [p for p in ctx.people if p.name.lower().split()[0] == wanted.split()[0]] if wanted else []
+            # "Sam" may mean Sam Okafor. "Sam Patel" never does.
+            firsts = [p for p in ctx.people if p.name.lower().split()[:1] == [wanted]] if wanted else []
             person = firsts[0] if len(firsts) == 1 else None
         if person is None or not person.email:
             raise ToolError(
@@ -250,11 +297,12 @@ def validate_draft(
             )
         to_name, to_email = person.name, person.email
         if kind == "followup_email":
-            owners = {task_index[i].owner for i in task_ids if task_index[i].owner}
-            if person.name not in owners:
+            # every task, not just one: otherwise the email chases people for other people's work
+            others = {i: task_index[i].owner or "no clear owner" for i in task_ids if task_index[i].owner != person.name}
+            if others:
                 raise ToolError(
-                    f"{person.name} does not own {task_ids} (owners: {sorted(o for o in owners if o) or 'none'}). "
-                    "Follow up with the task owner, or use create_task_note if the owner is unclear."
+                    f"{person.name} does not own {sorted(others)} (owners: {others}). Write one follow-up per owner, "
+                    "with only their own tasks, or use create_task_note if the owner is unclear."
                 )
         if kind == "stakeholder_update" and person.role != "client":
             clients = [p.name for p in ctx.people if p.role == "client"]
@@ -262,12 +310,22 @@ def validate_draft(
         if not (args.get("subject") or "").strip():
             raise ToolError("subject is required for emails.")
 
+    if all((kind, t, to_name) in drafted for t in task_ids):
+        raise ToolError(f"Already drafted a {kind} for {task_ids} in this run; don't repeat it.")
+    claims = unsupported_claims(kind, body, task_ids, ctx, tasks)
+    if claims and not allow_claims:
+        raise ToneError(
+            f"Rewrite this update: {'; '.join(claims)}. Say plainly what is late, only describe work as the tracker does, and "
+            "promise nothing. You can say what you are doing about it, such as asking the owner for a new date."
+        )
+    if claims:
+        reason = f"Check before sending: {'; '.join(claims)}. {reason}"
     return ProposalDraft(
         kind=kind,  # type: ignore[arg-type]
         task_ids=task_ids,
         to_name=to_name,
         to_email=to_email,
-        subject=(args.get("subject") or ("Note: " + ", ".join(task_ids))).strip(),
+        subject=one_line(args.get("subject") or ("Note: " + ", ".join(task_ids))),
         body=body,
         reason=reason,
     )

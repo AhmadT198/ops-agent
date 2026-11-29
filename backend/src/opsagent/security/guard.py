@@ -2,24 +2,30 @@
 
 from __future__ import annotations
 
+import hmac
+import logging
+import os
 from datetime import date
 
 import httpx
 from fastapi import HTTPException, Request, Response
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from opsagent import kv, workspace
+from opsagent import db, kv, workspace
 from opsagent.config import get_settings
+
+log = logging.getLogger(__name__)
 
 DEMO_COOKIE = "ops_demo"
 LEAD_COOKIE = "ops_lead"
 HUMAN_COOKIE = "ops_human"
 DEMO_MAX_AGE = 7 * 86_400
+NEW_SANDBOXES_PER_IP_PER_HOUR = 60  # far above a person; stops a script filling the database
 HUMAN_MAX_AGE = 3_600  # one passed Turnstile check covers an hour of runs
 
 
 def _signer(salt: str) -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(get_settings().session_secret, salt=salt)
+    return URLSafeTimedSerializer(get_settings().signing_secret, salt=salt)
 
 
 def demo_workspace(request: Request, response: Response) -> str:
@@ -31,14 +37,46 @@ def demo_workspace(request: Request, response: Response) -> str:
             ws_id = _signer("demo").loads(raw, max_age=DEMO_MAX_AGE)
         except BadSignature:
             ws_id = None
-    if not ws_id:
-        ws_id = workspace.new_id("demo")
-    workspace.ensure_fixture_workspace(ws_id, kind="demo")
+    ws = workspace.get(ws_id) if ws_id else None
+    if ws and ws["kind"] != "demo":  # a visitor's cookie only ever opens a demo sandbox
+        ws_id = ws = None
+    if ws is None:
+        _limit_new_sandboxes(request)
+        ws_id = ws_id or workspace.new_id("demo")
+        workspace.ensure_fixture_workspace(ws_id, kind="demo")
+    set_demo_cookie(response, ws_id)  # type: ignore[arg-type]
+    return ws_id  # type: ignore[return-value]
+
+
+def visitor_today(request: Request) -> date:
+    """Today where the visitor is. The browser says which timezone that is; anything odd means UTC."""
+    tz = request.headers.get("x-timezone", "")
+    return workspace.today(tz if workspace.valid_timezone(tz) else "UTC")
+
+
+def set_demo_cookie(response: Response, ws_id: str) -> None:
     response.set_cookie(
         DEMO_COOKIE, _signer("demo").dumps(ws_id), max_age=DEMO_MAX_AGE, httponly=True,
         samesite="lax", secure=get_settings().is_prod, path="/",
     )
-    return ws_id
+
+
+def _limit_new_sandboxes(request: Request) -> None:
+    try:
+        n = kv.incr_window(f"ws:{client_ip(request)}", 3600)
+    except Exception:  # noqa: BLE001 - the limiter being down must not take the demo down
+        return
+    if n > NEW_SANDBOXES_PER_IP_PER_HOUR:
+        raise HTTPException(429, "Too many new sandboxes from your network. Try again a little later.")
+
+
+def require_cron(request: Request) -> None:
+    """Scheduled jobs delete data, so with no secret configured they are closed, not open."""
+    secret = get_settings().cron_secret
+    if not secret:
+        raise HTTPException(503, "CRON_SECRET is not configured")
+    if not hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(401)
 
 
 def set_lead_session(response: Response, email: str) -> None:
@@ -60,8 +98,15 @@ def lead_email(request: Request) -> str:
 
 
 def client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for", "")
-    return (fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown"))[:64]
+    """The caller's address. X-Forwarded-For only counts where a platform we run on sets it: anyone
+    can send the header, and a made-up address would get around the per-visitor limits."""
+    fwd = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    ip = ""
+    if fwd and os.environ.get("VERCEL"):  # Vercel overwrites the header
+        ip = fwd[0]
+    elif fwd and os.environ.get("K_SERVICE"):  # Cloud Run appends to it
+        ip = fwd[-1]
+    return (ip or (request.client.host if request.client else "unknown"))[:64]
 
 
 def passed_human_check(request: Request, ws: str) -> bool:
@@ -112,12 +157,41 @@ def check_run_limit(ip: str) -> None:
 RUN_COST_ESTIMATE = 5  # LLM requests per demo run, roughly
 
 
+def _budget_key() -> str:
+    return kv.k("budget", date.today().isoformat())
+
+
 def budget_left() -> bool:
-    used = int(kv.redis().get(kv.k("budget", date.today().isoformat())) or 0)
+    try:
+        used = int(kv.redis().get(_budget_key()) or 0)
+    except Exception:  # noqa: BLE001 - can't tell, so don't promise a live run
+        return False
     return used + RUN_COST_ESTIMATE <= get_settings().daily_llm_request_budget
 
 
-def spend_budget(requests: int) -> None:
-    key = kv.k("budget", date.today().isoformat())
-    kv.redis().incrby(key, requests)
-    kv.redis().expire(key, 2 * 86_400)
+def reserve_budget() -> bool:
+    """Take a run's worth of requests out of today's budget before starting, in one atomic step, so
+    runs starting together can't all see the same room left. Settle the difference afterwards."""
+    try:
+        used = kv.redis().incrby(_budget_key(), RUN_COST_ESTIMATE)
+        kv.redis().expire(_budget_key(), 2 * 86_400)
+    except Exception:  # noqa: BLE001
+        return False
+    if used > get_settings().daily_llm_request_budget:
+        settle_budget(0)
+        return False
+    return True
+
+
+def settle_budget(actual: int) -> None:
+    try:
+        kv.redis().incrby(_budget_key(), actual - RUN_COST_ESTIMATE)
+    except Exception:  # noqa: BLE001
+        log.exception("could not settle the LLM budget")
+
+
+def settle_run(run_id: str) -> None:
+    """Replace the reservation with what the run really used (kept as is if the run is gone)."""
+    r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
+    if r:
+        settle_budget(int(r["llm_calls"]))

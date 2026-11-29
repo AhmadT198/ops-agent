@@ -21,6 +21,7 @@ export interface RunSummary {
   cost_usd: number;
   paid_cost_usd: number;
   started_at: string;
+  error: string | null;
   finished_at: string | null;
 }
 
@@ -73,9 +74,10 @@ export interface OutboxItem {
   to_name: string;
   subject: string;
   body: string;
-  state: string;
+  state: "queued" | "sending" | "sent" | "failed";
   attempts: number;
   skipped_retries: number;
+  last_error: string | null;
   sent_at: string | null;
   created_at: string;
   kind: Kind;
@@ -99,24 +101,40 @@ export interface DemoState {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(message: string, public status: number, public code?: string) {
     super(message);
   }
 }
 
+/** Always a sentence a person can read, whatever the server (or a proxy in front of it) sent back. */
+export async function apiError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => null);
+  const detail = body?.detail;
+  let msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d) => d?.msg).filter(Boolean).join(". ") : "";
+  if (!msg) msg = res.status >= 500 ? "The server had a problem. Please try again in a moment." : res.statusText || "Something went wrong.";
+  return new ApiError(msg, res.status, body?.code);
+}
+
+async function reach(path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  // so "today" and "overdue" mean the visitor's day, not UTC's
+  headers.set("x-timezone", Intl.DateTimeFormat().resolvedOptions().timeZone ?? "");
+  try {
+    return await fetch(path, { ...init, headers });
+  } catch {
+    throw new ApiError("The server can't be reached. Check your connection and try again.", 0);
+  }
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await reach(path, {
     credentials: "same-origin",
     cache: "no-store",
     ...init,
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   if (!res.ok) {
-    let msg = res.statusText;
-    try {
-      msg = (await res.json()).detail ?? msg;
-    } catch {}
-    throw new ApiError(msg, res.status);
+    throw await apiError(res);
   }
   return res.json() as Promise<T>;
 }
@@ -130,9 +148,9 @@ export const api = {
   trace: (id: string) =>
     req<{ summary: RunSummary; events: TraceEvent[]; audit: Record<string, unknown>[] }>(`/api/runs/${id}/trace`),
   outbox: () => req<{ items: OutboxItem[]; duplicates: number }>("/api/demo/outbox"),
-  edit: (id: string, body: string) =>
-    req<Proposal>(`/api/proposals/${id}/edit`, { method: "POST", body: JSON.stringify({ body }) }),
-  decide: (id: string, payload: { decision: "approve" | "reject"; reason?: string; body?: string; simulate_crash?: boolean }) =>
+  edit: (id: string, body: string, version: number) =>
+    req<Proposal>(`/api/proposals/${id}/edit`, { method: "POST", body: JSON.stringify({ body, version }) }),
+  decide: (id: string, payload: { decision: "approve" | "reject"; version: number; reason?: string; body?: string; simulate_crash?: boolean }) =>
     req<Proposal>(`/api/proposals/${id}/decision`, { method: "POST", body: JSON.stringify(payload) }),
   retry: (key: string) =>
     req<{ status: string; message: string }>(`/api/outbox/${key}/retry`, { method: "POST" }),
@@ -147,18 +165,14 @@ export type StreamEvent =
 
 /** POST /api/demo/runs and read the server-sent progress events. */
 export async function startRun(turnstileToken: string | null, onEvent: (e: StreamEvent) => void): Promise<void> {
-  const res = await fetch("/api/demo/runs", {
+  const res = await reach("/api/demo/runs", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ turnstile_token: turnstileToken }),
   });
   if (!res.ok || !res.body) {
-    let msg = res.statusText;
-    try {
-      msg = (await res.json()).detail ?? msg;
-    } catch {}
-    throw new ApiError(msg, res.status);
+    throw await apiError(res);
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -182,6 +196,11 @@ export const KIND_LABEL: Record<Kind, string> = {
   followup_email: "Follow-up",
   task_note: "Task note",
 };
+
+/** "replay:demo" is how the API names the recorded run. */
+export function modelLabel(model: string): string {
+  return model.startsWith("replay:") ? "recorded run" : model;
+}
 
 export function money(n: number): string {
   if (n === 0) return "$0.00";
