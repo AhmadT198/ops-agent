@@ -10,6 +10,16 @@ const LINKS: { href: string; label: string; short?: string }[] = [
   { href: "/runs", label: "Runs & trace", short: "Runs" },
 ];
 
+/** The ops lead's page works on real data. Everything else is the demo. */
+const isReal = (path: string) => path === "/admin" || path.startsWith("/admin/");
+
+/** The footer's promise has to be true on the page it stands on. */
+export function ModeNote() {
+  return isReal(usePathname())
+    ? <p className="px-4">The ops lead&apos;s private page. Approving a draft here sends real email.</p>
+    : <p className="px-4">Sample data only. Approvals in this demo go to a simulated outbox; no real email is sent.</p>;
+}
+
 export function Nav() {
   const path = usePathname();
   return (
@@ -44,7 +54,9 @@ export function Nav() {
             );
           })}
         </ul>
-        <span className="ml-auto chip hidden sm:inline-flex">Demo · sample data</span>
+        {isReal(path)
+          ? <span className="ml-auto chip hidden sm:inline-flex !text-accent-text">Private · real email</span>
+          : <span className="ml-auto chip hidden sm:inline-flex">Demo · sample data</span>}
         <a href="https://github.com/AhmadT198/ops-agent" className="hidden sm:inline text-sm text-muted hover:text-text">
           GitHub
         </a>

@@ -136,7 +136,7 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 48 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 96 browser tests on the real stack |
 
 ```text
 $ make kill-test
@@ -169,6 +169,7 @@ during the build, and each now has a test or an eval guarding it.
 | The model drafted things nobody needed: notes for healthy tasks, follow-ups to people who didn't own the task | live eval runs | Scope rules in the draft tools: follow-ups only to the task's owner and only when overdue, client updates only to clients. The model gets the rejection back and corrects itself | evals 08–13, 16–17 |
 | On a slow first visit, the drafts could vanish: Approvals said "No drafts yet" | One browser test failing once; it had sent the run before the sandbox cookie arrived, so the server made two sandboxes | Nothing runs until the sandbox exists | Browser test that holds the first answer back |
 | Text in a tracker cell could switch a rule off: an injected note with the words "client list" made the task count as waiting on the client | Live eval 21, run before merging the rules below | Only the owner or the status can say a task waits on the client. A note counts only if the status already says it's stuck | `test_scope_rules.py`, eval 21 |
+| The ops lead's page showed an email as "queued" after it had arrived, then lost it on reload | First real Gmail send | The page follows a send until it's done, and lists what was sent | Browser tests |
 | A client got an update nobody asked for, and an overdue task was mentioned to the client while its owner was never asked | Live evals 01 and 14, failing now and then: the prompt said so, but nothing enforced it | Both are rules in code now. An update is refused unless the client wrote or a late task waits on them; `coverage_check` wants the owner asked, and leaves a note for a person if the model won't | `test_scope_rules.py`, evals 01, 14 |
 | A client asked "where are we?" with nothing overdue, and got no reply | eval 15 failed | `coverage_check` now requires a client update for every unanswered client question | evals 14–15 |
 | A live eval failed for a reason unrelated to the agent | eval 06: Gemini returned 503 and the fallback model wasn't reachable | Fixed the fallback chain and timeouts. The runner retries infrastructure errors only, never a wrong answer | `evals.yml` |
