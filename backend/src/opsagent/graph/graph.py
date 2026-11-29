@@ -195,7 +195,9 @@ def agent(state: RunState) -> RunState:
         msg, model_name = _next_message(state)
     except Exception as e:
         drafted = list(dict.fromkeys(state.get("proposal_ids") or []))
-        if not drafted:
+        # The demo has a recorded run to fall back on. Real work doesn't: there, no model at all still
+        # means every overdue task reaches a person, as a note.
+        if not drafted and (get_workspace(state["workspace_id"]) or {}).get("kind") != "real":
             raise
         # The models went away after drafting. Keep the work: the coverage check still makes
         # sure every overdue task has a draft (or a safety-net note), then humans decide.

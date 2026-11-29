@@ -15,3 +15,4 @@ video/work/
 *.log
 .claude/
 backend/evals/results.json
+backend/.dev-session-secret

@@ -17,6 +17,7 @@ from slack_sdk import WebClient
 
 from opsagent import db, queue, runs, workspace
 from opsagent.config import get_settings
+from opsagent.security import guard
 from opsagent.slack import blocks
 
 SLACK_WS = "slack_demo"  # the public Slack sandbox workspace (shared, fake data)
@@ -66,13 +67,20 @@ def _user_name(user_id: str) -> str:
 SLACK_LIVE_BUDGET_S = 120  # runs in a QStash job, so it can wait longer than the web demo
 
 
-def job_run(channel: str, user_id: str) -> dict[str, Any]:
+def job_run(channel: str, user_id: str, job_id: str | None = None) -> dict[str, Any]:
     workspace.ensure_fixture_workspace(SLACK_WS, kind="slack_demo")
-    run_id = runs.create_run(SLACK_WS, "slack")
+    run_id = runs.create_run(SLACK_WS, "slack", run_id=runs.run_id_for_job(job_id))
     head = client().chat_postMessage(channel=channel, text=f"<@{user_id}> started an ops run… reading the tracker")
     db.execute("UPDATE runs SET slack_channel=%s, slack_ts=%s WHERE id=%s", (channel, head["ts"], run_id))
-    summary = runs.execute_run(run_id, deadline=time.time() + SLACK_LIVE_BUDGET_S)
     note = ""
+    if guard.reserve_budget():
+        try:
+            summary = runs.execute_run(run_id, deadline=time.time() + SLACK_LIVE_BUDGET_S)
+        finally:
+            guard.settle_run(run_id)
+    else:
+        summary = runs.execute_run(run_id, "replay", "demo")
+        note = " · _recorded run: today's live AI budget is used up_"
     if summary["status"] == "failed":
         # Every model failed (free tier busy or out of quota). The Slack sandbox is a demo too, so
         # continue as the recorded run and say so, rather than posting drafts nobody can approve.

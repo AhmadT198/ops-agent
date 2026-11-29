@@ -120,4 +120,19 @@ def sheet_preview(workspace_id: str, as_of: date) -> dict[str, Any]:
 
 
 def reset(workspace_id: str) -> None:
+    """Delete a workspace and everything it produced, including its simulated mail and run checkpoints."""
+    for t in _CHECKPOINT_TABLES:
+        db.execute(f"DELETE FROM {t} WHERE thread_id IN (SELECT id FROM runs WHERE workspace_id = %s)", (workspace_id,))
+    db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id = %s", (workspace_id,))
     db.execute("DELETE FROM workspaces WHERE id = %s", (workspace_id,))
+
+
+_CHECKPOINT_TABLES = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")  # LangGraph's own tables
+
+
+def delete_orphan_checkpoints() -> int:
+    """Checkpoints hold the tracker rows and emails a run read; they go when the run goes."""
+    return sum(
+        db.execute(f"DELETE FROM {t} c WHERE NOT EXISTS (SELECT 1 FROM runs r WHERE r.id = c.thread_id)")
+        for t in _CHECKPOINT_TABLES
+    )

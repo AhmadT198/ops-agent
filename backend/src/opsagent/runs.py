@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Iterator
 from datetime import date
@@ -60,12 +61,23 @@ def _langfuse():  # type: ignore[no-untyped-def]
         return None
 
 
-def create_run(workspace_id: str, trigger: str, as_of: date | None = None) -> str:
-    run_id = new_id("run")
-    db.execute(
-        "INSERT INTO runs (id, workspace_id, trigger, as_of_date) VALUES (%s,%s,%s,%s)",
+class AlreadyStarted(Exception):
+    """A queue delivered the same job twice. The first delivery owns the run."""
+
+
+def run_id_for_job(message_id: str | None) -> str | None:
+    """The same queue message always means the same run, so a redelivery can't start a second one."""
+    return "run_" + hashlib.sha256(message_id.encode()).hexdigest()[:16] if message_id else None
+
+
+def create_run(workspace_id: str, trigger: str, as_of: date | None = None, run_id: str | None = None) -> str:
+    run_id = run_id or new_id("run")
+    n = db.execute(
+        "INSERT INTO runs (id, workspace_id, trigger, as_of_date) VALUES (%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
         (run_id, workspace_id, trigger, as_of or date.today()),
     )
+    if not n:
+        raise AlreadyStarted(run_id)
     db.execute(
         "INSERT INTO audit_log (workspace_id, run_id, actor, action, detail) VALUES (%s,%s,%s,'run_started',%s)",
         (workspace_id, run_id, trigger, db.jsonb({"trigger": trigger})),
@@ -105,6 +117,10 @@ def stream_run(
             )
     _update_cost(run_id)
     yield {"type": "done", **summary(run_id)}
+
+
+# Runs inside one serverless request (300 s): stop asking models in time to save what there is.
+BACKGROUND_BUDGET_S = 220
 
 
 def execute_run(run_id: str, llm_mode: str = "live", cassette: str = "", deadline: float = 0) -> dict[str, Any]:

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -23,6 +25,7 @@ log = logging.getLogger(__name__)
 
 router = APIRouter()
 REAL_WS = "real_main"
+STATE_COOKIE = "ops_oauth"
 
 
 def _redirect_uri() -> str:
@@ -30,7 +33,7 @@ def _redirect_uri() -> str:
 
 
 def _state_signer() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(get_settings().session_secret, salt="oauth-state")
+    return URLSafeTimedSerializer(get_settings().signing_secret, salt="oauth-state")
 
 
 def ensure_real_ws() -> dict[str, Any]:
@@ -45,13 +48,21 @@ def ensure_real_ws() -> dict[str, Any]:
 def google_start() -> RedirectResponse:
     if not get_settings().google_oauth_client_id:
         raise HTTPException(503, "Google OAuth is not configured")
-    return RedirectResponse(google.auth_url(_redirect_uri(), _state_signer().dumps("lead")))
+    nonce = secrets.token_urlsafe(16)
+    resp = RedirectResponse(google.auth_url(_redirect_uri(), _state_signer().dumps(nonce)))
+    resp.set_cookie(STATE_COOKIE, nonce, max_age=600, httponly=True, samesite="lax",
+                    secure=get_settings().is_prod, path="/api/auth/google")
+    return resp
 
 
 @router.get("/api/auth/google/callback")
-def google_callback(code: str, state: str) -> RedirectResponse:
+def google_callback(request: Request, code: str, state: str) -> RedirectResponse:
     try:
-        _state_signer().loads(state, max_age=600)
+        nonce = _state_signer().loads(state, max_age=600)
+        # The sign-in must finish in the browser that started it, or a lead could be tricked into
+        # completing someone else's and connecting the wrong mailbox.
+        if not secrets.compare_digest(str(nonce), request.cookies.get(STATE_COOKIE, "")):
+            raise BadSignature("state was issued to another browser")
     except BadSignature:
         raise HTTPException(400, "Sign-in expired, please try again.") from None
     tok = google.exchange_code(code, _redirect_uri())
@@ -67,6 +78,7 @@ def google_callback(code: str, state: str) -> RedirectResponse:
         (ws["id"], email.split("@")[0].replace(".", " ").title(), email),
     )
     resp = RedirectResponse(f"{get_settings().web_origin}/admin", status_code=303)
+    resp.delete_cookie(STATE_COOKIE, path="/api/auth/google")
     guard.set_lead_session(resp, email)
     return resp
 
@@ -139,31 +151,46 @@ def save_ws(body: SettingsIn, email: str = Depends(guard.lead_email)) -> Any:
 
 
 def _set_schedule(ws: dict[str, Any], cron: str) -> None:
+    """Create the new schedule first and delete the old one last, so a failure in between never
+    leaves the agency with no daily run."""
     from qstash import QStash
 
+    if (ws["schedule_cron"] or "") == cron:
+        return
     s = get_settings()
     client = QStash(s.qstash_token, base_url=s.qstash_url)
-    sched_id = (ws["settings"] or {}).get("qstash_schedule_id")
-    if sched_id:
-        try:
-            client.schedule.delete(sched_id)
-        except Exception:  # noqa: BLE001 - already gone
-            pass
+    old_id = (ws["settings"] or {}).get("qstash_schedule_id")
     new_id = None
     if cron:
-        new_id = client.schedule.create_json(
-            destination=f"{s.public_base_url}/api/scheduled/run", cron=cron, body={"workspace_id": ws["id"]}, retries=1,
-        )
-    st = dict(ws["settings"] or {})
-    st["qstash_schedule_id"] = new_id
-    db.execute("UPDATE workspaces SET schedule_cron=%s, settings=%s WHERE id=%s", (cron or None, db.jsonb(st), ws["id"]))
+        try:
+            new_id = client.schedule.create_json(
+                destination=f"{s.public_base_url}/api/scheduled/run", cron=cron, body={"workspace_id": ws["id"]}, retries=1,
+            )
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not create schedule %r: %s", cron, e)
+            raise HTTPException(400, "The schedule wasn't saved. Use cron format, such as 0 8 * * 1-5. "
+                                     "The earlier schedule is still active; the other settings were saved.") from None
+    # merge into what is stored now: the settings may have been saved earlier in this same request
+    db.execute("UPDATE workspaces SET schedule_cron=%s, settings = settings || %s WHERE id=%s",
+               (cron or None, db.jsonb({"qstash_schedule_id": new_id}), ws["id"]))
+    if old_id:
+        try:
+            client.schedule.delete(old_id)
+        except Exception:  # noqa: BLE001 - already gone, or it can be removed in the QStash console
+            log.warning("could not delete schedule %s", old_id)
+
+
+def _execute(run_id: str) -> dict[str, Any]:
+    s = runs.execute_run(run_id, deadline=time.time() + runs.BACKGROUND_BUDGET_S)
+    r = db.fetchone("SELECT error FROM runs WHERE id=%s", (run_id,))
+    return {**s, "error": r["error"] if r else None}
 
 
 @router.post("/api/admin/runs")
 def admin_run(email: str = Depends(guard.lead_email)) -> Any:
     ws = ensure_real_ws()
     run_id = runs.create_run(ws["id"], "web")
-    return runs.execute_run(run_id)
+    return _execute(run_id)
 
 
 class LeadDecision(BaseModel):
@@ -210,10 +237,20 @@ async def scheduled_run(request: Request) -> Any:
     raw = (await request.body()).decode()
     _verify_qstash(request, raw)
     ws_id = json.loads(raw or "{}").get("workspace_id", REAL_WS)
-    run_id = runs.create_run(ws_id, "schedule")
-    summary = await run_in_threadpool(runs.execute_run, run_id)
+    try:
+        run_id = runs.create_run(ws_id, "schedule", run_id=runs.run_id_for_job(request.headers.get("upstash-message-id")))
+    except runs.AlreadyStarted:
+        return {"ok": True, "already_started": True}
+    summary = await run_in_threadpool(_execute, run_id)
     ws = db.fetchone("SELECT slack_channel FROM workspaces WHERE id=%s", (ws_id,))
-    if ws and ws["slack_channel"] and get_settings().slack_bot_token:
+    if ws and ws["slack_channel"] and get_settings().slack_bot_token and summary["status"] == "failed":
+        from opsagent.slack.app import client
+
+        # No cards: their buttons couldn't do anything. But silence would look like "nothing overdue".
+        client().chat_postMessage(channel=ws["slack_channel"],
+                                  text=":warning: Today's ops run didn't finish, so there are no drafts to review. "
+                                       f"Run it again from {get_settings().web_origin}/admin.")
+    elif ws and ws["slack_channel"] and get_settings().slack_bot_token:
         from opsagent.slack import blocks
         from opsagent.slack.app import client
 

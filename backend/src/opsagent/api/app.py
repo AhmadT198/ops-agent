@@ -22,6 +22,8 @@ from opsagent.trace.recorder import events as trace_events
 
 log = logging.getLogger(__name__)
 
+get_settings().require_safe()
+
 app = FastAPI(title="Ops Agent", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
@@ -70,7 +72,6 @@ def demo_state(request: Request, ws: str = Depends(guard.demo_workspace)) -> Any
 
 @app.post("/api/demo/reset")
 def demo_reset(response: Response, ws: str = Depends(guard.demo_workspace)) -> dict[str, Any]:
-    db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id=%s", (ws,))
     workspace.reset(ws)
     workspace.ensure_fixture_workspace(ws, kind="demo")
     return {"ok": True}
@@ -101,13 +102,14 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
         return
     failed: dict[str, Any] | None = None
     chain = get_settings().demo_llm_chain  # Gemini first here: a visitor is watching
-    for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S, chain=chain):
-        if ev.get("type") == "error":
-            failed = ev
-            break
-        yield ev
-    r = db.fetchone("SELECT llm_calls FROM runs WHERE id=%s", (run_id,))
-    guard.spend_budget(int(r["llm_calls"]) if r and r["llm_calls"] else guard.RUN_COST_ESTIMATE)
+    try:
+        for ev in runs.stream_run(run_id, "live", "", deadline=time.time() + DEMO_LIVE_BUDGET_S, chain=chain):
+            if ev.get("type") == "error":
+                failed = ev
+                break
+            yield ev
+    finally:  # also when the visitor closes the page mid-run: those requests were used too
+        guard.settle_run(run_id)
     if failed is None:
         return
     log.warning("demo run %s failed, falling back to the recorded run: %s", run_id, failed["message"])
@@ -121,15 +123,16 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
 @app.post("/api/demo/runs")
 def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_workspace)) -> StreamingResponse:
     ip = guard.client_ip(request)
+    guard.check_run_limit(ip)  # first: a refused run must not use up the visitor's one-time human check
     fresh_human = guard.require_human(body.turnstile_token, request, ws, ip)
-    guard.check_run_limit(ip)
-    live = guard.budget_left()
+    live = guard.reserve_budget()
     run_id = runs.create_run(ws, "web" if live else "replay")
 
     resp = StreamingResponse(
         _sse(demo_events(ws, run_id, live)), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Run-Id": run_id},
     )
+    guard.set_demo_cookie(resp, ws)  # a Response built here doesn't inherit the dependency's cookies
     if fresh_human:
         guard.set_human(resp, ws)
     return resp
@@ -303,26 +306,32 @@ def _verify_qstash(request: Request, raw: str) -> None:
 @app.post("/api/cron/nightly-reset")
 @app.get("/api/cron/nightly-reset")
 def nightly_reset(request: Request) -> dict[str, Any]:
-    s = get_settings()
-    if s.cron_secret and request.headers.get("authorization") != f"Bearer {s.cron_secret}":
-        raise HTTPException(401)
+    guard.require_cron(request)
+    # A day without a run, not a day since creation: someone may be using an older sandbox right now.
     old = db.fetchall(
-        "SELECT id FROM workspaces WHERE kind='demo' AND created_at < now() - interval '24 hours'"
+        "SELECT w.id FROM workspaces w WHERE w.kind='demo' AND w.created_at < now() - interval '24 hours' "
+        "AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.workspace_id = w.id AND r.started_at > now() - interval '24 hours')"
     )
     for w in old:
-        db.execute("DELETE FROM sandbox_mailbox WHERE workspace_id=%s", (w["id"],))
         workspace.reset(w["id"])
-    return {"deleted_workspaces": len(old)}
+    return {"deleted_workspaces": len(old), "deleted_checkpoints": workspace.delete_orphan_checkpoints(),
+            "sweep": sweeper.sweep()}
 
 
-def include_optional_routers() -> None:
-    from opsagent.api import admin, slack_routes
+@app.post("/api/cron/sweep")
+async def cron_sweep(request: Request) -> Any:
+    """Called every few minutes by a QStash schedule (signed), or by hand with the cron secret."""
+    from starlette.concurrency import run_in_threadpool
 
-    app.include_router(slack_routes.router)
-    app.include_router(admin.router)
+    raw = (await request.body()).decode()
+    if request.headers.get("upstash-signature"):
+        _verify_qstash(request, raw)
+    else:
+        guard.require_cron(request)
+    return await run_in_threadpool(sweeper.sweep)
 
 
-try:
-    include_optional_routers()
-except ImportError:  # routers added in later milestones
-    pass
+from opsagent.api import admin, slack_routes  # noqa: E402 - they use the helpers above
+
+app.include_router(slack_routes.router)
+app.include_router(admin.router)
