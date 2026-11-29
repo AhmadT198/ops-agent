@@ -70,7 +70,7 @@ jobs:
       - name: Browser tests
         env: { DEMO_RUNS_PER_IP_PER_HOUR: "1000" }
         run: |
-          (cd backend && uv run uvicorn app:app --host 0.0.0.0 --port 8000 > ../api.log 2>&1 &)
+          (cd backend && .venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000 > ../api.log 2>&1 &)
           (cd web && pnpm start -p 3000 > ../web.log 2>&1 &)
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/api/health
           cd web && pnpm exec playwright test
