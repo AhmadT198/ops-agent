@@ -32,8 +32,8 @@ class find_overdue_tasks(BaseModel):
 
 
 class draft_stakeholder_update(BaseModel):
-    """Draft a client-facing status update email. Use when a client/stakeholder asked
-    for status or when overdue work affects them. Covers several tasks at once."""
+    """Draft a client-facing status update email. Use only when a client wrote to us and needs
+    an answer, or when an overdue task is waiting on the client. Covers several tasks at once."""
 
     to_name: str = Field(description="Recipient's full name, exactly as listed in PEOPLE.")
     task_ids: list[str] = Field(description="IDs of every task this update covers, e.g. ['T-103'].")
@@ -234,6 +234,23 @@ def client_questions(ctx: Context) -> list[dict[str, Any]]:
     return out
 
 
+def clients_in_touch(ctx: Context) -> set[str]:
+    """Clients who wrote in the last two weeks, question mark or not: they may well be due an answer."""
+    clients = {p.email.lower(): p.name for p in ctx.people if p.role == "client" and p.email}
+    return {
+        clients[m.sender_email.lower()]
+        for th in ctx.threads for m in th.messages
+        if m.sender_email.lower() in clients and (ctx.as_of - local_day(m.sent_at, ctx.timezone)).days <= 14
+    }
+
+
+def owner_to_chase(t: Task) -> str | None:
+    """Who has to be asked about this overdue task: its owner, if we can email them and the next move
+    isn't the client's. Telling the client it's late doesn't replace asking the person doing it."""
+    reachable = t.owner_status == "resolved" and t.owner_email and t.owner_role in ("team", "freelancer")
+    return t.owner if reachable and not t.waiting_on_client else None
+
+
 def one_line(text: str) -> str:
     """Email headers can't contain line breaks: a subject with one could be approved but never sent."""
     return " ".join(str(text).split())[:200]
@@ -307,6 +324,13 @@ def validate_draft(
         if kind == "stakeholder_update" and person.role != "client":
             clients = [p.name for p in ctx.people if p.role == "client"]
             raise ToolError(f"Stakeholder updates go to client contacts: {clients}. {person.name} is {person.role}.")
+        if kind == "stakeholder_update" and to_name not in clients_in_touch(ctx) and not any(
+            task_index[i].waiting_on_client and i in overdue_ids for i in task_ids
+        ):
+            raise ToolError(
+                f"{person.name} hasn't written lately and no overdue task here is waiting on a client, so nobody asked for "
+                "this update. Leave it out; follow up with the owners of overdue tasks instead."
+            )
         if not (args.get("subject") or "").strip():
             raise ToolError("subject is required for emails.")
 

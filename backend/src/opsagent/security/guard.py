@@ -154,6 +154,13 @@ def check_run_limit(ip: str) -> None:
         raise HTTPException(429, f"That's {limit} runs this hour from your network. Try again a little later.")
 
 
+def check_recorded_limit() -> None:
+    """Recorded runs need no bot check: they cost no AI requests. They still write rows and can queue
+    sends, so together they get a daily ceiling that no number of addresses gets around."""
+    if kv.incr_window("recorded", 86_400) > get_settings().demo_recorded_runs_per_day:
+        raise HTTPException(429, "Today's recorded runs are used up. The video shows the same run from start to finish.")
+
+
 RUN_COST_ESTIMATE = 5  # LLM requests per demo run, roughly
 
 

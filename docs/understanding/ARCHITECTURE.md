@@ -15,7 +15,7 @@ and an approved email is delivered exactly once, even if the worker dies mid-sen
 2. `load_context` reads tracker rows and email threads.
 3. Deterministic code normalises dates, statuses and owners.
 4. An LLM loop calls 5 tools. The draft tools validate each draft against the real data and save it as a `proposals` row.
-5. `coverage_check` makes sure every overdue task and every waiting client has a draft.
+5. `coverage_check` makes sure every overdue task and every waiting client has a draft, and that telling the client never replaces asking the owner.
 6. The graph fans out one `approval` node per draft. Each node calls `interrupt()` and the run sleeps, checkpointed in Postgres.
 7. A human approves or rejects from the web or Slack, which resumes that one interrupt.
 8. An approve writes an `outbox` row keyed by an idempotency key and publishes it to QStash.
@@ -107,12 +107,12 @@ Named by what they do; graphify community names in brackets.
 
 1. `TodayView` calls `startRun`, which POSTs `/api/demo/runs` with the browser's timezone and reads the event stream (`web/lib/api.ts`). Next.js rewrites it to the API project (`web/next.config.ts`). **E**
 2. `guard.demo_workspace` resolves the sandbox from a signed cookie. The cookie can only open a demo workspace, and new ones are limited per IP. **E**
-3. `demo_run` checks, in order: the per-IP limit (first, so a refusal doesn't spend the one-time human check), Turnstile, then `reserve_budget`, which takes the run's budget in one atomic step (`api/app.py`, `security/guard.py`). **E**
+3. `demo_run` checks, in order: the per-IP limit (first, so a refusal doesn't spend the one-time human check), Turnstile, then `reserve_budget` (a recorded run skips these two and has a daily ceiling instead, `check_recorded_limit`), which takes the run's budget in one atomic step (`api/app.py`, `security/guard.py`). **E**
 4. `demo_events` streams the run live with a 45 s deadline and Gemini first, or replays the recorded run when the budget is spent. `settle_run` corrects the budget afterwards, also when the visitor leaves mid-run. **E**
 5. `load_context` renders the fixtures around the run's date. `check_columns` fails loudly if the sheet has no Task or Due column; `normalize_rows` does the rest (`graph/graph.py`, `tools/normalize.py`). **E**
 6. `agent` walks the model chain in `_invoke_with_fallbacks`: a 120 s circuit breaker, the deadline, and `_require_usable`, which sends empty or cut-off replies to the next model. **E**
 7. `tools` runs `validate_draft`, then `insert_proposal`. A bad call comes back to the model as a `ToolError`, including wrong argument types. **E**
-8. A client update that oversells late work or promises an outcome raises `ToneError`. After 2 rewrites the draft is accepted with a warning to the approver, so a client's question is never dropped. **E**
+8. A client update that oversells late work or promises an outcome raises `ToneError`. After 2 rewrites the draft is accepted with a warning to the approver, so a client's question is never dropped. An update is refused if that client hasn't written in 14 days and no overdue task in it waits on a client. **E**
 9. `coverage_check` nudges up to 2 times, then adds safety-net notes. `route_after_coverage` sets `awaiting_approval` and sends one `approval` per draft, each of which calls `interrupt()`. **E**
 10. If every model fails before the first draft, the demo and Slack switch to the recorded run. A real workspace gets safety-net notes instead. **E** `demo_events`, `slack/app.py` `job_run`, `graph.agent`
 

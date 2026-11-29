@@ -136,7 +136,7 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 41 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 48 browser tests on the real stack |
 
 ```text
 $ make kill-test
@@ -167,6 +167,8 @@ during the build, and each now has a test or an eval guarding it.
 | A crashed send stayed stuck in `sending` | `make kill-test`: the dead worker's 60 s Redis lock outlived every QStash retry, so the retries bounced off the lock until they ran out | 10 s lock, exponential retry backoff (4 s, 8 s, 16 s…), so a retry lands after the lock expires and reconciles by Message-ID | kill test, evals 23–24 |
 | Two people approving the same draft at once both got "OK" | eval 25 (two approvals racing) failed | Only the same person can re-submit a decision; anyone else gets a conflict | eval 25 |
 | The model drafted things nobody needed: notes for healthy tasks, follow-ups to people who didn't own the task | live eval runs | Scope rules in the draft tools: follow-ups only to the task's owner and only when overdue, client updates only to clients. The model gets the rejection back and corrects itself | evals 08–13, 16–17 |
+| On a slow first visit, the drafts could vanish: Approvals said "No drafts yet" | One browser test failing once; it had sent the run before the sandbox cookie arrived, so the server made two sandboxes | Nothing runs until the sandbox exists | Browser test that holds the first answer back |
+| A client got an update nobody asked for, and an overdue task was mentioned to the client while its owner was never asked | Live evals 01 and 14, failing now and then: the prompt said so, but nothing enforced it | Both are rules in code now. An update is refused unless the client wrote or a late task waits on them; `coverage_check` wants the owner asked, and leaves a note for a person if the model won't | `test_scope_rules.py`, evals 01, 14 |
 | A client asked "where are we?" with nothing overdue, and got no reply | eval 15 failed | `coverage_check` now requires a client update for every unanswered client question | evals 14–15 |
 | A live eval failed for a reason unrelated to the agent | eval 06: Gemini returned 503 and the fallback model wasn't reachable | Fixed the fallback chain and timeouts. The runner retries infrastructure errors only, never a wrong answer | `evals.yml` |
 | The replay evals failed the day after they were recorded (14/25), and recorded demo runs showed old due dates | QA pass on 29 November, a day after everything was green | Evals run on a fixed date. The demo recording stores day offsets | `test_dates.py` (four years of dates) |
@@ -246,7 +248,9 @@ outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidi
 The public demo has three guards on **Run now**: a Cloudflare Turnstile check (passed once,
 remembered for an hour, because tokens are single-use), a per-IP limit, and a daily
 request budget in Redis. When the budget is spent, the demo says so and replays a
-recorded run (approvals, outbox and trace stay live).
+recorded run (approvals, outbox and trace stay live). A visitor whose bot check doesn't pass
+can play that recorded run too: it needs no check because it uses no AI, and it has the same
+per-IP limit plus a daily ceiling for everyone together.
 
 ---
 

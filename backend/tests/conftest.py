@@ -43,4 +43,5 @@ def _no_hourly_limits(monkeypatch):
     from opsagent.security import guard
 
     monkeypatch.setattr(get_settings(), "demo_runs_per_ip_per_hour", 100_000)
+    monkeypatch.setattr(get_settings(), "demo_recorded_runs_per_day", 100_000)
     monkeypatch.setattr(guard, "NEW_SANDBOXES_PER_IP_PER_HOUR", 100_000)

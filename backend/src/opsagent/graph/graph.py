@@ -325,6 +325,16 @@ def _covered(state: RunState) -> set[str]:
     return {t for r in rows for t in r["task_ids"]}
 
 
+def _owners_not_asked(state: RunState) -> dict[str, str]:
+    """task ID -> owner, for overdue tasks the client hears about while the owner doesn't. A note counts:
+    then a person already decides what happens."""
+    ids = state.get("proposal_ids") or []
+    rows = db.fetchall("SELECT kind, task_ids FROM proposals WHERE id = ANY(%s)", (ids,)) if ids else []
+    asked = {t for r in rows if r["kind"] != "stakeholder_update" for t in r["task_ids"]}
+    told = {t for r in rows if r["kind"] == "stakeholder_update" for t in r["task_ids"]} - asked
+    return {t.id: who for t in overdue(_tasks(state)) if t.id in told and (who := T.owner_to_chase(t))}
+
+
 def _clients_without_update(state: RunState) -> list[str]:
     asked = {q["client"] for q in T.client_questions(_ctx(state))}
     if not asked:
@@ -343,28 +353,38 @@ def coverage_check(state: RunState) -> RunState:
         emit(run_id, "step", "coverage_check", f"{', '.join(waiting)} asked a question and has no reply yet. Asking the agent")
         return {"messages": [HumanMessage(prompts.NUDGE_CLIENT.format(missing=", ".join(waiting)))],
                 "nudges": state.get("nudges", 0) + 1}
-    if not missing:
+    unasked = _owners_not_asked(state)
+    if not missing and not unasked:
         emit(run_id, "step", "coverage_check", f"Every overdue task has a draft ({len(due)}/{len(due)})")
         return {}
     if state.get("nudges", 0) < MAX_NUDGES and state.get("steps", 0) < MAX_AGENT_STEPS:
-        emit(run_id, "step", "coverage_check", f"Not covered yet: {', '.join(missing)}. Asking the agent to finish")
-        return {"messages": [HumanMessage(prompts.NUDGE.format(missing=", ".join(missing)))], "nudges": state.get("nudges", 0) + 1}
+        ask = []
+        if missing:
+            emit(run_id, "step", "coverage_check", f"Not covered yet: {', '.join(missing)}. Asking the agent to finish")
+            ask.append(prompts.NUDGE.format(missing=", ".join(missing)))
+        if unasked:
+            emit(run_id, "step", "coverage_check",
+                 f"{', '.join(sorted(set(unasked.values())))} hasn't been asked about {', '.join(unasked)}. Asking the agent")
+            ask.append(prompts.NUDGE_OWNER.format(missing=", ".join(f"{t} ({who})" for t, who in unasked.items())))
+        return {"messages": [HumanMessage("\n".join(ask))], "nudges": state.get("nudges", 0) + 1}
     # Last resort, deterministic: a note so nothing overdue is silently dropped.
     from opsagent.models import ProposalDraft
 
     new_ids = []
-    for tid in missing:
+    for tid in [*missing, *unasked]:
         t = next(x for x in due if x.id == tid)
+        why = (f"It is in the client update, but {unasked[tid]} hasn't been asked about it, so please follow up with them."
+               if tid in unasked else "The agent could not draft a message for it, so please check the owner "
+               f"({t.owner_raw or 'missing'}) and decide the next step.")
         d = ProposalDraft(
             kind="task_note", task_ids=[tid], subject=f"Note: {tid}",
-            body=f"{t.title} ({tid}) is {t.days_overdue} days overdue (due {t.due}). The agent could not draft a message "
-                 f"for it, so please check the owner ({t.owner_raw or 'missing'}) and decide the next step.",
+            body=f"{t.title} ({tid}) is {t.days_overdue} days overdue (due {t.due}). {why}",
             reason="Safety net: every overdue task must be surfaced to a human.",
         )
         pid = proposal_id_for(run_id, f"coverage:{tid}")
         insert_proposal(run_id, state["workspace_id"], pid, d)
         new_ids.append(pid)
-    emit(run_id, "step", "coverage_check", f"Added {len(new_ids)} safety-net note(s)", output={"tasks": missing})
+    emit(run_id, "step", "coverage_check", f"Added {len(new_ids)} safety-net note(s)", output={"tasks": [*missing, *unasked]})
     return {"proposal_ids": new_ids, "nudges": MAX_NUDGES + 1}
 
 

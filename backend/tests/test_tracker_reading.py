@@ -156,7 +156,8 @@ def test_a_first_name_is_accepted_but_a_different_surname_is_not():
         draft(to_name="Priya Sharma")
 
 
-def test_two_clients_can_each_get_an_update_about_the_same_task():
+def test_two_clients_can_each_get_an_update_about_the_same_task(monkeypatch):
+    monkeypatch.setattr(TASKS[0], "waiting_on_client", True)  # so an update is due
     one = draft("draft_stakeholder_update", to_name="Dana Whitfield")
     done = frozenset({(one.kind, "T-1", one.to_name)})
     assert draft("draft_stakeholder_update", done, to_name="Lee Wong").to_name == "Lee Wong"
