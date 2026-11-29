@@ -42,7 +42,7 @@ _WAITING = ("waiting", "pending", "awaiting")
 _TODO = ("todo", "to do", "not started", "backlog", "planned", "")
 _PROGRESS = ("progress", "wip", "doing", "started", "underway", "review", "in review")
 
-_CLIENT_HINTS = ("client", "customer", "their side", "on them")
+_CLIENT = re.compile(r"\b(?:client|customer)\b(?![ -]?side)|\btheir side\b|\bon them\b", re.IGNORECASE)
 
 
 def cell(row: TrackerRow, field: str) -> str:
@@ -305,8 +305,12 @@ def normalize_rows(
         anchor = (anchors or {}).get(task_key(r)) if relative_due(due_raw, as_of) else None
         due = parse_due(due_raw, as_of, date_order, anchor)
         notes = cell(r, "notes")
-        waiting_on_client = (owner is not None and owner.role == "client") or any(
-            h in (status_raw + " " + notes).lower() for h in _CLIENT_HINTS
+        # Rules hang on this (who may be written to, who must be asked), so a note can't decide it alone:
+        # it may only say what a task is stuck on when the status already says that it is stuck.
+        waiting_on_client = (
+            (owner is not None and owner.role == "client")
+            or bool(_CLIENT.search(status_raw))
+            or (status in ("blocked", "waiting") and bool(_CLIENT.search(notes)))
         )
         days_overdue = (as_of - due).days if due and status != "done" and due < as_of else None
         tasks.append(
