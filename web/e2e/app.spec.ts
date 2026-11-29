@@ -250,3 +250,72 @@ test("keyboard focus comes back after editing or rejecting", async ({ page }) =>
   const why = card(page).getByRole("button", { name: "Show evidence" });
   await expect(why).toHaveAttribute("aria-expanded", "false");
 });
+
+for (const width of [360, 768, 1024]) {
+  test(`the tracker fits at ${width} px, with every column's content visible`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await run(page);
+    await expect(page.getByText("days late")).toHaveCount(3);
+    const sheet = page.getByTestId("sheet");
+    const spill = await sheet.evaluate((t) => {
+      const box = t.parentElement!;
+      const right = box.getBoundingClientRect().right;
+      return { scroll: box.scrollWidth - box.clientWidth, out: [...t.querySelectorAll("td")].filter((c) => c.getBoundingClientRect().right > right + 1).length };
+    });
+    expect(spill).toEqual({ scroll: 0, out: 0 });
+    const row = sheet.getByRole("row").filter({ hasText: "T-102" });
+    for (const text of ["Product photo retouching", "Marco (freelance)", "days late", "waiting", "Marco said Monday", "Follow-up → Marco"]) {
+      await expect(row.getByText(text, { exact: false }).first()).toBeVisible();
+    }
+  });
+}
+
+test("every page has its own link preview", async ({ request }) => {
+  const seen = new Set<string>();
+  for (const path of ["/", "/approvals", "/outbox", "/runs", "/video", "/admin"]) {
+    const html = await (await request.get(path)).text();
+    const meta = (p: string) => html.match(new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)"`))?.[1];
+    const [title, desc, image, tw] = ["og:title", "og:description", "og:image", "twitter:title"].map(meta);
+    expect(title && desc && image && tw, path).toBeTruthy();
+    expect(image, path).toContain("opengraph-image");
+    expect(tw, path).toContain("Ops Agent");
+    const png = await request.get(new URL(image!).pathname);
+    expect(png.headers()["content-type"], path).toBe("image/png");
+    seen.add(`${title}|${desc}`);
+  }
+  expect(seen.size).toBe(6);
+});
+
+test.describe("in a timezone where it is already tomorrow", () => {
+  test.use({ timezoneId: "Pacific/Kiritimati" }); // UTC+14
+  test("the day shown and the run's day are the visitor's", async ({ page }) => {
+    await run(page);
+    const [day, asOf] = await page.evaluate(async () => {
+      const r = await fetch("/api/demo/state", { headers: { "x-timezone": "Pacific/Kiritimati" } }).then((x) => x.json());
+      const d = new Date();
+      const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      return [local, r.latest_run.as_of];
+    });
+    expect(asOf).toBe(day);
+    const shown = new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    await expect(page.getByText(shown)).toBeVisible();
+  });
+});
+
+test("a failed schedule or timezone shows the server's sentence", async ({ page }) => {
+  const ws = { you: "lead@x.example", gmail_connected: true, sheet_id: "s", schedule_cron: "0 8 * * *", slack_channel: null,
+    settings: { timezone: "Africa/Cairo" }, people: [], pending: [], unsent: [] };
+  let sent: Record<string, unknown> = {};
+  await page.route("**/api/admin/workspace", (r) => {
+    if (r.request().method() === "GET") return r.fulfill(json(ws));
+    sent = r.request().postDataJSON();
+    return r.fulfill(json({ detail: "'Mars' isn't a timezone. Use a name such as Europe/Berlin. Nothing was saved." }, 400));
+  });
+  await page.goto("/admin");
+  const tz = page.getByRole("combobox", { name: "Timezone" });
+  await expect(tz).toHaveValue("Africa/Cairo");
+  await tz.fill("Mars");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("isn't a timezone")).toBeVisible();
+  expect(sent.timezone).toBe("Mars");
+});

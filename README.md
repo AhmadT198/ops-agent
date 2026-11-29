@@ -56,7 +56,7 @@ changes anything without a human click**:
 
 **Result.** On the sample tracker, one click produces correct drafts for every overdue
 task in about 6 seconds, for **$0.00** on the Gemini free tier (≈ **$0.0045 per run** at
-paid rates, about **$0.45 per 100 runs**; the recorded run is a little longer, $0.0050). The 25-scenario eval suite passes in CI, and a
+paid rates, about **$0.45 per 100 runs**; the recorded run cost $0.0103, because the model drafted one email per call). The 25-scenario eval suite passes in CI, and a
 kill-the-worker test proves there are no duplicate sends.
 
 ---
@@ -100,6 +100,9 @@ flowchart LR
 - **Nothing approved gets stuck.** Retries are queued with a delay that outlasts a provider
   outage. A sweeper (every 15 minutes, and whenever someone opens a page with unfinished work)
   finishes lost sends and decisions. After 24 hours it stops and asks a person instead.
+- **Honest by rule, not by request.** A client update that covers late work has to say so, can only
+  describe progress the way the tracker does, and can't promise an outcome. The model is asked to
+  rewrite; if it won't, the approver sees a warning on the draft.
 - **Prompt-injection safe by construction.** Tracker cells and email bodies are fenced as
   untrusted data. Even if the model were fooled, the draft tools reject unknown
   recipients, and nothing is sent without a human.
@@ -131,7 +134,7 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 26 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 32 browser tests on the real stack |
 
 ```text
 $ make kill-test
@@ -169,6 +172,9 @@ during the build, and each now has a test or an eval guarding it.
 | One failed Gmail attempt left the email on "Sending…" for good | Code review: every queue retry landed inside the window where "not found" means "wait" | Delayed retries, the window counted from the latest attempt, the sweeper, Retry in every state | `test_sending.py` |
 | `make kill-test` could print PASS without killing anything | QA: another server was already on port 8000 | Own port, checks its own worker died and that the retry reconciled. Runs in CI | Breaking the protection on purpose makes it fail |
 | "Not done" and "50% complete" counted as done | Code review | Whole words, and any sign of unfinished work wins | `test_tracker_reading.py` |
+| A client update promised "everything ready for your board meeting", and the evals passed it | Reading the recordings before re-recording one | A rule in the draft tool: no progress or promises the tracker doesn't show, and late work is called late. Evals check it too | `test_honest_updates.py`, evals 04, 14, 15 |
+| A model that ran out of tokens read as "nothing to draft" | Re-recording eval 04: every task became a safety-net note | Empty or cut-off replies go to the next model | `test_fallbacks.py` |
+| "by Friday", read on a Wednesday, meant *last* Friday | Probing the date parser | Relative dates have their own parser, counted from the day they were first seen | `test_relative_dates.py` |
 | Approve hung for 32 s while the queue was down | Outage drill with the QStash container stopped | Short client timeouts; the sweeper delivers later | `test_sending.py` |
 | Live progress arrived all at once in production | manual check on the deployed site | The Next.js server's gzip was buffering the event stream; compression is off (`next.config.ts`) | manual check |
 
@@ -215,13 +221,14 @@ outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidi
 
 ## Known limits
 
-- **Relative dates in a tracker** ("EOW", "tomorrow", "next fri") are read from today, because the
-  sheet doesn't say when they were typed. Such a task never becomes overdue by itself.
 - **Exactly once on Gmail** relies on Gmail's search finding a sent message within 2 minutes. The
   guarantee is tested against a real process kill with the simulated mailbox, and against a fake
   Gmail server. A real Gmail send was verified once by hand.
-- **Dates are UTC.** Around midnight, "overdue" can be a day off for an agency in another timezone.
-- Task notes in real mode are stored in the notes log; they aren't emailed.
+- **Relative dates** ("EOW", "by Friday") count from the first run that saw them, because a sheet
+  doesn't record when they were typed. With a daily run that is at most a day off.
+- **The rules on what a client update may claim** are word lists. They stop the phrases models reach
+  for ("great progress", "will be ready"), not every possible overstatement. A person still reads
+  every draft.
 
 ---
 

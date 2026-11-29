@@ -116,8 +116,11 @@ export async function apiError(res: Response): Promise<ApiError> {
 }
 
 async function reach(path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  // so "today" and "overdue" mean the visitor's day, not UTC's
+  headers.set("x-timezone", Intl.DateTimeFormat().resolvedOptions().timeZone ?? "");
   try {
-    return await fetch(path, init);
+    return await fetch(path, { ...init, headers });
   } catch {
     throw new ApiError("The server can't be reached. Check your connection and try again.", 0);
   }

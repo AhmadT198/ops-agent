@@ -13,7 +13,7 @@ type Ws = {
   sheet_id: string | null;
   schedule_cron: string | null;
   slack_channel: string | null;
-  settings: { agency_name?: string; sender_name?: string };
+  settings: { agency_name?: string; sender_name?: string; timezone?: string };
   people: Person[];
   pending: Proposal[];
   unsent: OutboxItem[];
@@ -25,12 +25,14 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json();
 }
 
+const ZONES = ["UTC", ...(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [])];
+
 const field = "w-full bg-surface-2 rounded-control px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent";
 
 export function AdminView() {
   const [ws, setWs] = useState<Ws | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
-  const [form, setForm] = useState({ sheet: "", agency_name: "", sender_name: "", schedule_cron: "", slack_channel: "" });
+  const [form, setForm] = useState({ sheet: "", agency_name: "", sender_name: "", schedule_cron: "", slack_channel: "", timezone: "" });
   const [people, setPeople] = useState<Person[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({}); // drafts being edited, by id
@@ -42,6 +44,7 @@ export function AdminView() {
     setForm({
       sheet: w.sheet_id ?? "", agency_name: w.settings.agency_name ?? "", sender_name: w.settings.sender_name ?? "",
       schedule_cron: w.schedule_cron ?? "", slack_channel: w.slack_channel ?? "",
+      timezone: w.settings.timezone ?? "UTC",
     });
   };
 
@@ -108,7 +111,7 @@ export function AdminView() {
         decision, version: p.version, body: decision === "approve" ? edits[p.id] : undefined,
       }) });
       toast({ title: decision === "approve" ? "Approved" : "Rejected",
-        detail: decision === "approve" ? (p.kind === "task_note" ? "Saved to the notes log." : "Sending via Gmail.") : undefined });
+        detail: decision === "approve" ? (p.kind === "task_note" ? "Emailing it to the ops lead." : "Sending via Gmail.") : undefined });
       setEdits((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== p.id)));
     } catch (e) {
       toast({ title: "Not saved", detail: (e as Error).message, tone: "warn" });
@@ -145,7 +148,7 @@ export function AdminView() {
         <div><div className="text-faint text-xs uppercase tracking-wider">Gmail</div>
           {ws.gmail_connected ? <span className="text-good">Connected</span> : <a className="text-accent" href="/api/auth/google/start">Connect</a>}</div>
         <div><div className="text-faint text-xs uppercase tracking-wider">Tracker</div>{ws.sheet_id ? <span className="text-good">Connected</span> : <span className="text-muted">Not set</span>}</div>
-        <div><div className="text-faint text-xs uppercase tracking-wider">Daily run</div>{ws.schedule_cron ? <span className="font-mono">{ws.schedule_cron} UTC</span> : <span className="text-muted">Off</span>}</div>
+        <div><div className="text-faint text-xs uppercase tracking-wider">Daily run</div>{ws.schedule_cron ? <span className="font-mono">{ws.schedule_cron}</span> : <span className="text-muted">Off</span>}</div>
       </section>
 
       <section className="card p-6 space-y-4">
@@ -157,8 +160,11 @@ export function AdminView() {
             <input className={field} value={form.agency_name} onChange={(e) => setForm({ ...form, agency_name: e.target.value })} /></label>
           <label className="space-y-1"><span className="text-sm text-muted">Sign emails as</span>
             <input className={field} value={form.sender_name} onChange={(e) => setForm({ ...form, sender_name: e.target.value })} /></label>
-          <label className="space-y-1"><span className="text-sm text-muted">Daily schedule (cron, UTC)</span>
+          <label className="space-y-1"><span className="text-sm text-muted">Daily schedule (cron, in your timezone)</span>
             <input className={`${field} font-mono`} value={form.schedule_cron} onChange={(e) => setForm({ ...form, schedule_cron: e.target.value })} placeholder="0 8 * * 1-5" /></label>
+          <label className="space-y-1"><span className="text-sm text-muted">Timezone (what &ldquo;today&rdquo; and &ldquo;overdue&rdquo; mean)</span>
+            <input className={field} list="timezones" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="Europe/Berlin" />
+            <datalist id="timezones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist></label>
           <label className="space-y-1"><span className="text-sm text-muted">Slack channel ID</span>
             <input className={`${field} font-mono`} value={form.slack_channel} onChange={(e) => setForm({ ...form, slack_channel: e.target.value })} placeholder="C0123456" /></label>
         </div>

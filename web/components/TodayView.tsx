@@ -264,33 +264,39 @@ export function TodayView() {
             Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
             &ldquo;Marco (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
           </p>
-          <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Project tracker, scrolls sideways on small screens">
-            <table className="w-full text-sm" data-testid="sheet">
-              <thead>
-                <tr className="text-left text-faint">
+          <div className="card overflow-x-auto">
+            <table role="table" className="w-full text-sm block lg:table" data-testid="sheet">
+              <thead role="rowgroup" className="sr-only lg:not-sr-only lg:table-header-group">
+                <tr role="row" className="text-left text-faint">
                   {state.sheet.columns.map((c) => (
-                    <th key={c} className="font-medium px-4 py-3 border-b border-line whitespace-nowrap">{c}</th>
+                    <th key={c} role="columnheader" className="font-medium px-4 py-3 border-b border-line whitespace-nowrap">{c}</th>
                   ))}
-                  {annotated && <th className="font-medium px-4 py-3 border-b border-line whitespace-nowrap text-accent">Agent drafted</th>}
+                  {annotated && <th role="columnheader" className="font-medium px-4 py-3 border-b border-line whitespace-nowrap text-accent">Agent drafted</th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="block lg:table-row-group">
                 {state.sheet.rows.map((r) => (
-                  <tr key={r.ID} className={`border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
+                  <tr key={r.ID} role="row" className={`block lg:table-row px-4 py-3 lg:p-0 border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
                     {state.sheet.columns.map((c) => (
-                      <td key={c} className={`px-4 py-3 align-top ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
+                      <td key={c} role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-4 lg:py-3 align-top ${!r[c] ? "hidden lg:table-cell" : ""} ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
+                        <span className="lg:hidden w-16 shrink-0 text-faint font-normal" aria-hidden>{c}</span>
+                        <div className="min-w-0">
                         {r[c] || <span className="text-faint">—</span>}
                         {c === "Due" && overdue.has(r.ID) && (
                           <div className="text-xs font-medium text-accent-text mt-1 whitespace-nowrap" title={`Read by code from “${r[c] || "?"}”`}>
                             {lateness(overdue.get(r.ID)!, state.today)}
                           </div>
                         )}
+                        </div>
                       </td>
                     ))}
                     {annotated && (
-                      <td className="px-4 py-3 align-top text-sm whitespace-nowrap">
+                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-4 lg:py-3 align-top lg:whitespace-nowrap ${!drafted[r.ID] ? "hidden lg:table-cell" : ""}`}>
+                        <span className="lg:hidden w-16 shrink-0 text-accent-text" aria-hidden>Drafted</span>
+                        <div>
                         {(drafted[r.ID] ?? []).map((d) => <div key={d}>{d}</div>)}
                         {!drafted[r.ID] && <span className="text-faint">—</span>}
+                        </div>
                       </td>
                     )}
                   </tr>

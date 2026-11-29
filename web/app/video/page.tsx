@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMeta } from "@/lib/meta";
 
-export const metadata: Metadata = { title: "Ops Agent: 2-minute demo video" };
+export const metadata = pageMeta("2-minute demo video",
+  "A run from start to finish: messy tracker in, three drafts out, a crash mid-send, and no duplicate email.");
 
 export default function VideoPage() {
   return (

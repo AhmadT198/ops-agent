@@ -93,7 +93,7 @@ def test_an_empty_or_cut_off_reply_goes_to_the_next_model(monkeypatch):
         AIMessage("", response_metadata={"stop_reason": "max_tokens"}),
         AIMessage(""),
         AIMessage([]),
-        AIMessage("", invalid_tool_calls=[{"name": "create_task_note", "args": "{", "id": "1", "error": "bad json"}]),
+        AIMessage("Drafting the note now.", invalid_tool_calls=[{"name": "create_task_note", "args": "{", "id": "1", "error": "bad json"}]),
     ]
     for m in bad:
         graph._model_down_until.clear()
