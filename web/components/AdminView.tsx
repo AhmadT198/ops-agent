@@ -10,6 +10,7 @@ type Person = { name: string; email: string | null; role: string; slack_user_id:
 type Ws = {
   you: string;
   gmail_connected: boolean;
+  gmail_reconnect: boolean; // connected before drafts were needed: sending is off until it is renewed
   sheet_id: string | null;
   schedule_cron: string | null;
   slack_channel: string | null;
@@ -146,7 +147,7 @@ export function AdminView() {
 
       <section className="card p-6 grid sm:grid-cols-3 gap-4 text-sm">
         <div><div className="text-faint text-xs uppercase tracking-wider">Gmail</div>
-          {ws.gmail_connected ? <span className="text-good">Connected</span> : <a className="text-accent" href="/api/auth/google/start">Connect</a>}</div>
+          {ws.gmail_connected ? <span className="text-good">Connected</span> : <a className="text-accent-text" href="/api/auth/google/start">{ws.gmail_reconnect ? "Reconnect (new permission needed to send)" : "Connect"}</a>}</div>
         <div><div className="text-faint text-xs uppercase tracking-wider">Tracker</div>{ws.sheet_id ? <span className="text-good">Connected</span> : <span className="text-muted">Not set</span>}</div>
         <div><div className="text-faint text-xs uppercase tracking-wider">Daily run</div>{ws.schedule_cron ? <span className="font-mono">{ws.schedule_cron}</span> : <span className="text-muted">Off</span>}</div>
       </section>

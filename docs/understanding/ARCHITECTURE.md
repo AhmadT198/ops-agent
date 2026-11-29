@@ -124,8 +124,9 @@ Named by what they do; graphify community names in brackets.
 4. The `approval` node ignores the resume payload and acts on the decision **row**. It calls `outbox.enqueue` (one row per draft, unique on `proposal_id`), then `queue.publish_send`, and marks the decision applied. **E**
 5. `POST /api/worker/send` verifies the QStash signature and calls `outbox.process`, which calls `send` and then `_send_locked`: **E**
    - `sent`: skipped, and counted as a skipped retry;
-   - `sending`: ask the provider (`adapter.find`). Found: mark sent, don't resend. Can't ask: look again later, never guess. Not found: believe it only once the **latest** attempt is old enough (`_wait_left`: 120 s for Gmail's search, 30 s for an attempt that never reported back);
+   - `sending`: ask the provider (`adapter.find`). Found: mark sent, don't resend. Can't ask: look again later, never guess. Not sent: wait until the **latest** attempt is certainly over (`_wait_left`: 120 s for Gmail, 30 s for an attempt that never reported back);
    - otherwise claim the attempt with a compare-and-swap on state and attempt count, deliver, then mark sent as a separate step. That gap is the crash the kill test aims at.
+   - For Gmail, `_prepare` saves the email as a draft and stores its ID, conditionally, **before** anything is sent, and `deliver` sends that draft with the approved text. `GmailMail.find` then needs no search: a draft that exists wasn't sent; one that is gone was, if its thread holds the sent copy. Neither raises `DraftGone`, which ends with a person, not a resend. **E**
 6. `retry_later` queues its own delayed delivery (`queue.publish_retry`), because QStash's own retries are over within about 30 s. After 5 attempts, or 10 failed lookups, the row is `failed`, with the reason shown and a Retry that checks first. **E**
 
 ### 3. Slack
@@ -157,7 +158,7 @@ planned for later: **E**
 
 ## Data
 
-Postgres, `backend/src/opsagent/db/migrations/001_init.sql` (+ `002` to `004`). Rows are scoped to a workspace directly, or through their run or draft.
+Postgres, `backend/src/opsagent/db/migrations/001_init.sql` (+ `002` to `005`). Rows are scoped to a workspace directly, or through their run or draft.
 
 | Table | Holds | Written by |
 |---|---|---|
@@ -168,7 +169,7 @@ Postgres, `backend/src/opsagent/db/migrations/001_init.sql` (+ `002` to `004`). 
 | `proposal_edits` | Version history, used for tracked changes | `runs.edit` |
 | `decisions` | One per proposal (unique): actor, source, and the exact version and body approved. `applied_at` is empty until it took effect | `runs.decide`, `approval` |
 | `feedback` | Rejection reasons, fed into the next run's prompt | `approval` (reject) |
-| `outbox` | One per proposal (unique), keyed by `idempotency_key`, with a unique `message_id`. State, attempts, failed checks, last attempt, next planned try | outbox service |
+| `outbox` | One per proposal (unique), keyed by `idempotency_key`, with a unique `message_id`. State, attempts, failed checks, last attempt, next planned try, and the Gmail draft it goes through | outbox service |
 | `relative_due_dates` | The day each relative due date was first seen | `workspace.due_anchors` |
 | `sandbox_mailbox` | The demo's fake external mail server. It is deliberately not idempotent, so a bug would show up as a duplicate | `SandboxMail` |
 | `trace_events` | Ordered events per run | `emit()` |
@@ -197,7 +198,7 @@ Redis keys (`kv.py`): locks `send:{key}` and `run:{id}`, hourly windows per IP, 
 
 ## Surprises and risks
 
-1. **Exactly once on Gmail rests on Gmail's search** showing a sent message within 2 minutes. If it took longer, a retry after a crash could send twice. The kill test proves the guarantee against the simulated mailbox; Gmail is tested against a fake server, with one real send verified by hand. **E**
+1. **Exactly once on Gmail rests on one documented behaviour**: sending a draft deletes it. What Gmail answers when a consumed draft is sent again is undocumented, so nothing depends on it alone. Tested against a faulty fake Gmail, not yet against the real one. **E**
 2. **A relative date counts from the first run that saw it**, not from when it was typed. Without daily runs the two can differ by days. **E** `workspace.due_anchors`
 3. **The wording rules are word lists** (`unsupported_claims`, `_NOT_DONE`). They catch what they list. An unusual phrase can get past the first, and a person still reads every draft. **E**
 4. **The duplicates count covers only the simulated mailbox** (`mail.duplicates`). Gmail duplicates are prevented, not counted. **E**

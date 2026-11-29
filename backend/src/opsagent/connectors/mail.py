@@ -24,12 +24,23 @@ class OutgoingMessage:
     body: str
     channel: str
     started_at: object | None = None
+    draft_id: str | None = None  # Gmail: the saved draft this send goes through
+    draft_thread_id: str | None = None
+
+
+class DraftGone(Exception):
+    """The saved draft no longer exists and no sent copy was found. Either answer could be wrong, so a
+    person has to look: this must never turn into an automatic resend."""
 
 
 class MailAdapter(Protocol):
     def deliver(self, msg: OutgoingMessage) -> str: ...
 
     def find(self, msg: OutgoingMessage) -> str | None: ...
+
+    # Optional: `prepare(msg) -> (draft_id, thread_id)` saves the message at the provider without
+    # sending it, and `discard(draft_id)` drops one that turned out not to be needed. The outbox
+    # stores the ID before it lets `deliver` run.
 
 
 class SandboxMail:

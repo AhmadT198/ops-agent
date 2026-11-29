@@ -6,7 +6,7 @@ State machine per idempotency key:  queued -> sending -> sent   (or -> failed af
        also claims the attempt in Postgres (compare-and-swap) before anything is delivered.
     2. state == sent      -> skip, count a safely-skipped retry.
     3. state == sending   -> an earlier attempt died at an unknown point. Ask the
-                             provider whether the Message-ID exists. If yes, mark
+                             provider whether the message went out. If yes, mark
                              sent without sending again (reconcile). "Not found" only counts
                              once the latest attempt is old enough to be over and searchable.
     4. otherwise          -> mark sending, deliver, mark sent (separate transactions,
@@ -26,12 +26,13 @@ from typing import Any, Literal
 
 from opsagent import db, kv, queue
 from opsagent.config import get_settings
-from opsagent.connectors.mail import OutgoingMessage, adapter_for
+from opsagent.connectors.mail import DraftGone, OutgoingMessage, adapter_for
 from opsagent.trace.recorder import emit
 
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 5
+MAX_GONE_CHECKS = 3  # a draft that stays missing: ask a person after a few minutes
 MAX_CHECKS = 10  # failed "did it go out?" lookups in a row (about 6 hours of backoff)
 # A send takes seconds. If a worker dies holding the lock, the lock expires after this
 # and the queue's exponential retries (4s, 8s, 16s …) pick the job up again.
@@ -250,6 +251,8 @@ def _send_locked(key: str, actor: str) -> SendResult:
         body=row["body"],
         channel=row["channel"],
         started_at=row["started_at"],
+        draft_id=row["draft_id"],
+        draft_thread_id=row["draft_thread_id"],
     )
 
     if row["state"] == "sending":
@@ -286,6 +289,8 @@ def _send_locked(key: str, actor: str) -> SendResult:
     if not claimed:  # our lock expired and another worker took this attempt
         return SendResult("in_progress", key, "Another worker is sending this right now.")
     try:
+        if hasattr(adapter, "prepare") and not msg.draft_id and not _prepare(key, row["attempts"] + 1, adapter, msg):
+            return SendResult("in_progress", key, "Another worker is sending this right now.")
         provider_id = adapter.deliver(msg)
     except Exception as e:  # outcome unknown: stay in `sending`, the retry reconciles
         db.execute("UPDATE outbox SET last_error=%s, in_flight=false WHERE idempotency_key=%s", (str(e)[:500], key))
@@ -307,10 +312,34 @@ def _send_locked(key: str, actor: str) -> SendResult:
     return SendResult("sent", key, "Sent", provider_id)
 
 
+def _prepare(key: str, attempt: int, adapter: Any, msg: OutgoingMessage) -> bool:
+    """Save the draft at the provider and store its ID before anything is sent. False if another
+    worker took over meanwhile: there must only ever be one draft that can be sent."""
+    draft_id, thread_id = adapter.prepare(msg)
+    stored = db.execute(
+        "UPDATE outbox SET draft_id=%s, draft_thread_id=%s WHERE idempotency_key=%s AND draft_id IS NULL "
+        "AND state='sending' AND attempts=%s",
+        (draft_id, thread_id, key, attempt),
+    )
+    if not stored:
+        try:
+            adapter.discard(draft_id)
+        except Exception:  # an unsent draft left in Gmail is harmless
+            log.warning("could not discard an unused draft for %s", key)
+        return False
+    msg.draft_id, msg.draft_thread_id = draft_id, thread_id
+    return True
+
+
 def _check_failed(row: dict[str, Any], e: Exception, actor: str) -> SendResult:
     key, n = row["idempotency_key"], row["checks"] + 1
+    gone = isinstance(e, DraftGone)
     db.execute("UPDATE outbox SET checks=%s, last_error=%s WHERE idempotency_key=%s", (n, str(e)[:500], key))
     _audit(row, "check_failed", {"key": key, "error": str(e)[:500], "checks": n}, actor)
+    if gone and n >= MAX_GONE_CHECKS:
+        # A person's Retry starts over with a new draft, after one more search for a sent copy.
+        db.execute("UPDATE outbox SET draft_id=NULL, draft_thread_id=NULL WHERE idempotency_key=%s", (key,))
+        return mark_failed(row, str(e), actor)
     if n >= MAX_CHECKS:
         return mark_failed(row, f"Couldn't confirm whether the last attempt went out: {str(e)[:200]}", actor)
     return SendResult("retry_later", key, "Couldn't check whether the last attempt got through; will check again",

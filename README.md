@@ -90,8 +90,10 @@ flowchart LR
 - **Exactly-once sends.** Each approved draft has an idempotency key and a deterministic
   `Message-ID`. The worker takes a Redis lock. If a retry finds the row half-sent, it asks
   the mail provider whether that Message-ID already exists before sending, so a crash
-  between "delivered" and "recorded" never produces a second email. Gmail's search can lag, so
-  "not found" only counts once the latest attempt is 2 minutes old. Each attempt is also
+  between "delivered" and "recorded" never produces a second email. On Gmail the email is saved as
+  a draft first and its ID stored before it is sent. Sending deletes the draft, so after a crash
+  the draft says whether the email went out, without waiting for Gmail's search. A draft that is
+  gone with no sent copy goes to a person, never to an automatic resend. Each attempt is also
   claimed in Postgres, so a lock that expires under a slow worker can't cause a second send.
 - **Approved means that exact text.** A decision names the version the person was looking at.
   Checking it, saving an edit and recording the decision are one transaction, and the send
@@ -174,6 +176,7 @@ during the build, and each now has a test or an eval guarding it.
 | "Not done" and "50% complete" counted as done | Code review | Whole words, and any sign of unfinished work wins | `test_tracker_reading.py` |
 | A client update promised "everything ready for your board meeting", and the evals passed it | Reading the recordings before re-recording one | A rule in the draft tool: no progress or promises the tracker doesn't show, and late work is called late. Evals check it too | `test_honest_updates.py`, evals 04, 14, 15 |
 | A model that ran out of tokens read as "nothing to draft" | Re-recording eval 04: every task became a safety-net note | Empty or cut-off replies go to the next model | `test_fallbacks.py` |
+| A crashed Gmail send could be sent twice if Gmail's search was more than 2 minutes behind | Asking what "known limit" really meant | Send through a stored draft; its existence is the answer | `test_gmail.py`, random failure sequences |
 | "by Friday", read on a Wednesday, meant *last* Friday | Probing the date parser | Relative dates have their own parser, counted from the day they were first seen | `test_relative_dates.py` |
 | Approve hung for 32 s while the queue was down | Outage drill with the QStash container stopped | Short client timeouts; the sweeper delivers later | `test_sending.py` |
 | Live progress arrived all at once in production | manual check on the deployed site | The Next.js server's gzip was buffering the event stream; compression is off (`next.config.ts`) | manual check |
@@ -221,9 +224,9 @@ outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidi
 
 ## Known limits
 
-- **Exactly once on Gmail** relies on Gmail's search finding a sent message within 2 minutes. The
-  guarantee is tested against a real process kill with the simulated mailbox, and against a fake
-  Gmail server. A real Gmail send was verified once by hand.
+- **Exactly once on Gmail** is tested against a fake Gmail server that crashes, times out and lags at
+  every step (150 random failure sequences in CI). It relies on Google's documented behaviour that
+  sending a draft deletes it. The draft flow has not been run against real Gmail yet.
 - **Relative dates** ("EOW", "by Friday") count from the first run that saw them, because a sheet
   doesn't record when they were typed. With a daily run that is at most a day off.
 - **The rules on what a client update may claim** are word lists. They stop the phrases models reach

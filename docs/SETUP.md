@@ -100,6 +100,9 @@ The *management API key* (a UUID under Account → Management API) is **not** us
    - copy **Client ID** → `GOOGLE_OAUTH_CLIENT_ID`, **Client secret** → `GOOGLE_OAUTH_CLIENT_SECRET`.
 5. **Credentials → Create credentials → API key** → *Edit* → restrict to **Google Sheets API**
    → `GOOGLE_SHEETS_API_KEY` (only used to read the public sample sheet).
+   The app asks for `gmail.readonly` (threads with your contacts) and `gmail.compose` (save a draft, then
+   send it; that is what makes a retry safe). An earlier connection without `gmail.compose` keeps reading
+   but can't send: `/admin` shows **Reconnect**.
 6. `OPS_LEAD_EMAILS=` your Gmail address (only these accounts can open `/admin`).
 
 ⚠️ In *Testing* mode, Google refresh tokens **expire after 7 days**. Reconnect Gmail in

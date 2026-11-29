@@ -119,7 +119,8 @@ def get_ws(email: str = Depends(guard.lead_email)) -> Any:
         sweeper.sweep_quietly(ws["id"])
 
     return json.loads(json.dumps({
-        "you": email, "gmail_connected": bool(ws["tokens_enc"]), "sheet_id": ws["sheet_id"],
+        "you": email, "gmail_connected": bool(ws["tokens_enc"]) and google.has_scope(ws, google.COMPOSE),
+        "gmail_reconnect": bool(ws["tokens_enc"]) and not google.has_scope(ws, google.COMPOSE), "sheet_id": ws["sheet_id"],
         "schedule_cron": ws["schedule_cron"], "slack_channel": ws["slack_channel"], "settings": ws["settings"],
         "people": people, "pending": [proposal_view(p) for p in pending], "unsent": unsent,
     }, default=str))
