@@ -49,6 +49,18 @@ jobs:
       - name: Eval suite (replay, 25 scenarios, no API key needed)
         run: uv run python -m evals.runner --mode replay
 
+  kill-test:
+    name: Kill the worker mid-send, exactly one email
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: backend/uv.lock }
+      - run: cp .env.example .env && cd backend && uv sync --frozen
+      - run: docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 90 postgres redis redis-http qstash
+      - run: make migrate
+      - run: make kill-test  # real process kill, real QStash server; no LLM key, so it uses the recorded run
+
   web:
     name: Web lint + build
     runs-on: ubuntu-latest

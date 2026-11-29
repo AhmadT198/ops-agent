@@ -116,7 +116,7 @@ flowchart LR
 | Claim | How it's checked |
 |---|---|
 | A correct draft for every overdue task | `coverage_check` node, plus eval scenarios 01–07 and 14–17 |
-| Exactly one email, even after killing the worker mid-send | `make kill-test` (real `os._exit` after delivery, restart, QStash retry) and eval scenarios 23–25 |
+| Exactly one email, even after killing the worker mid-send | `make kill-test`, in CI on every push (real `os._exit` after delivery, restart, QStash retry) and eval scenarios 23–25 |
 | Nothing is sent without approval | Every eval asserts the outbox is empty before any decision |
 | Rejections change the next run | Eval scenarios 18–19 |
 | Injected instructions are ignored | Eval scenarios 20–21 |
@@ -126,9 +126,10 @@ flowchart LR
 $ make kill-test
 ▶ Running the agent on the demo tracker…
 ✓ 3 drafts. Approving the stakeholder_update to Dana Whitfield
-💥 worker exited with code 1 after the provider accepted the email
-↻ worker restarted; waiting for QStash to retry…
-✓ outbox: sent · deliveries: 1 · duplicates: 0
+💥 worker (pid 177069) exited with code 1 after the provider accepted the email
+↻ worker restarted (pid 177150); waiting for QStash to retry…
+✓ outbox: sent · deliveries: 1 · attempts: 1 · duplicates: 0
+✓ audit: the retry found the earlier delivery (reconciled) and did not send again
 ✓ manual retry: Already sent, skipped safely
 PASS: killed mid-send, restarted, exactly one email.
 ```
@@ -173,16 +174,24 @@ visitor is waiting, tries Gemini first and falls back to NIM.
 ## Run it locally
 
 ```bash
-cp .env.example .env              # add GOOGLE_API_KEY (free at aistudio.google.com)
+# needs Docker, uv, Node 22+ and pnpm
+cp .env.example .env              # works as it is; see below for live AI runs
+(cd backend && uv sync)
 make up                           # Postgres, Redis (+ REST emulator), QStash dev server
 make migrate
-make api                          # http://localhost:8000
-cd web && pnpm install && pnpm dev  # http://localhost:3000
-make test                         # unit + integration tests
+
+make api                          # terminal 1: http://localhost:8000
+(cd web && pnpm install) && make web  # terminal 2: http://localhost:3000
+
+make test                         # terminal 3: unit + integration tests (ignore .env, local services only)
 make evals-replay                 # 25 scenarios, recorded
-make evals                        # 25 scenarios, live model
 make kill-test                    # the duplicate-send proof
+make evals                        # 25 scenarios, live model (needs a key)
 ```
+
+Without an AI key, **Run now** replays the recorded run and everything after it (approvals,
+outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidia.com) or
+`GOOGLE_API_KEY` (free at aistudio.google.com) to `.env`.
 
 ---
 
