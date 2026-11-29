@@ -4,46 +4,69 @@ import { useEffect, useRef } from "react";
 
 declare global {
   interface Window {
-    turnstile?: { render: (el: HTMLElement, opts: Record<string, unknown>) => string; reset: (id?: string) => void };
+    turnstile?: {
+      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+      remove: (id?: string) => void;
+    };
   }
 }
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
-/** Cloudflare Turnstile (only when a site key is configured). */
-export function Turnstile({ onToken, onError, skip }: { onToken: (t: string | null) => void; onError: () => void; skip?: boolean }) {
+/** Why the check didn't pass. Only "refused" is a verdict; the rest are worth another try. */
+export type HumanProblem = "load" | "connection" | "refused" | "setup";
+
+// https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/
+function problem(code: string): HumanProblem {
+  if (code.startsWith("6")) return "refused";
+  if (code.startsWith("11")) return "setup"; // site key or domain
+  return "connection"; // 200xxx and 300xxx: the challenge couldn't start, hung or crashed
+}
+
+/** Cloudflare Turnstile (only when a site key is configured). Remount it (change `key`) to try again. */
+export function Turnstile({ onToken, onProblem, skip }: {
+  onToken: (t: string | null) => void;
+  onProblem: (p: HumanProblem) => void;
+  skip?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!SITE_KEY || skip || !ref.current) return;
     const el = ref.current;
+    let gone = false;
+    let id: string | undefined;
     const render = () => {
-      if (!window.turnstile || el.childElementCount) return;
-      window.turnstile.render(el, {
+      if (gone || !window.turnstile || id) return;
+      id = window.turnstile.render(el, {
         sitekey: SITE_KEY,
         appearance: "interaction-only",
-        callback: (t: string) => onToken(t),
-        "expired-callback": () => onToken(null),
-        "error-callback": () => {
+        callback: (t: string) => !gone && onToken(t),
+        "expired-callback": () => !gone && onToken(null),
+        "error-callback": (code?: string | number) => {
+          if (gone) return true;
           onToken(null);
-          onError();
+          onProblem(problem(String(code ?? "")));
+          return true; // handled here: the page says what happened. Cloudflare keeps retrying by itself.
         },
       });
     };
-    let gone = false;
-    const ready = () => !gone && render();
     if (window.turnstile) render();
     else {
       const s = document.createElement("script");
       s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
       s.async = true;
-      s.onload = ready;
-      s.onerror = onError;
+      s.onload = render;
+      s.onerror = () => {
+        s.remove();
+        if (!gone) onProblem("load");
+      };
       document.head.appendChild(s);
     }
     return () => {
       gone = true;
+      if (id) window.turnstile?.remove(id);
     };
-  }, [onToken, onError, skip]);
+  }, [onToken, onProblem, skip]);
   return SITE_KEY && !skip ? <div ref={ref} /> : null;
 }
 

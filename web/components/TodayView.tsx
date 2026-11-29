@@ -7,7 +7,7 @@ import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
 import { SummaryCard } from "./SummaryCard";
 import { useToast } from "./Toast";
-import { Turnstile, turnstileEnabled } from "./Turnstile";
+import { Turnstile, turnstileEnabled, type HumanProblem } from "./Turnstile";
 
 type Step = { key: string; label: string; done: boolean; kind: string };
 
@@ -31,6 +31,13 @@ function lateness(dueIso: string, todayIso: string) {
   return `${date} · ${days} day${days === 1 ? "" : "s"} late`;
 }
 
+const HUMAN_PROBLEM: Record<HumanProblem, string> = {
+  load: "Cloudflare's bot check couldn't be downloaded. An ad blocker, a VPN or a weak connection can cause that.",
+  connection: "Cloudflare's bot check didn't finish. This is usually a weak or slow connection, and trying again often works.",
+  refused: "Cloudflare couldn't confirm this browser is used by a person. Another browser, or turning off a VPN, usually helps.",
+  setup: "The bot check isn't set up correctly for this address. That's a problem on our side.",
+};
+
 export function TodayView() {
   const [state, setState] = useState<DemoState | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -43,7 +50,7 @@ export function TodayView() {
   const [humanOk, setHumanOk] = useState(false); // passed the check already (remembered for an hour)
   const [check, setCheck] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [humanError, setHumanError] = useState(false);
+  const [problem, setProblem] = useState<HumanProblem | null>(null);
   // the bot check is usually invisible and instant; only explain it if it takes a while
   const [slowCheck, setSlowCheck] = useState(false);
   useEffect(() => {
@@ -51,7 +58,10 @@ export function TodayView() {
     const t = setTimeout(() => setSlowCheck(true), 2500);
     return () => clearTimeout(t);
   }, []);
-  const onHumanError = useCallback(() => setHumanError(true), []);
+  const onToken = useCallback((t: string | null) => {
+    setToken(t);
+    if (t) setProblem(null); // Cloudflare retries by itself, so a problem can clear up
+  }, []);
   const [showThreads, setShowThreads] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const toast = useToast();
@@ -140,6 +150,7 @@ export function TodayView() {
   /** A check's token works once. Put up a fresh widget so the next Run now has one to use. */
   function newCheck() {
     setToken(null);
+    setProblem(null);
     setCheck((n) => n + 1);
   }
 
@@ -196,12 +207,17 @@ export function TodayView() {
           </button>
         </div>
       </section>
-      <Turnstile key={check} onToken={setToken} onError={onHumanError} skip={humanOk} />
-      {turnstileEnabled && !humanOk && !token && (humanError || slowCheck) && (
+      <Turnstile key={check} onToken={onToken} onProblem={setProblem} skip={humanOk} />
+      {turnstileEnabled && !humanOk && !token && problem && (
+        <div className="card px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2" role="status" data-testid="human-problem">
+          <p className="flex-1 min-w-60 text-sm text-muted">{HUMAN_PROBLEM[problem]}</p>
+          <button className="btn btn-ghost" onClick={newCheck} disabled={running}>Try the check again</button>
+          <a className="text-sm text-accent-text" href="/video">Watch the video instead</a>
+        </div>
+      )}
+      {turnstileEnabled && !humanOk && !token && !problem && slowCheck && (
         <p className="text-sm text-muted -mt-6 sm:text-right" role="status">
-          {humanError
-            ? "Cloudflare's bot check couldn't load, so Run now is off. Reload the page, or try another browser."
-            : "Run now unlocks once Cloudflare confirms you're not a bot. If a checkbox appears above, tick it."}
+          Run now unlocks once Cloudflare confirms you&apos;re not a bot. If a checkbox appears above, tick it.
         </p>
       )}
 

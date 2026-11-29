@@ -16,6 +16,26 @@ async function approvals(page: Page) {
 
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 
+/** Stands in for Cloudflare's script, so the tests need neither it nor a person. Each render of the
+ * widget takes the next answer: a token, an error code, or silence. The last answer repeats. */
+async function cloudflare(page: Page, ...answers: string[]) {
+  await page.context().route("https://challenges.cloudflare.com/**", (r) =>
+    r.fulfill({ contentType: "text/javascript", body: `
+      window.renders = 0; window.removed = 0;
+      window.turnstile = {
+        remove() { window.removed++; },
+        render(el, o) {
+          const a = ${JSON.stringify(answers)}, x = a[Math.min(window.renders++, a.length - 1)];
+          if (x === "pass") setTimeout(() => o.callback("token-" + window.renders), 20);
+          else if (x === "late") { setTimeout(() => o["error-callback"]("300030"), 20); setTimeout(() => o.callback("token"), 1500); }
+          else if (x !== "silent") setTimeout(() => o["error-callback"](x), 20);
+          return "w" + window.renders;
+        },
+      };` }));
+}
+
+test.beforeEach(({ page }) => cloudflare(page, "pass"));
+
 // ---- the demo, end to end, against the real API ----
 
 test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) => {
@@ -318,4 +338,72 @@ test("a failed schedule or timezone shows the server's sentence", async ({ page 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("isn't a timezone")).toBeVisible();
   expect(sent.timezone).toBe("Mars");
+});
+
+// ---- Cloudflare's bot check ----
+
+test.describe("bot check", () => {
+// without a site key in the build there is no check to test; CI builds with one and sets this
+test.skip(!process.env.E2E_TURNSTILE, "built without a Turnstile site key");
+
+const runNow = (page: Page) => page.getByTestId("run-now");
+const trouble = (page: Page) => page.getByTestId("human-problem");
+
+for (const [code, says] of [["300030", "didn't finish"], ["300010", "didn't finish"], ["200500", "didn't finish"],
+  ["600010", "couldn't confirm this browser"], ["110200", "a problem on our side"]]) {
+  test(`bot check error ${code} is explained, and trying again works`, async ({ page }) => {
+    await cloudflare(page, code, "pass");
+    await page.goto("/");
+    await expect(trouble(page)).toContainText(says);
+    await expect(runNow(page)).toBeDisabled();
+    await page.getByRole("button", { name: "Try the check again" }).click();
+    await expect(runNow(page)).toBeEnabled();
+    await expect(trouble(page)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { removed: number }).removed)).toBe(1); // the old widget is gone
+  });
+}
+
+test("a bot check that recovers by itself clears the message", async ({ page }) => {
+  await cloudflare(page, "late");
+  await page.goto("/");
+  await expect(trouble(page)).toBeVisible();
+  await expect(runNow(page)).toBeEnabled();
+  await expect(trouble(page)).toHaveCount(0);
+});
+
+test("a bot check that can't be downloaded can be tried again", async ({ page }) => {
+  await page.context().unroute("https://challenges.cloudflare.com/**");
+  let blocked = true;
+  await cloudflare(page, "pass");
+  await page.route("https://challenges.cloudflare.com/**", (r) => (blocked ? r.abort() : r.fallback()));
+  await page.goto("/");
+  await expect(trouble(page)).toContainText("couldn't be downloaded");
+  blocked = false;
+  await page.getByRole("button", { name: "Try the check again" }).click();
+  await expect(runNow(page)).toBeEnabled();
+});
+
+test("while the check is waiting for the visitor, the page says what to do", async ({ page }) => {
+  await cloudflare(page, "silent");
+  await page.goto("/");
+  await expect(page.getByText("If a checkbox appears above, tick it.")).toBeVisible();
+  await expect(runNow(page)).toBeDisabled();
+});
+
+test("a refused run gets a fresh check, because a token works only once", async ({ page }) => {
+  await cloudflare(page, "pass");
+  const tokens: string[] = [];
+  await page.route("**/api/demo/runs", (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    tokens.push(r.request().postDataJSON().turnstile_token);
+    return r.fulfill(json({ detail: "Human check failed, please try again." }, 400));
+  });
+  await page.goto("/");
+  for (let i = 0; i < 2; i++) {
+    await expect(runNow(page)).toBeEnabled();
+    await runNow(page).click();
+    await expect(page.getByText("Human check failed").first()).toBeVisible();
+  }
+  expect(tokens).toEqual(["token-1", "token-2"]);
+});
 });

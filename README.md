@@ -136,7 +136,7 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 32 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 41 browser tests on the real stack |
 
 ```text
 $ make kill-test

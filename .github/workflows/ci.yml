@@ -69,9 +69,10 @@ jobs:
         with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
       - name: Build the web app
         working-directory: web
+        env: { NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA }  # Cloudflare's public test key; the tests stand in for its script
         run: pnpm install --frozen-lockfile && pnpm build && pnpm exec playwright install --with-deps chromium
       - name: Browser tests
-        env: { DEMO_RUNS_PER_IP_PER_HOUR: "1000" }
+        env: { DEMO_RUNS_PER_IP_PER_HOUR: "1000", E2E_TURNSTILE: "1" }
         run: |
           (cd backend && .venv/bin/uvicorn app:app --host 0.0.0.0 --port 8000 > ../api.log 2>&1 &)
           (cd web && pnpm start -p 3000 > ../web.log 2>&1 &)
