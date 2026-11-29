@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Nav } from "@/components/Nav";
+import { ModeNote, Nav } from "@/components/Nav";
 import { ToastProvider } from "@/components/Toast";
 
 const DESCRIPTION =
@@ -34,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <a className="text-muted hover:text-accent" href={REPO}>Code on GitHub</a>
               <a className="text-muted hover:text-accent" href="https://github.com/AhmadT198">Built by Ahmad Tamer</a>
             </p>
-            <p className="px-4">Sample data only. Approvals in this demo go to a simulated outbox; no real email is sent.</p>
+            <ModeNote />
           </footer>
         </ToastProvider>
       </body>

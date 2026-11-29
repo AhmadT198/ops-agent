@@ -96,7 +96,7 @@ class SettingsIn(BaseModel):
     sheet: str | None = None
     agency_name: str | None = Field(default=None, max_length=120)
     sender_name: str | None = Field(default=None, max_length=120)
-    schedule_cron: str | None = Field(default=None, max_length=60)  # e.g. "0 8 * * 1-5" (UTC)
+    schedule_cron: str | None = Field(default=None, max_length=60)  # e.g. "0 8 * * 1-5", in the workspace's timezone
     timezone: str | None = Field(default=None, max_length=64)  # IANA, e.g. "Europe/Berlin"
     slack_channel: str | None = Field(default=None, max_length=40)
     people: list[PersonIn] | None = None
@@ -114,7 +114,9 @@ def get_ws(email: str = Depends(guard.lead_email)) -> Any:
     from opsagent.api.app import proposal_view
     from opsagent.outbox import service as outbox
 
-    unsent = [o for o in outbox.outbox_for(ws["id"]) if o["state"] != "sent"]
+    mail = outbox.outbox_for(ws["id"])
+    unsent = [o for o in mail if o["state"] != "sent"]
+    sent = sorted((o for o in mail if o["state"] == "sent"), key=lambda o: o["sent_at"] or o["created_at"], reverse=True)[:5]
     if unsent:
         sweeper.sweep_quietly(ws["id"])
 
@@ -122,7 +124,7 @@ def get_ws(email: str = Depends(guard.lead_email)) -> Any:
         "you": email, "gmail_connected": bool(ws["tokens_enc"]) and google.has_scope(ws, google.COMPOSE),
         "gmail_reconnect": bool(ws["tokens_enc"]) and not google.has_scope(ws, google.COMPOSE), "sheet_id": ws["sheet_id"],
         "schedule_cron": ws["schedule_cron"], "slack_channel": ws["slack_channel"], "settings": ws["settings"],
-        "people": people, "pending": [proposal_view(p) for p in pending], "unsent": unsent,
+        "people": people, "pending": [proposal_view(p) for p in pending], "unsent": unsent, "sent": sent,
     }, default=str))
 
 

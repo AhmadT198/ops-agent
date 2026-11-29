@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiError, KIND_LABEL, type OutboxItem, type Proposal } from "@/lib/api";
+import { describe, parse } from "@/lib/schedule";
 import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
+import { deviceZone, TimezoneField } from "./TimezoneField";
+import { ScheduleField } from "./ScheduleField";
 import { useToast } from "./Toast";
 
 type Person = { name: string; email: string | null; role: string; slack_user_id: string | null };
@@ -18,6 +21,7 @@ type Ws = {
   people: Person[];
   pending: Proposal[];
   unsent: OutboxItem[];
+  sent?: OutboxItem[]; // the latest few
 };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -25,8 +29,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw await apiError(r);
   return r.json();
 }
-
-const ZONES = ["UTC", ...(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [])];
 
 const field = "w-full bg-surface-2 rounded-control px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent";
 
@@ -45,7 +47,7 @@ export function AdminView() {
     setForm({
       sheet: w.sheet_id ?? "", agency_name: w.settings.agency_name ?? "", sender_name: w.settings.sender_name ?? "",
       schedule_cron: w.schedule_cron ?? "", slack_channel: w.slack_channel ?? "",
-      timezone: w.settings.timezone ?? "UTC",
+      timezone: w.settings.timezone ?? deviceZone() ?? "UTC",
     });
   };
 
@@ -60,10 +62,22 @@ export function AdminView() {
   });
 
   /** Refresh what the server owns without touching settings the lead may be halfway through typing. */
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const w = await call<Ws>("/api/admin/workspace");
-    setWs((old) => (old ? { ...old, pending: w.pending, unsent: w.unsent } : w));
-  }
+    setWs((old) => (old ? { ...old, pending: w.pending, unsent: w.unsent, sent: w.sent } : w));
+  }, []);
+
+  // Sending happens after the click, so keep watching while something is on its way: quicker at first, then gently.
+  const [looks, setLooks] = useState(0);
+  useEffect(() => {
+    const open = ws?.unsent.filter((o) => o.state === "queued" || o.state === "sending") ?? [];
+    if (!open.length) return;
+    const youngest = Math.min(...open.map((o) => Date.now() - Date.parse(o.created_at)));
+    let gone = false;
+    // a failed look only means looking again
+    const t = setTimeout(() => refresh().catch(() => {}).finally(() => !gone && setLooks((n) => n + 1)), youngest < 60_000 ? 1500 : 8000);
+    return () => { gone = true; clearTimeout(t); };
+  }, [ws?.unsent, looks, refresh]);
 
   async function save() {
     setBusy("save");
@@ -133,12 +147,14 @@ export function AdminView() {
     );
   if (!ws) return error ? <LoadError message={error} busy={loading} onRetry={load} /> : <p className="text-muted">Loading…</p>;
 
+  const schedule = ws.schedule_cron ? parse(ws.schedule_cron) : null;
+
   return (
     <div className="space-y-10">
       <div className="flex items-end gap-4">
         <div className="flex-1">
           <h1 className="text-4xl font-semibold tracking-tight">Ops lead</h1>
-          <p className="text-muted mt-1">Signed in as {ws.you}</p>
+          <p className="text-muted mt-1">Signed in as {ws.you}. Approving a draft here sends real email from your Gmail.</p>
         </div>
         <button className="btn btn-primary" onClick={runNow} disabled={busy !== null || !ws.sheet_id}>
           {busy === "run" && <Spinner />} Run now
@@ -149,7 +165,8 @@ export function AdminView() {
         <div><div className="text-faint text-xs uppercase tracking-wider">Gmail</div>
           {ws.gmail_connected ? <span className="text-good">Connected</span> : <a className="text-accent-text" href="/api/auth/google/start">{ws.gmail_reconnect ? "Reconnect (new permission needed to send)" : "Connect"}</a>}</div>
         <div><div className="text-faint text-xs uppercase tracking-wider">Tracker</div>{ws.sheet_id ? <span className="text-good">Connected</span> : <span className="text-muted">Not set</span>}</div>
-        <div><div className="text-faint text-xs uppercase tracking-wider">Daily run</div>{ws.schedule_cron ? <span className="font-mono">{ws.schedule_cron}</span> : <span className="text-muted">Off</span>}</div>
+        <div><div className="text-faint text-xs uppercase tracking-wider">Automatic run</div>{!ws.schedule_cron ? <span className="text-muted">Off</span>
+            : schedule ? <span>{describe(schedule)}</span> : <span className="font-mono">{ws.schedule_cron}</span>}</div>
       </section>
 
       <section className="card p-6 space-y-4">
@@ -161,13 +178,12 @@ export function AdminView() {
             <input className={field} value={form.agency_name} onChange={(e) => setForm({ ...form, agency_name: e.target.value })} /></label>
           <label className="space-y-1"><span className="text-sm text-muted">Sign emails as</span>
             <input className={field} value={form.sender_name} onChange={(e) => setForm({ ...form, sender_name: e.target.value })} /></label>
-          <label className="space-y-1"><span className="text-sm text-muted">Daily schedule (cron, in your timezone)</span>
-            <input className={`${field} font-mono`} value={form.schedule_cron} onChange={(e) => setForm({ ...form, schedule_cron: e.target.value })} placeholder="0 8 * * 1-5" /></label>
-          <label className="space-y-1"><span className="text-sm text-muted">Timezone (what &ldquo;today&rdquo; and &ldquo;overdue&rdquo; mean)</span>
-            <input className={field} list="timezones" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="Europe/Berlin" />
-            <datalist id="timezones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist></label>
+          <TimezoneField className={field} value={form.timezone} saved={ws.settings.timezone ?? null}
+            onChange={(timezone) => setForm({ ...form, timezone })} />
           <label className="space-y-1"><span className="text-sm text-muted">Slack channel ID</span>
             <input className={`${field} font-mono`} value={form.slack_channel} onChange={(e) => setForm({ ...form, slack_channel: e.target.value })} placeholder="C0123456" /></label>
+          <ScheduleField key={ws.schedule_cron ?? ""} className={field} value={form.schedule_cron} saved={ws.schedule_cron ?? ""} zone={form.timezone}
+            hasTracker={!!form.sheet.trim()} onChange={(schedule_cron) => setForm((f) => ({ ...f, schedule_cron }))} />
         </div>
         <h3 className="font-medium pt-2">People</h3>
         <p className="text-sm text-muted -mt-2">The agent only ever emails people on this list. In Slack, only ops leads (SLACK_OPS_LEAD_IDS) can decide a draft.</p>
@@ -198,7 +214,9 @@ export function AdminView() {
                 <div className="font-medium">{o.subject}</div>
                 <div className="text-sm text-muted">
                   {KIND_LABEL[o.kind]} → {o.to_name || "ops lead"} ·{" "}
-                  {o.state === "failed" ? <span className="text-warn">not sent</span> : o.state} · {o.attempts} attempt{o.attempts === 1 ? "" : "s"}
+                  {o.state === "failed" ? <span className="text-warn">Not sent</span>
+                    : <span className="inline-flex items-center gap-2"><Spinner /> {o.state === "queued" ? "Queued…" : "Sending…"}</span>}
+                  {o.attempts > 0 && <> · attempt {o.attempts}</>}
                 </div>
                 {o.last_error && <p className="text-sm text-muted mt-1">{o.last_error}</p>}
               </div>
@@ -207,6 +225,25 @@ export function AdminView() {
               </button>
             </div>
           ))}
+        </section>
+      )}
+
+      {(ws.sent?.length ?? 0) > 0 && (
+        <section className="space-y-3" data-testid="sent">
+          <h2 className="text-xl font-semibold tracking-tight">Recently sent</h2>
+          <ul className="card divide-y divide-line">
+            {ws.sent!.map((o) => (
+              <li key={o.idempotency_key} className="px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div className="flex-1 min-w-52 [overflow-wrap:anywhere]">
+                  <div className="font-medium">{o.subject}</div>
+                  <div className="text-sm text-muted">{KIND_LABEL[o.kind]} → {o.to_name || "ops lead"}</div>
+                </div>
+                <div className="text-sm text-good">
+                  ✓ Sent{o.sent_at && <span className="text-faint"> · {new Date(o.sent_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

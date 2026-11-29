@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { daysText, nextDay, parse, toCron } from "../lib/schedule";
 
 const card = (page: Page, kind = "stakeholder_update") => page.getByTestId(`proposal-${kind}`).first();
 
@@ -335,15 +336,16 @@ test("a failed schedule or timezone shows the server's sentence", async ({ page 
   await page.route("**/api/admin/workspace", (r) => {
     if (r.request().method() === "GET") return r.fulfill(json(ws));
     sent = r.request().postDataJSON();
-    return r.fulfill(json({ detail: "'Mars' isn't a timezone. Use a name such as Europe/Berlin. Nothing was saved." }, 400));
+    return r.fulfill(json({ detail: "'Europe/Berlin' isn't a timezone. Nothing was saved." }, 400));
   });
   await page.goto("/admin");
   const tz = page.getByRole("combobox", { name: "Timezone" });
   await expect(tz).toHaveValue("Africa/Cairo");
-  await tz.fill("Mars");
+  await tz.selectOption("Europe/Berlin");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("isn't a timezone")).toBeVisible();
-  expect(sent.timezone).toBe("Mars");
+  expect(sent.timezone).toBe("Europe/Berlin");
+  await expect(tz).toHaveValue("Europe/Berlin"); // the choice isn't lost
 });
 
 // ---- Cloudflare's bot check ----
@@ -493,3 +495,334 @@ test("nothing can run before the visitor's sandbox exists, however slow the firs
   await page.goto("/approvals");
   await expect(card(page)).toBeVisible(); // in the same sandbox
 });
+
+test("the admin page follows an approved email until it is sent, without a reload or losing what's being typed", async ({ page }) => {
+  const mail = (state: string) => ({
+    idempotency_key: "k".padEnd(20, "0"), proposal_id: "p1", channel: "gmail", message_id: "<m>", to_email: "a@x.example", to_name: "Dana Whitfield",
+    subject: "Where things stand", body: "b", state, attempts: state === "queued" ? 0 : 1, skipped_retries: 0, last_error: null,
+    sent_at: state === "sent" ? new Date().toISOString() : null, created_at: new Date().toISOString(), kind: "stakeholder_update",
+    run_id: "r1", deliveries: 0, reconciled: false,
+  });
+  const draft = { id: "p1", run_id: "r1", kind: "stakeholder_update", task_ids: ["T-1"], to_name: "Dana Whitfield", to_email: "a@x.example",
+    subject: "Where things stand", body_original: "Hi", body_current: "Hi", reason: "Asked.", status: "pending", version: 1, edits: [], decision: null, outbox: null };
+  // what the server says each time it is asked; null is a request that fails
+  const later: (string | null)[] = ["queued", null, "sending", "sent"];
+  let approved = false;
+  let looks = 0;
+  await page.route("**/api/admin/proposals/p1/decision", (r) => { approved = true; return r.fulfill(json({ ok: true })); });
+  await page.route("**/api/admin/workspace", (r) => {
+    const state = approved ? later[Math.min(looks++, later.length - 1)] : "none";
+    if (state === null) return r.fulfill(json({ detail: "busy" }, 503));
+    return r.fulfill(json({ you: "lead@x.example", gmail_connected: true, sheet_id: "s", schedule_cron: null, slack_channel: null,
+      settings: { agency_name: "Northwind" }, people: [], pending: approved ? [] : [draft],
+      unsent: state === "queued" || state === "sending" ? [mail(state)] : [], sent: state === "sent" ? [mail(state)] : [] }));
+  });
+  await page.goto("/admin");
+  const name = page.getByLabel("Agency name");
+  await name.fill("Half-typed");
+  await page.getByRole("button", { name: "Approve" }).click();
+  const unsent = page.getByTestId("unsent");
+  await expect(unsent).toContainText("Queued…");
+  await expect(unsent).not.toContainText("attempt");
+  await expect(unsent).toContainText("Sending… · attempt 1");
+  await expect(page.getByTestId("sent")).toContainText("✓ Sent");
+  await expect(unsent).toHaveCount(0);
+  await expect(name).toHaveValue("Half-typed");
+  const settled = looks;
+  await page.waitForTimeout(2500);
+  expect(looks).toBe(settled); // nothing is on its way, so it stops asking
+});
+
+test("the admin page works with an API that doesn't list sent mail yet, and doesn't keep asking about a failed one", async ({ page }) => {
+  let looks = 0;
+  await page.route("**/api/admin/workspace", (r) => {
+    looks++;
+    return r.fulfill(json({ you: "lead@x.example", gmail_connected: true, sheet_id: "s", schedule_cron: null, slack_channel: null, settings: {},
+      people: [], pending: [], unsent: [{ idempotency_key: "k", to_name: "A", subject: "Mail", state: "failed", attempts: 5, last_error: "Refused",
+        created_at: new Date().toISOString(), kind: "followup_email" }] }));
+  });
+  await page.goto("/admin");
+  await expect(page.getByTestId("unsent")).toContainText("Not sent · attempt 5");
+  await expect(page.getByTestId("sent")).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  expect(looks).toBe(1);
+});
+
+test("only the demo pages say that no real email is sent", async ({ page }) => {
+  await page.route("**/api/admin/workspace", (r) => r.fulfill(json({ detail: "Sign in as the ops lead first." }, 401)));
+  for (const path of ["/", "/approvals", "/outbox", "/runs", "/video"]) {
+    await page.goto(path);
+    await expect(page.getByText("no real email is sent")).toBeVisible();
+    await expect(page.getByText("Demo · sample data")).toBeVisible();
+  }
+  await page.goto("/admin");
+  await expect(page.getByText("sends real email")).toBeVisible(); // also before signing in
+  await expect(page.getByText("no real email is sent")).toHaveCount(0);
+  await expect(page.getByText("Demo · sample data")).toHaveCount(0);
+  // and when arriving by a link rather than a fresh load
+  await page.getByRole("link", { name: "Outbox" }).click();
+  await expect(page.getByText("no real email is sent")).toBeVisible();
+});
+
+test.describe("choosing the timezone", () => {
+  test.use({ timezoneId: "Asia/Kolkata", locale: "en-GB" });
+  const open = async (page: Page, timezone?: string) => {
+    const posts: Record<string, unknown>[] = [];
+    let settings: Record<string, string> = timezone ? { timezone } : {};
+    await page.route("**/api/admin/workspace", (r) => {
+      if (r.request().method() === "POST") {
+        posts.push(r.request().postDataJSON());
+        settings = { timezone: posts[posts.length - 1].timezone as string };
+      }
+      return r.fulfill(json({ you: "lead@x.example", gmail_connected: true, sheet_id: "s", schedule_cron: null, slack_channel: null,
+        settings, people: [], pending: [], unsent: [], sent: [] }));
+    });
+    await page.goto("/admin");
+    return { posts, tz: page.getByRole("combobox", { name: "Timezone" }), help: page.getByTestId("tz-help"),
+      save: page.getByRole("button", { name: "Save", exact: true }) };
+  };
+  const device = /^Asia\/(Kolkata|Calcutta)$/; // the same zone; browsers differ in which name they use
+
+  test("with none saved, it offers the device's and says it still has to be saved", async ({ page }) => {
+    const { posts, tz, help, save } = await open(page);
+    await expect(tz).toHaveValue(device);
+    await expect(tz.locator("option:checked")).toHaveText("Kolkata (UTC+5:30)");
+    await expect(help).toContainText("Taken from this device. Save to apply it.");
+    expect(posts).toEqual([]); // looking at the page saves nothing
+    await save.click();
+    await expect(help).not.toContainText("Save to apply it");
+    expect(posts[0].timezone).toMatch(device);
+  });
+
+  test("a saved one stays until someone changes it, and the device's is one click away", async ({ page }) => {
+    const { posts, tz, help, save } = await open(page, "Africa/Cairo");
+    await expect(tz).toHaveValue("Africa/Cairo");
+    await expect(help).not.toContainText("Save to apply it");
+    await page.getByRole("button", { name: "Use this device's timezone (Kolkata)" }).click();
+    await expect(tz).toHaveValue(device);
+    await expect(help).toContainText("Save to apply it");
+    await save.click();
+    await expect(help).not.toContainText("Save to apply it");
+    expect(posts).toHaveLength(1);
+  });
+
+  test("a saved zone the browser doesn't know isn't silently replaced", async ({ page }) => {
+    const { posts, tz, save } = await open(page, "Mars/Olympus");
+    await expect(tz).toHaveValue("Mars/Olympus");
+    await save.click();
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0].timezone).toBe("Mars/Olympus");
+  });
+
+  test("zones are grouped by region, named by city, listed once, and show the time there", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
+    const { tz, help } = await open(page, "Africa/Cairo");
+    await expect(tz).toBeVisible();
+    expect(await tz.locator("optgroup").evaluateAll((gs) => gs.map((g) => (g as HTMLOptGroupElement).label)))
+      .toEqual(["Suggested", "Africa", "Americas", "Antarctica", "Arctic", "Asia", "Atlantic Ocean", "Australia", "Europe", "Indian Ocean", "Pacific Ocean"]);
+    const all = await tz.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBeGreaterThan(400);
+    for (const [zone, text] of [["America/New_York", "New York (UTC-5)"], ["America/Argentina/Ushuaia", "Ushuaia, Argentina (UTC-3)"],
+      ["Asia/Saigon", "Ho Chi Minh City (UTC+7)"], ["Europe/London", "London (UTC+0)"], ["UTC", "UTC"]]) {
+      if (zone !== "Asia/Saigon" || all.includes(zone)) // some browsers call it Asia/Ho_Chi_Minh
+        await expect(tz.locator(`option[value="${zone}"]`)).toHaveText(text);
+    }
+    await expect(help).toContainText(/Monday.* 14:00 there now/);
+    await tz.selectOption("America/New_York");
+    await expect(help).toContainText(/Monday.* 0?7:00 there now/);
+  });
+
+  for (const name of ["Asia/Kolkata", "Asia/Calcutta"]) {
+    test(`the device's zone saved as ${name} is listed once and not offered again`, async ({ page }) => {
+      const { tz } = await open(page, name);
+      await expect(tz).toHaveValue(name);
+      expect(await tz.locator("option").filter({ hasText: "Kolkata" }).count()).toBe(1);
+      await expect(page.getByRole("button", { name: /this device's timezone/ })).toHaveCount(0);
+    });
+  }
+
+  test("it fits a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const { tz } = await open(page, "America/Argentina/Ushuaia");
+    await expect(tz).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+});
+
+test.describe("the schedule", () => {
+  test("every set of days and time survives being stored and read back", () => {
+    for (let bits = 1; bits < 128; bits++) {
+      const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => bits & (1 << d));
+      for (const [hour, minute] of [[0, 0], [8, 5], [23, 59]]) expect(parse(toCron({ days, hour, minute }))).toEqual({ days, hour, minute });
+    }
+  });
+
+  for (const [cron, days] of [["0 8 * * 1-5", [1, 2, 3, 4, 5]], ["0 8 * * MON-FRI", [1, 2, 3, 4, 5]], ["0 8 * * 7", [0]], ["0 8 * * 5-7", [0, 5, 6]],
+    ["0 8 * * 1,3,3", [1, 3]], [" 0  08 * * sun,2 ", [0, 2]], ["0 8 * * *", [0, 1, 2, 3, 4, 5, 6]]] as [string, number[]][]) {
+    test(`"${cron}" is understood`, () => expect(parse(cron)).toEqual({ days, hour: 8, minute: 0 }));
+  }
+
+  for (const cron of ["*/15 * * * *", "0 8,17 * * *", "0 8 1 * *", "0 8 * 6 *", "0 8 * * 1/2", "0 8 * * 5-1", "0 8 * * 1-3-5", "0 8 * * 8", "60 8 * * *",
+    "0 24 * * *", "0 8 * *", "0 0 8 * * *", "0 8 * * 1L", "0 8 * * ", "@daily", "CRON_TZ=Asia/Tokyo 0 8 * * *"]) {
+    test(`"${cron}" isn't guessed at`, () => expect(parse(cron)).toBeNull());
+  }
+
+  test("days read the way people say them", () => {
+    expect([[3], [1, 2], [1, 2, 3]].map((days) => toCron({ days, hour: 8, minute: 0 }))).toEqual(["0 8 * * 3", "0 8 * * 1,2", "0 8 * * 1-3"]);
+    expect([[1, 2, 3, 4, 5], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 5, 6], [1, 3, 5], [0, 6], [3], [0, 5, 6], [1, 2]].map(daysText)).toEqual(["Monday to Friday",
+      "Sunday to Thursday", "Every day", "Monday, Wednesday and Friday", "Saturday and Sunday", "Wednesday", "Friday to Sunday", "Monday and Tuesday"]);
+  });
+
+  test("the next run is worked out where the schedule is, not where the browser is", () => {
+    const at = (iso: string, zone: string, days: number[], hour = 8) => nextDay({ days, hour, minute: 0 }, zone, new Date(iso));
+    const all = [0, 1, 2, 3, 4, 5, 6];
+    expect(at("2026-11-30T05:59:00Z", "Africa/Cairo", all)).toBe("today"); // Monday 07:59 in Cairo
+    expect(at("2026-11-30T06:00:00Z", "Africa/Cairo", all)).toBe("tomorrow"); // 08:00 sharp: that run has started
+    expect(at("2026-11-30T20:00:00Z", "Asia/Tokyo", all)).toBe("today"); // already Tuesday 05:00 there
+    expect(at("2026-11-30T04:00:00Z", "America/New_York", all, 23)).toBe("tomorrow"); // still Sunday 23:00 there
+    expect(at("2026-11-30T06:00:00Z", "Africa/Cairo", [1])).toBe("next Monday");
+    expect(at("2026-11-30T06:00:00Z", "Africa/Cairo", [4])).toBe("on Thursday");
+    expect(at("2026-11-29T22:30:00Z", "Africa/Cairo", [1], 0)).toBe("next Monday"); // 00:30: midnight has passed
+    expect(at("2026-11-30T06:00:00Z", "Mars/Olympus", all)).toBeNull();
+  });
+});
+
+test.describe("setting the schedule", () => {
+  test.use({ timezoneId: "Africa/Cairo", locale: "en-US" });
+  const open = async (page: Page, cron: string | null, sheet: string | null = "s", refuse = false) => {
+    const posts: Record<string, unknown>[] = [];
+    let now = cron;
+    await page.route("**/api/admin/workspace", (r) => {
+      if (r.request().method() === "POST") {
+        posts.push(r.request().postDataJSON());
+        if (refuse) return r.fulfill(json({ detail: "The schedule wasn't saved." }, 400));
+        now = (posts[posts.length - 1].schedule_cron as string) || null;
+      }
+      return r.fulfill(json({ you: "lead@x.example", gmail_connected: true, sheet_id: sheet, schedule_cron: now, slack_channel: null,
+        settings: { timezone: "Africa/Cairo" }, people: [], pending: [], unsent: [], sent: [] }));
+    });
+    await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z")); // Monday 14:00 in Cairo
+    await page.goto("/admin");
+    const box = page.getByTestId("schedule");
+    await expect(box).toBeVisible();
+    return { posts, box, toggle: box.getByRole("switch"), time: box.getByLabel("Time"), summary: page.getByTestId("schedule-summary"),
+      day: (n: string) => box.getByRole("button", { name: n, exact: true }),
+      save: async () => { const n = posts.length; await page.getByRole("button", { name: "Save", exact: true }).click(); await expect.poll(() => posts.length).toBe(n + 1); return posts[n].schedule_cron; } };
+  };
+
+  test("switching it on starts with something sensible, and says what will happen", async ({ page }) => {
+    const { posts, toggle, time, summary, save } = await open(page, null);
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(time).toHaveCount(0);
+    await toggle.click();
+    await expect(time).toHaveValue("08:00");
+    await expect(summary).toHaveText(/Monday to Friday at 8:00\sAM, Cairo time\. First run: tomorrow at 8:00\sAM\. Save to apply it\./);
+    expect(posts).toEqual([]);
+    expect(await save()).toBe("0 8 * * 1-5");
+    await expect(summary).toContainText("Next run: tomorrow");
+    await expect(summary).not.toContainText("Save to apply it");
+    await expect(page.getByText("Automatic run", { exact: true }).first().locator("..")).toContainText(/Monday to Friday at 8:00\sAM/);
+  });
+
+  test("time and days can be changed", async ({ page }) => {
+    const { time, day, summary, save } = await open(page, "0 8 * * 1-5");
+    await time.fill("16:30");
+    await expect(summary).toContainText("First run: today at 4:30");
+    await day("Friday").click();
+    await day("Tuesday").click();
+    await expect(day("Friday")).toHaveAttribute("aria-pressed", "false");
+    await expect(summary).toContainText("Monday, Wednesday and Thursday at 4:30");
+    expect(await save()).toBe("30 16 * * 1,3,4");
+    await day("Sun–Thu").click();
+    await expect(summary).toContainText("Sunday to Thursday");
+    expect(await save()).toBe("30 16 * * 0-4");
+    await day("Every day").click();
+    expect(await save()).toBe("30 16 * * *");
+  });
+
+  test("emptying the time doesn't lose it, and the last day can't be switched off", async ({ page }) => {
+    const { time, day, save } = await open(page, "15 9 * * 3");
+    await time.fill("");
+    await day("Wednesday").click({ force: true }); // it says it's disabled, so a normal click would wait
+    await expect(day("Wednesday")).toHaveAttribute("aria-pressed", "true");
+    await expect(day("Wednesday")).toHaveAttribute("title", "At least one day has to stay on");
+    expect(await save()).toBe("15 9 * * 3");
+  });
+
+  test("a time can be typed on the keyboard", async ({ page }) => {
+    const { time, summary, save } = await open(page, "0 8 * * *");
+    await time.click({ position: { x: 22, y: 18 } });
+    await page.keyboard.type("0517PM", { delay: 30 });
+    await expect(time).toHaveValue("17:17");
+    await expect(summary).toContainText("today at 5:17");
+    expect(await save()).toBe("17 17 * * *");
+  });
+
+  test("off and on again keeps the schedule; saved off is off", async ({ page }) => {
+    const { toggle, time, summary, save } = await open(page, "45 6 * * 2,4");
+    await toggle.click();
+    expect(await page.getByTestId("schedule-summary").count()).toBe(1); // also while the rest is closing
+    await expect(summary).toHaveText("It won't run on its own any more. Save to apply it.");
+    await toggle.click();
+    await expect(time).toHaveValue("06:45");
+    await time.fill("07:10");
+    await toggle.click();
+    await toggle.click();
+    await expect(time).toHaveValue("07:10"); // an edit that wasn't saved yet, too
+    await toggle.click();
+    expect(await save()).toBe("");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(summary).toHaveCount(0);
+  });
+
+  for (const cron of ["*/15 * * * *", "0 8,17 * * 1-5", "0 8 1 * *"]) {
+    test(`a schedule set by hand (${cron}) is shown and kept until it's replaced on purpose`, async ({ page }) => {
+      const { box, time, save } = await open(page, cron);
+      await expect(box).toContainText(cron);
+      await expect(time).toHaveCount(0);
+      expect(await save()).toBe(cron);
+      await box.getByRole("button", { name: "Replace it with a simple one" }).click();
+      await expect(time).toHaveValue("08:00");
+      expect(await save()).toBe("0 8 * * 1-5");
+    });
+  }
+
+  test("saving other settings doesn't rewrite a schedule written another way", async ({ page }) => {
+    const { save, summary } = await open(page, "0 08 * * MON-FRI");
+    await expect(summary).toContainText("Monday to Friday");
+    expect(await save()).toBe("0 08 * * MON-FRI");
+  });
+
+  test("a refused schedule stays on screen and stays unsaved", async ({ page }) => {
+    const { toggle, summary, save } = await open(page, null, "s", true);
+    await toggle.click();
+    await save();
+    await expect(page.getByText("The schedule wasn't saved.")).toBeVisible();
+    await expect(summary).toContainText("Save to apply it");
+  });
+
+  test("without a tracker it says the run would have nothing to read", async ({ page }) => {
+    const { box, toggle } = await open(page, null, null);
+    await expect(box).not.toContainText("Add your Google Sheet");
+    await toggle.click();
+    await expect(box).toContainText("Add your Google Sheet above");
+    await page.getByLabel("Google Sheet URL").fill("https://docs.google.com/spreadsheets/d/abc");
+    await expect(box).not.toContainText("Add your Google Sheet");
+  });
+
+  test("it works from the keyboard and fits a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const { toggle, day, save } = await open(page, null);
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await day("Friday").focus();
+    await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    const tops = await page.getByRole("group", { name: "Days" }).getByRole("button").evaluateAll((bs) => bs.map((b) => Math.round(b.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(7);
+    expect(new Set(tops).size).toBe(1); // the whole week in one row
+    expect(await save()).toBe("0 8 * * 1-4");
+  });
+});
+

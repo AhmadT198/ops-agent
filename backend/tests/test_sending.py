@@ -277,6 +277,23 @@ def test_lead_can_retry_any_unsent_email(demo_ws, lead, q, state):
     assert lead.post(f"/api/admin/outbox/{key}/retry").status_code == 409
 
 
+def test_the_lead_sees_a_sent_email_as_sent_instead_of_losing_it(demo_ws, lead, q):
+    key = _approved(demo_ws)
+    ws = lead.get("/api/admin/workspace").json()
+    assert [o["state"] for o in ws["unsent"]] == ["queued"] and ws["sent"] == []
+    deliver_job(key)
+    ws = lead.get("/api/admin/workspace").json()
+    assert ws["unsent"] == [] and [o["idempotency_key"] for o in ws["sent"]] == [key]
+
+
+def test_the_lead_sees_only_the_latest_sent_emails_newest_first(demo_ws, lead, q, monkeypatch):
+    from opsagent.outbox import service
+
+    mail = [{"idempotency_key": str(i), "state": "sent", "sent_at": f"2026-11-{10 + i}", "created_at": f"2026-11-{30 - i}"} for i in range(7)]
+    monkeypatch.setattr(service, "outbox_for", lambda _ws: [mail[i] for i in (3, 0, 6, 2, 5, 1, 4)])
+    assert [o["idempotency_key"] for o in lead.get("/api/admin/workspace").json()["sent"]] == ["6", "5", "4", "3", "2"]
+
+
 def test_lead_retry_with_the_queue_down_keeps_the_row_retryable(demo_ws, lead, q):
     key = _approved(demo_ws)
     db.execute("UPDATE outbox SET state='failed', attempts=5 WHERE idempotency_key=%s", (key,))
