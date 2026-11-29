@@ -8,6 +8,22 @@ import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
 import { useToast } from "./Toast";
 
+/** What happened to this email, in words. `attempts` counts hand-overs to the mail provider, not retries. */
+function outcome(o: OutboxItem) {
+  const verb = o.kind === "task_note" ? "Saved" : "Delivered";
+  const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+  if (o.deliveries > 0) return `${verb} ${times(o.deliveries)}`;
+  if (o.state === "sent") return null;
+  if (o.state === "failed") return `Tried ${times(o.attempts)}`;
+  return o.attempts > 0 ? `Attempt ${o.attempts}` : null;
+}
+
+function recovery(o: OutboxItem) {
+  const what = o.kind === "task_note" ? "note" : "email";
+  const how = o.kind === "task_note" ? ["Saved", "saving", "save"] : ["Sent", "sending", "send"];
+  return `${how[0]} once. The worker crashed after ${how[1]}; the retry found the ${what} and didn't re${how[2]}.`;
+}
+
 export function OutboxView() {
   const [data, setData] = useState<{ items: OutboxItem[]; duplicates: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -81,11 +97,11 @@ export function OutboxView() {
                   : o.state === "failed" ? <span className="text-warn">Not sent</span>
                   : <span>{o.state === "queued" ? "Queued…" : "Sending…"}</span>}
                 <div className="text-xs text-faint">
-                  {o.deliveries} deliver{o.deliveries === 1 ? "y" : "ies"} · {o.attempts} attempt{o.attempts === 1 ? "" : "s"}
-                  {o.skipped_retries > 0 && <> · {o.skipped_retries} retr{o.skipped_retries === 1 ? "y" : "ies"} skipped</>}
+                  {[outcome(o), o.skipped_retries > 0 && `${o.skipped_retries} repeat${o.skipped_retries === 1 ? "" : "s"} skipped`]
+                    .filter(Boolean).join(" · ")}
                 </div>
               </div>
-              {o.reconciled && <span className="chip" title="The worker crashed after delivering; the retry detected the delivery and did not resend.">Recovered from crash</span>}
+              {o.reconciled && <span className="chip">Recovered from crash</span>}
               <button className="btn btn-ghost -ml-3 sm:ml-0" onClick={() => retry(o)} disabled={busy === o.idempotency_key} data-testid="retry-send">
                 {busy === o.idempotency_key && <Spinner />} Retry send
               </button>
@@ -94,6 +110,9 @@ export function OutboxView() {
               </button>
               </div>
             </div>
+            {o.reconciled && o.state === "sent" && o.deliveries === 1 && (
+              <p className="mt-3 pl-5 text-sm text-muted" data-testid="recovery">{recovery(o)}</p>
+            )}
             {o.state !== "sent" && o.last_error && (
               <p className="mt-3 text-sm text-muted [overflow-wrap:anywhere]">
                 {o.state === "failed" ? "Gave up: " : "Last attempt: "}{o.last_error}

@@ -1,13 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { api, ApiError, KIND_LABEL, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
 import { SummaryCard } from "./SummaryCard";
 import { useToast } from "./Toast";
-import { Turnstile, turnstileEnabled, type HumanProblem } from "./Turnstile";
+import { HumanCheck } from "./HumanCheck";
+import { turnstileEnabled, type HumanProblem } from "./Turnstile";
 
 type Step = { key: string; label: string; done: boolean; kind: string };
 
@@ -31,13 +32,6 @@ function lateness(dueIso: string, todayIso: string) {
   return `${date} · ${days} day${days === 1 ? "" : "s"} late`;
 }
 
-const HUMAN_PROBLEM: Record<HumanProblem, string> = {
-  load: "Cloudflare's bot check couldn't be downloaded. An ad blocker, a VPN or a weak connection can cause that.",
-  connection: "Cloudflare's bot check didn't finish. This is usually a weak or slow connection, and trying again often works.",
-  refused: "Cloudflare couldn't confirm this browser is used by a person. Another browser, or turning off a VPN, usually helps.",
-  setup: "The bot check isn't set up correctly for this address. That's a problem on our side.",
-};
-
 export function TodayView() {
   const [state, setState] = useState<DemoState | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -51,15 +45,10 @@ export function TodayView() {
   const [check, setCheck] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
   const [problem, setProblem] = useState<HumanProblem | null>(null);
-  // the bot check is usually invisible and instant; only explain it if it takes a while
-  const [slowCheck, setSlowCheck] = useState(false);
-  useEffect(() => {
-    if (!turnstileEnabled) return;
-    const t = setTimeout(() => setSlowCheck(true), 2500);
-    return () => clearTimeout(t);
-  }, []);
+  const [yourTurn, setYourTurn] = useState(false);
   const onToken = useCallback((t: string | null) => {
     setToken(t);
+    if (t) setYourTurn(false);
     if (t) setProblem(null); // Cloudflare retries by itself, so a problem can clear up
   }, []);
   const [showThreads, setShowThreads] = useState(false);
@@ -103,13 +92,13 @@ export function TodayView() {
     }
   };
 
-  async function run() {
+  async function run(recorded = false) {
     setRunning(true);
     setNotice(null);
     let started = false;
     let ended = false;
     try {
-      await startRun(token, (e) => {
+      await startRun(recorded ? null : token, (e) => {
         if (!started) {
           // clear the last run only once this one really starts: it may be refused
           started = true;
@@ -132,14 +121,15 @@ export function TodayView() {
           setDrafted({});
         }
         else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
-      });
+      }, recorded);
       setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
-      setHumanOk(true);
+      if (!recorded) setHumanOk(true); // a recorded run proves nothing about the visitor
       if (!ended) throw new ApiError("The connection was lost before the run finished. Run it again.", 0);
     } catch (err) {
       const e = err as ApiError;
       setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
       toast({ title: started ? "The run stopped" : "Couldn't start the run", detail: e.message, tone: "warn" });
+      if (recorded) return; // it used no token, so the check stays as it was
       if (e.status === 400) setHumanOk(false); // the hour-long pass ran out: ask for a new check
       if (e.status !== 429) newCheck();
     } finally {
@@ -151,6 +141,7 @@ export function TodayView() {
   function newCheck() {
     setToken(null);
     setProblem(null);
+    setYourTurn(false);
     setCheck((n) => n + 1);
   }
 
@@ -171,11 +162,16 @@ export function TodayView() {
     toast({ title: "Demo reset", detail: "Fresh sample data, empty outbox.", tone: "neutral" });
   }
 
+  const unverified = turnstileEnabled && !token && !humanOk;
+  // /state hands out the visitor's sandbox cookie. A run sent before it arrives would get a second
+  // sandbox, and its drafts would be in the one the browser doesn't keep.
+  const noSandbox = !state;
   const annotated = !running && Object.keys(drafted).length > 0;
   const today = state ? new Date(state.today + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";
 
   return (
     <div className="space-y-10">
+      <div>
       <section className="flex flex-col sm:flex-row sm:items-end gap-6">
         <div className="flex-1">
           <p className="text-sm text-muted">{today}</p>
@@ -193,33 +189,23 @@ export function TodayView() {
             </>
           ) : (
             // nothing to lose on an unused demo, so nothing to confirm
-            <button className="btn btn-quiet" onClick={() => (state?.latest_run || summary ? setConfirmReset(true) : reset())} disabled={running}>
+            <button className="btn btn-quiet" onClick={() => (state?.latest_run || summary ? setConfirmReset(true) : reset())} disabled={running || noSandbox}>
               Reset demo
             </button>
           )}
           <button
-            className="btn btn-primary px-6 py-3 text-base"
-            onClick={run}
-            disabled={running || (turnstileEnabled && !token && !humanOk)}
+            className="btn btn-primary px-6 py-3 text-base min-w-44 justify-center"
+            onClick={() => run()}
+            disabled={running || unverified || noSandbox}
             data-testid="run-now"
           >
-            {running ? <><Spinner /> Running…</> : "Run now"}
+            {running ? <><Spinner /> Running…</> : (noSandbox && !error) || (unverified && !problem && !yourTurn) ? <><Spinner /> Getting ready…</> : "Run now"}
           </button>
         </div>
       </section>
-      <Turnstile key={check} onToken={onToken} onProblem={setProblem} skip={humanOk} />
-      {turnstileEnabled && !humanOk && !token && problem && (
-        <div className="card px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2" role="status" data-testid="human-problem">
-          <p className="flex-1 min-w-60 text-sm text-muted">{HUMAN_PROBLEM[problem]}</p>
-          <button className="btn btn-ghost" onClick={newCheck} disabled={running}>Try the check again</button>
-          <a className="text-sm text-accent-text" href="/video">Watch the video instead</a>
-        </div>
-      )}
-      {turnstileEnabled && !humanOk && !token && !problem && slowCheck && (
-        <p className="text-sm text-muted -mt-6 sm:text-right" role="status">
-          Run now unlocks once Cloudflare confirms you&apos;re not a bot. If a checkbox appears above, tick it.
-        </p>
-      )}
+      <HumanCheck key={check} passed={!unverified} skip={humanOk} problem={problem} yourTurn={yourTurn} onYourTurn={setYourTurn} onToken={onToken} onProblem={setProblem}
+        onRetry={newCheck} onRecorded={() => run(true)} busy={running || noSandbox} />
+      </div>
 
       {error && !running && <LoadError message={error} busy={busy} onRetry={load} />}
 
@@ -274,10 +260,10 @@ export function TodayView() {
         <section className="space-y-4">
           <div className="flex items-baseline justify-between">
             <h2 className="text-xl font-semibold tracking-tight">Project tracker</h2>
-            <span className="text-sm text-muted">{state.sheet.project} · read-only sample sheet</span>
+            <span className="text-sm text-muted">{state.sheet.project} · sample data</span>
           </div>
           <p className="text-sm text-muted -mt-2">
-            Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
+            Built-in sample data. In real use, this is your Google Sheet. Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
             &ldquo;Marco (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
           </p>
           <div className="card overflow-x-auto">

@@ -107,6 +107,7 @@ class Settings(BaseSettings):
     turnstile_secret_key: str = ""
     cron_secret: str = ""
     demo_runs_per_ip_per_hour: int = 5
+    demo_recorded_runs_per_day: int = 200  # runs without the bot check, all visitors together
     daily_llm_request_budget: int = 400
 
     # Observability

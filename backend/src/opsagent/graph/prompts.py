@@ -94,6 +94,11 @@ NUDGE_CLIENT = (
     "Draft one draft_stakeholder_update per client answering them, then finish."
 )
 
+NUDGE_OWNER = (
+    "These overdue tasks are in a client update, but nobody has asked the person doing the work: {missing}. "
+    "Draft one draft_followup_email per owner, then finish."
+)
+
 NUDGE = (
     "These overdue tasks are not covered by any draft yet: {missing}. "
     "Create the appropriate draft for each (follow-up, stakeholder update, or task note), "

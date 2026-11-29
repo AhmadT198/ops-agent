@@ -249,3 +249,59 @@ def test_sign_in_finishes_only_in_the_browser_that_started_it(oauth):
     r = client.get(url, cookies=cookie)
     assert r.status_code == 303 and guard.LEAD_COOKIE in r.headers["set-cookie"]
     client.cookies.clear()
+
+
+# ---- the recorded run, for visitors whose bot check doesn't pass ----
+
+
+@pytest.fixture
+def visitor(settings, monkeypatch):
+    """A browser without a passed check, on a site that has one. Any live run or Cloudflare call is a failure."""
+    settings(turnstile_secret_key="t")
+
+    def never(*_a, **_k):
+        raise AssertionError("a recorded run must not get here")
+
+    monkeypatch.setattr(guard, "reserve_budget", never)
+    monkeypatch.setattr(guard.httpx, "post", never)
+    c = TestClient(api.app, raise_server_exceptions=False, follow_redirects=False, base_url="https://testserver")
+    yield c
+    c.post("/api/demo/reset")
+
+
+def test_the_recorded_run_needs_no_bot_check_and_costs_no_ai(visitor):
+    r = visitor.post("/api/demo/runs", json={"recorded": True})
+    assert r.status_code == 200 and api.RECORDED_NOTICE in r.text and '"drafted": 3' in r.text
+    assert "budget is used up" not in r.text  # that would be untrue
+
+
+def test_a_recorded_run_does_not_count_as_passing_the_check(visitor):
+    r = visitor.post("/api/demo/runs", json={"recorded": True, "turnstile_token": "anything"})
+    assert guard.HUMAN_COOKIE not in r.cookies and guard.HUMAN_COOKIE not in visitor.cookies
+    assert visitor.post("/api/demo/runs", json={}).status_code == 400
+    assert visitor.get("/api/demo/state").json()["human_verified"] is False
+
+
+@pytest.mark.parametrize("body", [{}, {"recorded": False}, {"recorded": None}, {"recorded": "maybe"}, {"turnstile_token": ""}])
+def test_every_other_run_still_needs_the_check(visitor, body):
+    assert visitor.post("/api/demo/runs", json=body).status_code in (400, 422)
+
+
+def test_recorded_runs_count_against_the_visitors_hourly_limit(visitor, settings):
+    settings(demo_runs_per_ip_per_hour=0)
+    assert visitor.post("/api/demo/runs", json={"recorded": True}).status_code == 429
+
+
+def test_recorded_runs_have_a_daily_ceiling_whatever_the_address(visitor, settings):
+    settings(demo_recorded_runs_per_day=0)
+    r = visitor.post("/api/demo/runs", json={"recorded": True})
+    assert r.status_code == 429 and "recorded runs are used up" in r.json()["detail"]
+
+
+def test_a_refused_visitor_does_not_use_up_the_daily_ceiling(visitor, settings, monkeypatch):
+    settings(demo_runs_per_ip_per_hour=0)
+    names = []
+    real = kv.incr_window
+    monkeypatch.setattr(kv, "incr_window", lambda n, w: names.append(n) or real(n, w))
+    visitor.post("/api/demo/runs", json={"recorded": True})
+    assert "recorded" not in names

@@ -1,13 +1,13 @@
 """A client update may only say what the tracker says, and has to admit what is late."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from evals.record_demo import with_offsets
 from opsagent import cassette, db, runs
 from opsagent.graph import graph
-from opsagent.models import Context, Person, TrackerRow
+from opsagent.models import Context, EmailMessage, EmailThread, Person, TrackerRow
 from opsagent.tools.agent_tools import ToneError, unsupported_claims, validate_draft
 from opsagent.tools.normalize import normalize_rows
 
@@ -103,7 +103,8 @@ def test_a_model_that_keeps_overselling_cannot_silence_the_reply_but_the_approve
 
 def test_validate_draft_names_the_problem():
     rs = [TrackerRow(row=2, cells={"ID": "T-1", "Task": "X", "Owner": "Sam", "Due": "2026-11-20"})]
-    ctx = Context(workspace_id="w", as_of=TODAY, rows=rs, threads=[], people=PEOPLE)
+    asked = EmailMessage(sender="Dana", sender_email="d@x.example", to=[], sent_at=datetime(2026, 11, 27, tzinfo=UTC), body="Where are we?")
+    ctx = Context(workspace_id="w", as_of=TODAY, rows=rs, threads=[EmailThread(id="t", subject="s", messages=[asked])], people=PEOPLE)
     args = {"task_ids": ["T-1"], "to_name": "Dana Whitfield", "subject": "S", "body": BAD, "reason": "r"}
     with pytest.raises(ToneError, match="doesn't say that T-1 is late"):
         validate_draft("draft_stakeholder_update", args, ctx, normalize_rows(rs, PEOPLE, TODAY))

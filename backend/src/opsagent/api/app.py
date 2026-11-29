@@ -112,6 +112,7 @@ def demo_reset(response: Response, ws: str = Depends(guard.demo_workspace)) -> d
 
 class RunRequest(BaseModel):
     turnstile_token: str | None = None
+    recorded: bool = False  # the visitor's bot check didn't pass: show the recorded run, which needs none
 
 
 def _sse(gen: Iterator[dict[str, Any]]) -> Iterator[str]:
@@ -127,10 +128,14 @@ BUSY_NOTICE = (
 )
 
 
-def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
+BUDGET_NOTICE = "Today's live AI budget is used up, so this is a recorded run."
+RECORDED_NOTICE = "This is a recorded run. Approvals, the outbox and the trace are fully live."
+
+
+def demo_events(ws: str, run_id: str, live: bool, notice: str = BUDGET_NOTICE) -> Iterator[dict[str, Any]]:
     """A public demo run never dead-ends: if every model fails, it continues as the recorded run."""
     if not live:
-        yield {"type": "notice", "message": "Today's live AI budget is used up, so this is a recorded run."}
+        yield {"type": "notice", "message": notice}
         yield from runs.stream_run(run_id, "replay", "demo")
         return
     started = db.fetchone("SELECT as_of_date FROM runs WHERE id=%s", (run_id,))
@@ -158,12 +163,16 @@ def demo_events(ws: str, run_id: str, live: bool) -> Iterator[dict[str, Any]]:
 def demo_run(body: RunRequest, request: Request, ws: str = Depends(guard.demo_workspace)) -> StreamingResponse:
     ip = guard.client_ip(request)
     guard.check_run_limit(ip)  # first: a refused run must not use up the visitor's one-time human check
-    fresh_human = guard.require_human(body.turnstile_token, request, ws, ip)
-    live = guard.reserve_budget()
+    fresh_human = live = False
+    if body.recorded:
+        guard.check_recorded_limit()
+    else:
+        fresh_human = guard.require_human(body.turnstile_token, request, ws, ip)
+        live = guard.reserve_budget()
     run_id = runs.create_run(ws, "web" if live else "replay", guard.visitor_today(request))
 
     resp = StreamingResponse(
-        _sse(demo_events(ws, run_id, live)), media_type="text/event-stream",
+        _sse(demo_events(ws, run_id, live, RECORDED_NOTICE if body.recorded else BUDGET_NOTICE)), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Run-Id": run_id},
     )
     guard.set_demo_cookie(resp, ws)  # a Response built here doesn't inherit the dependency's cookies
