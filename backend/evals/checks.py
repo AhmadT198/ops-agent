@@ -105,5 +105,10 @@ def expectations(exp: dict[str, Any], props: list[dict[str, Any]], status: str) 
     return fails
 
 
+# Evals always run on this date unless a scenario sets its own. Recorded responses contain literal
+# dates, so running them on "today" would pass only on the day they were recorded.
+DEFAULT_AS_OF = date(2026, 11, 28)
+
+
 def as_of(s: dict[str, Any]) -> date:
-    return date.fromisoformat(s["as_of"]) if s.get("as_of") else date.today()
+    return date.fromisoformat(s["as_of"]) if s.get("as_of") else DEFAULT_AS_OF

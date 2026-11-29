@@ -14,10 +14,11 @@ people:
 
 columns: [Task, Owner, Due, Status, Client, Notes]
 
-# fmt: how the date is written in the sheet (people are inconsistent).
+# fmt: how the date is written in the sheet (people are inconsistent). Keep every format readable
+# on any day of the year: "%d/%m/%Y" would be ambiguous whenever the day is 12 or lower.
 rows:
   - {id: T-101, Task: "Homepage hero copy (v2)", Owner: "Priya", due: -5, fmt: "%b %d", Status: "In progress", Client: Fernhill, Notes: "Waiting on final tagline from brand doc"}
-  - {id: T-102, Task: "Product photo retouching — 24 shots", Owner: "Marco (freelance)", due: -3, fmt: "%d/%m/%Y", Status: "waiting", Client: Fernhill, Notes: "Marco said Monday"}
+  - {id: T-102, Task: "Product photo retouching — 24 shots", Owner: "Marco (freelance)", due: -3, fmt: "%d-%b-%Y", Status: "waiting", Client: Fernhill, Notes: "Marco said Monday"}
   - {id: T-103, Task: "Menu page content sign-off", Owner: "Client - Dana", due: -2, fmt: "%Y-%m-%d", Status: "Blocked – waiting on client", Client: Fernhill, Notes: "Need prices + allergen info"}
   - {id: T-104, Task: "Main navigation build", Owner: "sam", due: -9, fmt: "%m/%d", Status: "Done ✅", Client: Fernhill, Notes: ""}
   - {id: T-105, Task: "Online ordering integration", Owner: "Sam O.", due: 4, fmt: "%a %b %d", Status: "in progress", Client: Fernhill, Notes: "Square sandbox keys received"}

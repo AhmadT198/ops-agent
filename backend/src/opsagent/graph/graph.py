@@ -168,7 +168,7 @@ def _invoke_with_fallbacks(
 def _replayed(state: RunState) -> tuple[AIMessage, str]:
     from opsagent import cassette
 
-    msgs = cassette.load(state["cassette"])
+    msgs = cassette.load(state["cassette"], date.fromisoformat(state["as_of"]))
     i = state.get("steps", 0)
     msg = msgs[i] if i < len(msgs) else AIMessage("All overdue tasks are covered.")
     return msg, f"replay:{state['cassette']}"

@@ -112,10 +112,17 @@ def parse_due(raw: str, as_of: date, date_order: str = "MDY") -> date | None:
 def _fix_year(d: date, as_of: date) -> date:
     """A yearless date like 'Dec 28' seen on Jan 3 means last December."""
     if d - as_of > timedelta(days=200):
-        return d.replace(year=d.year - 1)
+        return _in_year(d, d.year - 1)
     if as_of - d > timedelta(days=200):
-        return d.replace(year=d.year + 1)
+        return _in_year(d, d.year + 1)
     return d
+
+
+def _in_year(d: date, year: int) -> date:
+    try:
+        return d.replace(year=year)
+    except ValueError:  # 29 Feb in a non-leap year
+        return d.replace(year=year, day=28)
 
 
 _OWNER_SPLIT = re.compile(r"\s*(?:/|,|&|\+|\band\b)\s*", re.IGNORECASE)
