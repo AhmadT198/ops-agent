@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 from opsagent import db, kv, queue, runs
+from opsagent.config import get_settings
 from opsagent.outbox import service as outbox
 
 log = logging.getLogger(__name__)
@@ -24,12 +25,19 @@ TOO_OLD_H = 24
 def sweep(workspace_id: str | None = None, limit: int = 50) -> dict[str, int]:
     scope = "" if workspace_id is None else " AND {}.workspace_id = %(ws)s"
     args: dict[str, Any] = {"ws": workspace_id, "quiet": QUIET_S, "n": limit}
-    out = {"runs_closed": 0, "decisions_resumed": 0, "sends_requeued": 0, "sends_expired": 0, "errors": 0}
+    out = {"runs_closed": 0, "decisions_resumed": 0, "sends_requeued": 0, "sends_expired": 0,
+           "decisions_reopened": 0, "drafts_closed": 0, "errors": 0}
 
     out["runs_closed"] = db.execute(
         "UPDATE runs SET status='failed', error='Stopped before finishing: the process was shut down.', finished_at=now() "
         f"WHERE status='running' AND started_at < now() - make_interval(secs => {RUN_TIMEOUT_S})"
         + scope.format("runs"), args,
+    )
+
+    out["drafts_closed"] = db.execute(
+        "UPDATE proposals SET status='closed', decided_at=now() FROM runs "
+        "WHERE runs.id = proposals.run_id AND runs.status = 'failed' AND proposals.status = 'pending'"
+        + scope.format("proposals"), args,
     )
 
     decided = db.fetchall(
@@ -43,11 +51,9 @@ def sweep(workspace_id: str | None = None, limit: int = 50) -> dict[str, int]:
     for d in decided:
         try:
             if d["expired"]:
-                with db.tx() as c:
-                    c.execute("UPDATE decisions SET applied_at=now() WHERE proposal_id=%s", (d["proposal_id"],))
-                    c.execute("UPDATE proposals SET status='failed' WHERE id=%s AND status='approved'", (d["proposal_id"],))
-                    c.execute("INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action) "
-                              "VALUES (%s,%s,%s,'sweeper','decision_expired')", (d["workspace_id"], d["run_id"], d["proposal_id"]))
+                if runs.reopen_expired(d["run_id"], d["proposal_id"]) == "reopened":
+                    out["decisions_reopened"] += 1
+                    _tell_slack(d["proposal_id"])
             elif runs.resume_decided(d["run_id"], d["proposal_id"]):
                 out["decisions_resumed"] += 1
         except Exception:  # noqa: BLE001 - one broken run must not block the rest
@@ -74,6 +80,19 @@ def sweep(workspace_id: str | None = None, limit: int = 50) -> dict[str, int]:
             log.exception("sweeper: could not requeue %s", o["idempotency_key"])
             out["errors"] += 1
     return out
+
+
+def _tell_slack(proposal_id: str) -> None:
+    """A draft decided in Slack has to come back in Slack: its card says "Approved" and has no buttons."""
+    p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (proposal_id,))
+    if p is None or not (p["slack_channel"] and p["slack_ts"] and get_settings().slack_bot_token):
+        return
+    try:
+        from opsagent.slack import app as slack
+
+        slack.card_reopened(p)
+    except Exception:  # noqa: BLE001 - it is back in /admin either way
+        log.exception("sweeper: could not put %s back in Slack", proposal_id)
 
 
 def sweep_quietly(workspace_id: str) -> None:

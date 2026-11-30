@@ -244,7 +244,7 @@ def test_decisions_over_a_day_old_are_not_acted_on(run, demo_ws, monkeypatch):
     monkeypatch.undo()
     db.execute("UPDATE decisions SET created_at = now() - interval '30 hours' WHERE proposal_id=%s", (p["id"],))
     sweeper.sweep(demo_ws)
-    assert draft(p["id"])["status"] == "failed" and outbox_rows(p["id"]) == []
+    assert draft(p["id"])["status"] == "pending" and outbox_rows(p["id"]) == []  # a person decides: test_nothing_lost.py
 
 
 def test_bad_tool_arguments_do_not_fail_the_run(demo_ws, monkeypatch):

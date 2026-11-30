@@ -46,7 +46,7 @@ export interface Proposal {
   version: number;
   reason: string;
   assignee: string | null;
-  status: "pending" | "approved" | "rejected" | "sent" | "failed";
+  status: "pending" | "approved" | "rejected" | "sent" | "failed" | "closed"; // closed: its run didn't finish
   created_at: string;
   edits: Edit[];
   decision: { decision: string; actor: string; source: string; reason: string | null; created_at: string } | null;

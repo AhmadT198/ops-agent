@@ -344,6 +344,15 @@ def _clients_without_update(state: RunState) -> list[str]:
     return sorted(asked - {r["to_name"] for r in rows})
 
 
+def _days_ago(n: int) -> str:
+    return "today" if n <= 0 else "yesterday" if n == 1 else f"{n} days ago"
+
+
+def _short(text: str, limit: int = 300) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
 def coverage_check(state: RunState) -> RunState:
     run_id = state["run_id"]
     due = [t for t in overdue(_tasks(state))]
@@ -354,7 +363,7 @@ def coverage_check(state: RunState) -> RunState:
         return {"messages": [HumanMessage(prompts.NUDGE_CLIENT.format(missing=", ".join(waiting)))],
                 "nudges": state.get("nudges", 0) + 1}
     unasked = _owners_not_asked(state)
-    if not missing and not unasked:
+    if not missing and not unasked and not waiting:
         emit(run_id, "step", "coverage_check", f"Every overdue task has a draft ({len(due)}/{len(due)})")
         return {}
     if state.get("nudges", 0) < MAX_NUDGES and state.get("steps", 0) < MAX_AGENT_STEPS:
@@ -367,7 +376,7 @@ def coverage_check(state: RunState) -> RunState:
                  f"{', '.join(sorted(set(unasked.values())))} hasn't been asked about {', '.join(unasked)}. Asking the agent")
             ask.append(prompts.NUDGE_OWNER.format(missing=", ".join(f"{t} ({who})" for t, who in unasked.items())))
         return {"messages": [HumanMessage("\n".join(ask))], "nudges": state.get("nudges", 0) + 1}
-    # Last resort, deterministic: a note so nothing overdue is silently dropped.
+    # Last resort, deterministic: a note, so nothing overdue and no client's question is silently dropped.
     from opsagent.models import ProposalDraft
 
     new_ids = []
@@ -384,7 +393,20 @@ def coverage_check(state: RunState) -> RunState:
         pid = proposal_id_for(run_id, f"coverage:{tid}")
         insert_proposal(run_id, state["workspace_id"], pid, d)
         new_ids.append(pid)
-    emit(run_id, "step", "coverage_check", f"Added {len(new_ids)} safety-net note(s)", output={"tasks": [*missing, *unasked]})
+    asked = T.client_questions(_ctx(state))
+    for who in waiting:
+        # quoted as data, for the ops lead to read: the words are the client's, not ours
+        lines = [f'- "{_short(q["question"])}" ({q["subject"]}, {_days_ago(q["days_ago"])})' for q in asked if q["client"] == who]
+        d = ProposalDraft(
+            kind="task_note", task_ids=[], subject=T.one_line(f"Note: {who} is waiting for a reply"),
+            body=f"{who} asked a question and the agent could not draft an answer, so please reply to them:\n\n" + "\n".join(lines)[:3000],
+            reason="Safety net: every client question must be surfaced to a human.",
+        )
+        pid = proposal_id_for(run_id, f"coverage:client:{who}")
+        insert_proposal(run_id, state["workspace_id"], pid, d)
+        new_ids.append(pid)
+    emit(run_id, "step", "coverage_check", f"Added {len(new_ids)} safety-net note(s)",
+         output={"tasks": [*missing, *unasked], "clients": waiting})
     return {"proposal_ids": new_ids, "nudges": MAX_NUDGES + 1}
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import Iterator
 from datetime import date
 from functools import lru_cache
@@ -105,6 +106,7 @@ def stream_run(
     except Exception as e:
         finished = True
         db.execute("UPDATE runs SET status='failed', error=%s, finished_at=now() WHERE id=%s", (str(e)[:1000], run_id))
+        close_drafts(run_id)
         emit(run_id, "error", "run", f"Run failed: {e}")
         yield {"type": "error", "message": str(e)[:300]}
         return
@@ -115,6 +117,7 @@ def stream_run(
                 "finished_at=now() WHERE id=%s AND status='running'",
                 (run_id,),
             )
+            close_drafts(run_id)
     _update_cost(run_id)
     yield {"type": "done", **summary(run_id)}
 
@@ -148,6 +151,7 @@ def pending_interrupt(run_id: str, proposal_id: str) -> str | None:
     return None
 
 
+CLOSED = "This run didn't finish, so its drafts were closed. Run it again for new ones."
 STALE = "This draft changed since you opened it. Read the latest version, then decide."
 NOT_READY = "This run isn't waiting for approvals: it's still drafting, or it didn't finish."
 
@@ -160,6 +164,8 @@ def _lock_pending(c: Any, proposal_id: str, version: int | None) -> dict[str, An
     d = c.execute("SELECT decision, actor FROM decisions WHERE proposal_id=%s", (proposal_id,)).fetchone()
     if d:
         raise DecisionError(f"Already {_PAST[d['decision']]} by {d['actor']}.", "conflict")
+    if p["status"] == "closed":
+        raise DecisionError(CLOSED, "conflict")
     if p["status"] != "pending":
         raise DecisionError("This draft was already decided.", "conflict")
     if version is not None and p["version"] != version:
@@ -265,6 +271,50 @@ def resume_decided(run_id: str, proposal_id: str) -> bool:
         graph().invoke(Command(resume={iid: {"proposal_id": proposal_id}}), _config(run_id))
     _update_cost(run_id)
     return True
+
+
+def close_drafts(run_id: str) -> int:
+    """Drafts of a run that failed can never be decided, so they shouldn't look as if they could."""
+    return db.execute(
+        "UPDATE proposals p SET status='closed', decided_at=now() FROM runs r "
+        "WHERE p.run_id=%s AND r.id=p.run_id AND r.status='failed' AND p.status='pending'", (run_id,))
+
+
+def reopen_expired(run_id: str, proposal_id: str) -> str:
+    """An approval that couldn't take effect for too long: give the draft back to a person, with the
+    reason on it. Returns what happened: reopened | resumed | closed.
+
+    Holds the run's lock, so it can't cross with a resume that is acting on the same decision. A new
+    version means nobody can approve it again from a page or a card that doesn't show the reason."""
+    with kv.lock(f"run:{run_id}", ttl_ms=30_000):
+        iid = pending_interrupt(run_id, proposal_id)
+        with db.tx() as c:
+            p = c.execute("SELECT * FROM proposals WHERE id=%s FOR UPDATE", (proposal_id,)).fetchone()
+            d = c.execute("SELECT * FROM decisions WHERE proposal_id=%s AND applied_at IS NULL", (proposal_id,)).fetchone()
+            if p is None or d is None:
+                return "resumed"  # it took effect after all
+            queued = c.execute("SELECT 1 FROM outbox WHERE proposal_id=%s", (proposal_id,)).fetchone()
+            if d["decision"] != "approve" or queued or iid is None:
+                # Nothing to take back: a rejection sends nothing, and a queued email has its own expiry.
+                c.execute("UPDATE decisions SET applied_at=now() WHERE proposal_id=%s", (proposal_id,))
+                if d["decision"] == "approve" and not queued:
+                    c.execute("UPDATE proposals SET status='failed' WHERE id=%s", (proposal_id,))
+                return "closed"
+            when = f"{d['created_at']:%-d %B}"
+            reason = re.sub(r"^Approved on [^.]*\. ", "", p["reason"])
+            c.execute("DELETE FROM decisions WHERE proposal_id=%s", (proposal_id,))
+            c.execute(
+                "UPDATE proposals SET status='pending', decided_at=NULL, version=version+1, reason=%s WHERE id=%s",
+                (f"Approved on {when} but it couldn't be sent, so check that it still makes sense. {reason}", proposal_id),
+            )
+            c.execute(
+                "INSERT INTO audit_log (workspace_id, run_id, proposal_id, actor, action, detail) VALUES (%s,%s,%s,'sweeper','decision_expired',%s)",
+                (p["workspace_id"], run_id, proposal_id,
+                 db.jsonb({"actor": d["actor"], "source": d["source"], "version": d["version"], "approved_at": d["created_at"].isoformat()})),
+            )
+    emit(run_id, "step", "expired", f"The approval by {d['actor']} couldn't take effect for a day. Back to a person to decide again",
+         output={"proposal_id": proposal_id})
+    return "reopened"
 
 
 def finalize(run_id: str) -> None:

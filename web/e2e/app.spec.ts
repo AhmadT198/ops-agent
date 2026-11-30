@@ -826,3 +826,29 @@ test.describe("setting the schedule", () => {
   });
 });
 
+test("drafts of a run that didn't finish are shown as closed, with a way to run again", async ({ page }) => {
+  await approvals(page);
+  await page.route("**/api/demo/approvals", async (r) => {
+    const items = await (await r.fetch()).json();
+    return r.fulfill(json(items.map((p: Record<string, unknown>) => ({ ...p, status: "closed" }))));
+  });
+  await page.reload();
+  await expect(card(page)).toContainText("Closed · the run didn't finish");
+  await expect(card(page).getByTestId("approve")).toHaveCount(0);
+  await expect(page.getByText("its drafts were closed. Run it again")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to today's run" })).toBeVisible();
+});
+
+test("a note about a waiting client, which has no task, can be read and approved", async ({ page }) => {
+  await approvals(page);
+  await page.route("**/api/demo/approvals", async (r) => {
+    const items = await (await r.fetch()).json();
+    return r.fulfill(json(items.map((p: Record<string, unknown>, i: number) => i ? p : { ...p, kind: "task_note", task_ids: [], to_name: "", to_email: null,
+      subject: "Note: Dana Whitfield is waiting for a reply", body_current: 'Dana asked:\n\n- "Where are we?"' })));
+  });
+  await page.reload();
+  const note = page.getByTestId("proposal-task_note");
+  await expect(note).toContainText("Dana Whitfield is waiting for a reply");
+  await expect(note.getByRole("button", { name: "Show evidence" })).toHaveCount(0); // there is none to show
+  await expect(note.getByTestId("approve")).toBeEnabled();
+});

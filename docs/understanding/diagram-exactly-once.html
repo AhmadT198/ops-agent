@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve, then exactly one send</title>
+<style>
+body{margin:0;background:#fbfbfd;color:#1d1d1f;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5}
+main{max-width:1216px;margin:0 auto;padding:40px 24px}
+h1{font-size:32px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}
+p{margin:0 0 24px;max-width:68ch;color:#58585d;font-size:17px}
+.scroll{overflow-x:auto} svg{display:block;min-width:1216px} svg text{font-family:inherit}
+figure{margin:0} figcaption{margin-top:24px;font-size:14px;color:#58585d;max-width:80ch} code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:#1d1d1f}
+</style></head><body><main>
+<h1>Approve, then exactly one send</h1>
+<p>What happens when the worker crashes at the worst possible moment: after Gmail sent the email, before we wrote that down.</p>
+<figure><div class="scroll">
+<svg viewBox="0 0 1216 748" width="1216" height="748" role="img" aria-labelledby="eo-title eo-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="eo-title">Approve, then exactly one send</title>
+<desc id="eo-desc">A person approves version 2. The API queues a job. The worker claims the attempt, saves the email as a Gmail draft, stores the draft ID, sends the draft and dies before recording it. The queue retries; the new worker asks Gmail whether the draft is still there, learns that it was sent, and records it without sending again.</desc>
+<defs><marker id="aM" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#58585d"/></marker>
+<marker id="aA" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#0071e3"/></marker></defs>
+<rect x="864" y="360" width="332" height="324" fill="#e8f1fc"/>
+<line x1="92" y1="80" x2="92" y2="144" stroke="#d5d5db" stroke-width="1.5"/>
+<line x1="288" y1="80" x2="288" y2="192" stroke="#d5d5db" stroke-width="1.5"/>
+<line x1="488" y1="80" x2="488" y2="536" stroke="#d5d5db" stroke-width="1.5"/>
+<line x1="712" y1="80" x2="712" y2="416" stroke="#d5d5db" stroke-width="1.5"/>
+<line x1="712" y1="504" x2="712" y2="728" stroke="#d5d5db" stroke-width="1.5"/>
+<line x1="944" y1="80" x2="944" y2="292" stroke="#d5d5db" stroke-width="1.5"/>
+<line x1="1116" y1="80" x2="1116" y2="128" stroke="#d5d5db" stroke-width="1.5"/>
+<path d="M98 128H280" fill="none" stroke="#58585d" stroke-width="1.5" marker-end="url(#aM)"/>
+<rect x="147" y="101" width="86" height="19" fill="#fbfbfd"/>
+<text x="190.0" y="115" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">approve v2</text>
+<path d="M294 176H480" fill="none" stroke="#58585d" stroke-width="1.5" marker-end="url(#aM)"/>
+<rect x="334" y="149" width="108" height="19" fill="#fbfbfd"/>
+<text x="388.0" y="163" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">queue the job</text>
+<path d="M494 228H704" fill="none" stroke="#58585d" stroke-width="1.5" marker-end="url(#aM)"/>
+<rect x="561" y="201" width="79" height="19" fill="#fbfbfd"/>
+<text x="600.0" y="215" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">attempt 1</text>
+<path d="M718 292H870" fill="none" stroke="#58585d" stroke-width="1.5" marker-end="url(#aM)"/>
+<rect x="741" y="265" width="108" height="19" fill="#fbfbfd"/>
+<text x="795.0" y="279" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">save as draft</text>
+<path d="M718 360H870" fill="none" stroke="#58585d" stroke-width="1.5" marker-end="url(#aM)"/>
+<rect x="737" y="333" width="116" height="19" fill="#fbfbfd"/>
+<text x="795.0" y="347" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">send the draft</text>
+<path d="M494 520H704" fill="none" stroke="#58585d" stroke-width="1.5" marker-end="url(#aM)"/>
+<rect x="576" y="493" width="49" height="19" fill="#fbfbfd"/>
+<text x="600.0" y="507" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">retry</text>
+<path d="M718 576H870" fill="none" stroke="#0071e3" stroke-width="2" marker-end="url(#aA)"/>
+<rect x="745" y="549" width="101" height="19" fill="#fbfbfd"/>
+<text x="795.0" y="563" font-size="14" fill="#0060c0" font-weight="600" text-anchor="middle">draft there?</text>
+<path d="M872 628H720" fill="none" stroke="#58585d" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#aM)"/>
+<rect x="752" y="601" width="86" height="19" fill="#fbfbfd"/>
+<text x="795.0" y="615" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">gone: sent</text>
+<text x="698" y="258" font-size="14" fill="#58585d" font-weight="400" text-anchor="end">claims the attempt</text>
+<text x="698" y="322" font-size="14" fill="#58585d" font-weight="400" text-anchor="end">stores the draft ID</text>
+<text x="698" y="689" font-size="14" fill="#58585d" font-weight="400" text-anchor="end">records: sent</text>
+<circle cx="712" cy="254" r="4" fill="#58585d"/>
+<circle cx="712" cy="318" r="4" fill="#58585d"/>
+<circle cx="712" cy="684" r="4" fill="#58585d"/>
+<path d="M703 407L721 425M721 407L703 425" stroke="#0071e3" stroke-width="3.5" stroke-linecap="round"/>
+<text x="730" y="421" font-size="14" fill="#0060c0" font-weight="600" text-anchor="start">worker dies</text>
+<rect x="878.0" y="292" width="132" height="68" rx="6" fill="#ffffff" stroke="#d5d5db" stroke-width="1.25"/>
+<text x="944" y="331.0" font-size="14" fill="#1d1d1f" font-weight="600" text-anchor="middle">draft</text>
+<rect x="878.0" y="360" width="132" height="368" rx="6" fill="#ffffff" stroke="#d5d5db" stroke-width="1.25"/>
+<text x="944" y="540.0" font-size="14" fill="#1d1d1f" font-weight="600" text-anchor="middle">sent</text>
+<text x="944" y="558.0" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">(draft is gone)</text>
+<rect x="1050.0" y="128" width="132" height="126" rx="6" fill="#ffffff" stroke="#d5d5db" stroke-width="1.25"/>
+<text x="1116" y="196.0" font-size="14" fill="#1d1d1f" font-weight="600" text-anchor="middle">queued</text>
+<rect x="1050.0" y="254" width="132" height="64" rx="6" fill="#ffffff" stroke="#d5d5db" stroke-width="1.25"/>
+<text x="1116" y="291.0" font-size="14" fill="#1d1d1f" font-weight="600" text-anchor="middle">sending</text>
+<rect x="1050.0" y="318" width="132" height="366" rx="6" fill="#ffffff" stroke="#d5d5db" stroke-width="1.25"/>
+<text x="1116" y="497.0" font-size="14" fill="#1d1d1f" font-weight="600" text-anchor="middle">sending</text>
+<text x="1116" y="515.0" font-size="14" fill="#1d1d1f" font-weight="400" text-anchor="middle">+ draft ID</text>
+<rect x="1050.0" y="684" width="132" height="44" rx="6" fill="#ffffff" stroke="#d5d5db" stroke-width="1.25"/>
+<text x="1116" y="711.0" font-size="14" fill="#1d1d1f" font-weight="600" text-anchor="middle">sent</text>
+<rect x="16" y="20" width="152" height="60" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.25"/>
+<text x="92" y="46" font-size="16" fill="#1d1d1f" font-weight="600" text-anchor="middle">You</text>
+<text x="92" y="66" font-size="13" fill="#58585d" font-weight="400" text-anchor="middle">person</text>
+<rect x="212" y="20" width="152" height="60" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.25"/>
+<text x="288" y="46" font-size="16" fill="#1d1d1f" font-weight="600" text-anchor="middle">API</text>
+<text x="288" y="66" font-size="13" fill="#58585d" font-weight="400" text-anchor="middle">FastAPI</text>
+<rect x="412" y="20" width="152" height="60" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.25"/>
+<text x="488" y="46" font-size="16" fill="#1d1d1f" font-weight="600" text-anchor="middle">QStash</text>
+<text x="488" y="66" font-size="13" fill="#58585d" font-weight="400" text-anchor="middle">queue</text>
+<rect x="636" y="20" width="152" height="60" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.25"/>
+<text x="712" y="46" font-size="16" fill="#1d1d1f" font-weight="600" text-anchor="middle">Worker</text>
+<text x="712" y="66" font-size="13" fill="#58585d" font-weight="400" text-anchor="middle">same API, new call</text>
+<rect x="868" y="20" width="152" height="60" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.25"/>
+<text x="944" y="46" font-size="16" fill="#1d1d1f" font-weight="600" text-anchor="middle">Gmail</text>
+<text x="944" y="66" font-size="13" fill="#58585d" font-weight="400" text-anchor="middle">what happened</text>
+<rect x="1040" y="20" width="152" height="60" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.25"/>
+<text x="1116" y="46" font-size="16" fill="#1d1d1f" font-weight="600" text-anchor="middle">Postgres</text>
+<text x="1116" y="66" font-size="13" fill="#58585d" font-weight="400" text-anchor="middle">what we recorded</text>
+<text x="24" y="354" font-size="15" fill="#1d1d1f" font-weight="600" text-anchor="start">The dangerous moment</text>
+<text x="24" y="376" font-size="14" fill="#58585d" font-weight="400" text-anchor="start">Gmail has sent the email, but our record still</text>
+<text x="24" y="396" font-size="14" fill="#58585d" font-weight="400" text-anchor="start">says “sending”. Retrying blindly from here</text>
+<text x="24" y="416" font-size="14" fill="#58585d" font-weight="400" text-anchor="start">would send it twice.</text>
+<text x="24" y="586" font-size="15" fill="#1d1d1f" font-weight="600" text-anchor="start">So the retry asks before it acts</text>
+<text x="24" y="608" font-size="14" fill="#58585d" font-weight="400" text-anchor="start">Draft still there: not sent. Wait, then send.</text>
+<text x="24" y="628" font-size="14" fill="#58585d" font-weight="400" text-anchor="start">Draft gone, sent copy found: done. (This case.)</text>
+<text x="24" y="648" font-size="14" fill="#58585d" font-weight="400" text-anchor="start">Draft gone, no copy: a person decides.</text>
+</svg></div>
+<figcaption>Time runs downwards. The two right-hand columns show what is true at that moment; the shaded part is where they disagree.
+Dashed: an answer. Left out: the Slack route, the Redis lock that keeps two workers apart, and giving up after 5 attempts.
+Read from the code at commit <code>0675c7b</code>: <code>runs.decide</code>, <code>outbox/service.py</code> (<code>enqueue</code>, <code>_send_locked</code>, <code>_prepare</code>),
+<code>connectors/gmail.py</code> (<code>prepare</code>, <code>deliver</code>, <code>find</code>). Proven by <code>make kill-test</code> on the demo mailbox and by a fake Gmail that fails at every step; the crash itself has not been tried on real Gmail.</figcaption></figure>
+</main></body></html>

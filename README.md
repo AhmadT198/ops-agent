@@ -20,7 +20,7 @@ the worker crashes mid-send.
 2. **Approvals:** a client update and two follow-ups, each with *why* it was drafted.
    **Edit** one (tracked changes), **Approve** two, **Reject** one with a reason.
    Tick *Simulate worker crash mid-send* before approving to see the recovery.
-3. **Outbox:** each approved email shows `1 delivery`. Click **Retry send** and you get
+3. **Outbox:** each approved email shows `Delivered once`. Click **Retry send** and you get
    *"Already sent, skipped safely"*.
 4. **Runs & trace:** every tool call with its input and output, every model decision,
    and who approved what. The run ends on **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
@@ -95,6 +95,9 @@ flowchart LR
   the draft says whether the email went out, without waiting for Gmail's search. A draft that is
   gone with no sent copy goes to a person, never to an automatic resend. Each attempt is also
   claimed in Postgres, so a lock that expires under a slow worker can't cause a second send.
+
+  ![A worker crashes after Gmail sent the email and before that was recorded. The retry asks Gmail whether the draft is still there, learns that it was sent, and records it without sending again.](docs/img/exactly-once.svg)
+
 - **Approved means that exact text.** A decision names the version the person was looking at.
   Checking it, saving an edit and recording the decision are one transaction, and the send
   uses the text stored with the decision. If someone changed the draft meanwhile, the approval
@@ -136,7 +139,7 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 96 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 98 browser tests on the real stack |
 
 ```text
 $ make kill-test
@@ -171,6 +174,7 @@ during the build, and each now has a test or an eval guarding it.
 | Text in a tracker cell could switch a rule off: an injected note with the words "client list" made the task count as waiting on the client | Live eval 21, run before merging the rules below | Only the owner or the status can say a task waits on the client. A note counts only if the status already says it's stuck | `test_scope_rules.py`, eval 21 |
 | The ops lead's page showed an email as "queued" after it had arrived, then lost it on reload | First real Gmail send | The page follows a send until it's done, and lists what was sent | Browser tests |
 | A client got an update nobody asked for, and an overdue task was mentioned to the client while its owner was never asked | Live evals 01 and 14, failing now and then: the prompt said so, but nothing enforced it | Both are rules in code now. An update is refused unless the client wrote or a late task waits on them; `coverage_check` wants the owner asked, and leaves a note for a person if the model won't | `test_scope_rules.py`, evals 01, 14 |
+| Three things could end where nobody looks: a client's question the model wouldn't answer, an approval that expired, and drafts of a failed run | Rereading the code to refresh the architecture map, then running each case; the README promised otherwise | A note to the ops lead that quotes the question; the draft goes back to pending with the reason and a new version; those drafts are closed | `test_nothing_lost.py` |
 | A client asked "where are we?" with nothing overdue, and got no reply | eval 15 failed | `coverage_check` now requires a client update for every unanswered client question | evals 14–15 |
 | A live eval failed for a reason unrelated to the agent | eval 06: Gemini returned 503 and the fallback model wasn't reachable | Fixed the fallback chain and timeouts. The runner retries infrastructure errors only, never a wrong answer | `evals.yml` |
 | The replay evals failed the day after they were recorded (14/25), and recorded demo runs showed old due dates | QA pass on 29 November, a day after everything was green | Evals run on a fixed date. The demo recording stores day offsets | `test_dates.py` (four years of dates) |
@@ -230,7 +234,8 @@ outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidi
 
 - **Exactly once on Gmail** is tested against a fake Gmail server that crashes, times out and lags at
   every step (150 random failure sequences in CI). It relies on Google's documented behaviour that
-  sending a draft deletes it. The draft flow has not been run against real Gmail yet.
+  sending a draft deletes it. The normal path has run on real Gmail (two sends, one attempt each); the
+  crash path has not.
 - **Relative dates** ("EOW", "by Friday") count from the first run that saw them, because a sheet
   doesn't record when they were typed. With a daily run that is at most a day off.
 - **The rules on what a client update may claim** are word lists. They stop the phrases models reach
@@ -260,7 +265,7 @@ per-IP limit plus a daily ceiling for everyone together.
 
 - **Setup for a real agency:** `docs/SETUP.md` (accounts, keys, Slack manifest, Google OAuth).
   The ops lead signs in at `/admin`, connects Gmail + the tracker sheet, lists the
-  people the agent may email, maps Slack IDs, and sets the daily schedule.
+  people the agent may email, maps Slack IDs, and picks the days, time and timezone of the automatic run.
 - **Change the model:** `LLM_PROVIDER` / `LLM_MODEL` / `LLM_FALLBACKS`. For client work,
   `anthropic:claude-…` works through the same interface (`uv add langchain-anthropic`).
 - **Add a tool:** add the schema in `tools/agent_tools.py`, handle it in `graph.tools`,
