@@ -63,11 +63,13 @@ export function ApprovalsView() {
                     : "No drafts yet."
               : pending
                 ? `${pending} draft${pending > 1 ? "s" : ""} waiting for you. Approve, edit or reject each one.`
-                : "All drafts decided."}
+                : items.every((p) => p.status === "closed")
+                  ? "The last run didn't finish, so its drafts were closed. Run it again from Today."
+                  : "All drafts decided."}
         </p>
       </div>
       {error && <LoadError message={error} busy={busy} onRetry={load} />}
-      {items?.length === 0 && (
+      {items?.every((p) => p.status === "closed") && (
         <Link className="btn btn-primary" href="/">Go to today&apos;s run</Link>
       )}
       {summary && summary.status === "complete" && (

@@ -139,6 +139,13 @@ def job_decision(
                           f"{run['duplicates']} duplicates · ${run['cost_usd']:.2f} (≈${run['paid_cost_usd']:.4f} at paid rates)"))
 
 
+def card_reopened(p: dict[str, Any]) -> None:
+    text = "This approval couldn't be sent for a day. Please check the draft and decide again."
+    client().chat_update(channel=p["slack_channel"], ts=p["slack_ts"], text=text, blocks=blocks.proposal_card(p))
+    # an updated card notifies nobody
+    client().chat_postMessage(channel=p["slack_channel"], thread_ts=p["slack_ts"], text=f":warning: {text}")
+
+
 def _enqueue(path: str, body: dict[str, Any]) -> None:
     if get_settings().queue_mode == "inline":
         if path.endswith("/run"):

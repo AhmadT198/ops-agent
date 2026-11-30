@@ -52,12 +52,12 @@ def proposal_card(p: dict[str, Any], status_line: str | None = None) -> list[dic
     ref = card_ref(p)
     to = p["to_name"] or "Ops lead (internal note)"
     email = f" · {esc(p['to_email'])}" if p.get("to_email") else ""
-    edited = f"  ·  _edited v{p['version']}_" if p["version"] > 1 else ""
+    edited = f"  ·  _edited v{p['version']}_" if p["version"] > 1 and p["body_current"] != p.get("body_original") else ""
     blocks: list[dict[str, Any]] = [
         {"type": "section", "text": {"type": "mrkdwn",
             "text": f"*{KIND[p['kind']]}* → *{esc(to)}*{email}{edited}\n*{esc(p['subject'])}*"}},
         {"type": "context", "elements": [{"type": "mrkdwn",
-            "text": _clip(f":bulb: *Why:* {esc(_clip(p['reason'], 1500))}  ·  tasks {esc(', '.join(p['task_ids']))}", BLOCK_LIMIT)}]},
+            "text": _clip(f":bulb: *Why:* {esc(_clip(p['reason'], 1500))}" + (f"  ·  tasks {esc(', '.join(p['task_ids']))}" if p["task_ids"] else ""), BLOCK_LIMIT)}]},
         *_quoted_sections(p["body_current"]),
     ]
     if status_line:

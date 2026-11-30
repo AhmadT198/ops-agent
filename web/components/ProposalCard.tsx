@@ -93,6 +93,7 @@ export function ProposalCard({
           {p.status === "pending" && <span className="text-muted">Waiting for approval</span>}
           {p.status === "approved" && <span className="text-accent-text">Approved · sending</span>}
           {p.status === "failed" && <span className="text-warn">Approved · couldn&apos;t be sent</span>}
+          {p.status === "closed" && <span className="text-faint">Closed · the run didn&apos;t finish</span>}
           {p.status === "sent" && <span className="text-good">✓ Sent</span>}
           {p.status === "rejected" && <span className="text-faint">Rejected</span>}
         </span>
@@ -109,9 +110,9 @@ export function ProposalCard({
       <div className="mt-4">
         <div className="text-xs uppercase tracking-wider text-faint">Why the agent drafted this</div>
         <p className="text-[15px] mt-1">{p.reason}</p>
-        <button className="text-sm text-accent-text mt-1" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
+        {evidence.length > 0 && <button className="text-sm text-accent-text mt-1" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
           {why ? "Hide evidence" : "Show evidence"}
-        </button>
+        </button>}
         <AnimatePresence>
           {why && (
             <motion.ul id={`${ids}-why`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
