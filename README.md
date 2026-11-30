@@ -95,6 +95,9 @@ flowchart LR
   the draft says whether the email went out, without waiting for Gmail's search. A draft that is
   gone with no sent copy goes to a person, never to an automatic resend. Each attempt is also
   claimed in Postgres, so a lock that expires under a slow worker can't cause a second send.
+
+  ![A worker crashes after Gmail sent the email and before that was recorded. The retry asks Gmail whether the draft is still there, learns that it was sent, and records it without sending again.](docs/img/exactly-once.svg)
+
 - **Approved means that exact text.** A decision names the version the person was looking at.
   Checking it, saving an edit and recording the decision are one transaction, and the send
   uses the text stored with the decision. If someone changed the draft meanwhile, the approval

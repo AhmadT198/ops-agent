@@ -118,6 +118,10 @@ Named by what they do; graphify community names in brackets.
 
 ### 2. Approve, then exactly one send
 
+![The crash case, step by step](../img/exactly-once.svg)
+
+*Also as a page: [diagram-exactly-once.html](diagram-exactly-once.html).*
+
 1. The page sends the **version** it was showing with the decision (`DecisionRequest.version`, required). **E**
 2. `runs.decide` first checks that the run has a live interrupt for this draft. Then, in one transaction with the draft locked: version check, edit if any, the decision row with the exact version and body, the status and the audit row. A stale version or an already decided draft gets a conflict. **E**
 3. `resume_decided` takes the Redis lock `run:{id}` and resumes that one interrupt. If this fails, the decision is already saved and the sweeper finishes it; the person isn't shown an error. **E**
