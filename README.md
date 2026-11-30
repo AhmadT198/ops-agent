@@ -20,7 +20,7 @@ the worker crashes mid-send.
 2. **Approvals:** a client update and two follow-ups, each with *why* it was drafted.
    **Edit** one (tracked changes), **Approve** two, **Reject** one with a reason.
    Tick *Simulate worker crash mid-send* before approving to see the recovery.
-3. **Outbox:** each approved email shows `1 delivery`. Click **Retry send** and you get
+3. **Outbox:** each approved email shows `Delivered once`. Click **Retry send** and you get
    *"Already sent, skipped safely"*.
 4. **Runs & trace:** every tool call with its input and output, every model decision,
    and who approved what. The run ends on **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
@@ -231,7 +231,8 @@ outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidi
 
 - **Exactly once on Gmail** is tested against a fake Gmail server that crashes, times out and lags at
   every step (150 random failure sequences in CI). It relies on Google's documented behaviour that
-  sending a draft deletes it. The draft flow has not been run against real Gmail yet.
+  sending a draft deletes it. The normal path has run on real Gmail (two sends, one attempt each); the
+  crash path has not.
 - **Relative dates** ("EOW", "by Friday") count from the first run that saw them, because a sheet
   doesn't record when they were typed. With a daily run that is at most a day off.
 - **The rules on what a client update may claim** are word lists. They stop the phrases models reach
@@ -261,7 +262,7 @@ per-IP limit plus a daily ceiling for everyone together.
 
 - **Setup for a real agency:** `docs/SETUP.md` (accounts, keys, Slack manifest, Google OAuth).
   The ops lead signs in at `/admin`, connects Gmail + the tracker sheet, lists the
-  people the agent may email, maps Slack IDs, and sets the daily schedule.
+  people the agent may email, maps Slack IDs, and picks the days, time and timezone of the automatic run.
 - **Change the model:** `LLM_PROVIDER` / `LLM_MODEL` / `LLM_FALLBACKS`. For client work,
   `anthropic:claude-…` works through the same interface (`uv add langchain-anthropic`).
 - **Add a tool:** add the schema in `tools/agent_tools.py`, handle it in `graph.tools`,
