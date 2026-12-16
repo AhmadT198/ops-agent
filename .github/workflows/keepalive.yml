@@ -1,16 +1,44 @@
-name: Keep demo awake
+name: Keep demos awake
 
-# Supabase free projects pause after 7 idle days. /api/health runs a real query.
+# Supabase free projects pause after 7 idle days. Each /api/health runs a real database query.
+# Two Supabase projects are covered:
+#   - ops-agent's project, which also holds lead-router's schema: ops-agent + lead-router health
+#   - ask-your-data's own project: ask-your-data health
+# Every app is pinged even if an earlier one fails; the job fails (and GitHub emails) if any did.
 on:
   schedule:
     - cron: "0 9 */2 * *"
   workflow_dispatch:
 
+permissions:
+  actions: write # only for the re-enable step below
+
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URLS: >-
+        ${{ vars.DEMO_URL }}/api/health
+        https://lead-router-lilac.vercel.app/api/health
+        https://ask-your-data-one.vercel.app/api/health
     steps:
-      - name: Ping the API (runs a database query)
+      - name: Ping every app (each runs a database query)
         run: |
-          if [ -z "${{ vars.DEMO_URL }}" ]; then echo "DEMO_URL repo variable not set"; exit 0; fi
-          curl -fsS --retry 3 "${{ vars.DEMO_URL }}/api/health"
+          if [ -z "${{ vars.DEMO_URL }}" ]; then echo "DEMO_URL repo variable not set"; exit 1; fi
+          failed=0
+          for url in $URLS; do
+            code=$(curl -sS -o body.json -w '%{http_code}' --retry 3 --retry-all-errors --max-time 60 "$url" || echo 000)
+            echo "$url -> HTTP $code $(head -c 200 body.json 2>/dev/null)"
+            [ "$code" = 200 ] || failed=1
+          done
+          exit $failed
+
+      # GitHub turns off scheduled workflows in public repos after 60 days without activity.
+      # Re-enabling this workflow from inside it is a best-effort guard; it isn't documented to reset that timer.
+      - name: Keep this schedule enabled
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"

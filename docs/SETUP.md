@@ -54,7 +54,7 @@ data only.
    table lives in its own schema; nothing in `public` is touched.
 5. The anon/service-role API keys are **not** needed; the backend talks to Postgres directly.
 
-Free projects pause after 7 idle days; the `keepalive.yml` workflow pings the API every 2 days.
+Free projects pause after 7 idle days; the `keepalive.yml` workflow pings `/api/health` on ops-agent, lead-router and ask-your-data every 2 days, which keeps both Supabase projects awake (lead-router shares this one).
 
 ## 4. Upstash (Redis + QStash)
 
