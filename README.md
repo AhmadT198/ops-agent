@@ -21,9 +21,9 @@ the worker crashes mid-send.
    follow-ups, each with *why* it was drafted. **Edit** one (tracked changes), **hold to approve** two,
    **Reject** one with a reason. Approving sends an email, so the button has to be held for a moment;
    from the keyboard, one press is enough.
-   Tick *Crash it mid-send* before approving to see the recovery.
-3. **Sent once:** each approved email shows `Delivered once`. Click **Retry send** and you get
-   *"Already sent, skipped safely"*. The run ends on **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
+   Press *Try to break it* before approving to crash the app right after it sends.
+3. **Sent:** what went out, and to whom. On the **Outbox** page, press **Try sending it again**: nothing is sent twice.
+   The run ends on **3 drafted · 2 approved · 1 rejected**, and the cost.
 4. **Open trace:** every tool call with its input and output, every model decision,
    and who approved what. **Approvals**, **Outbox** and **Runs & trace** are also pages of their own.
 
@@ -49,8 +49,8 @@ duplicated email to a client costs more than the hour it saves.
 **Decision.** An agent that does the reading and the drafting, but **never sends or
 changes anything without a human click**:
 
-- It reads the tracker and recent threads, and works out what is overdue. That part is
-  deterministic code, not the model's opinion.
+- It reads the tracker and recent threads, and works out what is overdue: the due date has
+  passed and it isn't done. That part is code, and it never guesses a date.
 - It drafts the client update and the follow-ups, each with the **reason** it was
   drafted and the evidence behind it.
 - A person approves, edits (with tracked changes) or rejects each draft in Slack or the
@@ -92,6 +92,11 @@ flowchart LR
   `Dec 28` read in January), statuses (`Done ✅`) and owners (`Max (freelance)`,
   `Client - Dana`) are normalised deterministically. The model decides who to write to
   and what to say.
+- **A date is read or it is flagged, never guessed.** "18", "December", or `5/11` in a sheet that doesn't show which way
+  round it writes dates, stay unread. Where a cell mentions several dates ("was Dec 18, now Dec 28") or misspells one, a
+  model may pick one **of the dates written there**, and only if code can account for every number, weekday and month in
+  the cell. Code refuses anything else, and the tracker and the draft say "read by
+  AI". Unsure wording ("maybe", "?") and anything still unread goes to a person as a note.
 - **Exactly-once sends.** Each approved draft has an idempotency key and a deterministic
   `Message-ID`. The worker takes a Redis lock. If a retry finds the row half-sent, it asks
   the mail provider whether that Message-ID already exists before sending, so a crash
@@ -144,7 +149,8 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 109 browser tests on the real stack |
+| A due date is never guessed | `tests/test_messy_dates.py` (about 130 texts), `tests/test_date_reader.py`, and `python -m evals.date_reading` against the live model |
+| Failures are visible and recover | `tests/test_failures.py`, and 112 browser tests on the real stack |
 
 ```text
 $ make kill-test
@@ -244,6 +250,9 @@ outbox, trace) is real. For live runs, add `NVIDIA_API_KEY` (free at build.nvidi
   crash path has not.
 - **Relative dates** ("EOW", "by Friday") count from the first run that saw them, because a sheet
   doesn't record when they were typed. With a daily run that is at most a day off.
+- **Dates picked by a model** were right or left to a person on 63 tricky texts, three runs in a row (48 of them
+  reached the model, the rest go straight to a person), on one model (`gemini-3.1-flash-lite`). That is a measurement, not a guarantee, so the approver is told. Weekday and month names are
+  read in English only.
 - **The rules on what a client update may claim** are word lists. They stop the phrases models reach
   for ("great progress", "will be ready"), not every possible overstatement. A person still reads
   every draft.

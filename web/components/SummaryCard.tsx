@@ -37,11 +37,9 @@ export function SummaryCard({ s, cta, compact, children }: { s: RunSummary; cta?
         { n: s.drafted, label: "drafted" },
         { n: s.approved, label: "approved" },
         { n: s.rejected, label: "rejected" },
-        { n: s.duplicates, label: "duplicates" },
       ]
     : [
         { n: s.drafted, label: (s.drafted === 1 ? "draft" : "drafts") + (s.status === "awaiting_approval" ? " ready" : "") },
-        { n: s.duplicates, label: "duplicates" },
       ];
   return (
     <motion.section
@@ -64,7 +62,7 @@ export function SummaryCard({ s, cta, compact, children }: { s: RunSummary; cta?
         {children}
       </div>
       {!compact && <>
-      <dl className={`mt-8 grid gap-6 ${complete ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2"}`}>
+      <dl className="mt-8 grid gap-6 grid-cols-3">
         {stats.map((x, i) => (
           <div key={x.label}>
             <dt className="label">{x.label}</dt>

@@ -24,7 +24,7 @@ rows:
   - {id: T-105, Task: "Online ordering integration", Owner: "Sam S.", due: 4, fmt: "%a %b %d", Status: "in progress", Client: Example Coffee, Notes: "Sandbox keys received"}
   - {id: T-106, Task: "SEO metadata for 12 pages", Owner: "", due: 6, fmt: "%B %d", Status: "todo", Client: Example Coffee, Notes: "who's on this?"}
   - {id: T-107, Task: "Analytics + consent banner", Owner: "Tess", due: null, fmt: "", Status: "not started", Client: Example Coffee, Notes: "date TBD"}
-  - {id: T-108, Task: "Launch checklist + DNS cutover plan", Owner: "Pat", due: 9, fmt: "%d %b", Status: "todo", Client: Example Coffee, Notes: ""}
+  - {id: T-108, Task: "Launch checklist + DNS cutover plan", Owner: "Pat", due: 9, fmt: "moved to %d %b", Status: "todo", Client: Example Coffee, Notes: ""}
 
 threads:
   - id: th-client-status

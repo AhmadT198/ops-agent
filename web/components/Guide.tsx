@@ -11,7 +11,7 @@ import { useDrafts } from "./useDrafts";
 
 const LINGER_MS = 1300; // long enough to see what your click did before the next draft comes up
 
-/** What comes after a run, on the same page: decide the drafts one at a time, then see each one go out once.
+/** What comes after a run, on the same page: decide the drafts one at a time, then see what was sent.
  *  Give it the run's id as `key`, so a new run starts it afresh. */
 export function Guide({ run }: { run: RunSummary }) {
   const { items, rows, summary, error, busy, load, onChange, pending } = useDrafts();
@@ -81,15 +81,12 @@ function Sent({ runId, rejected, watch }: { runId: string; rejected: number; wat
   const items = outbox.data?.items.filter((o) => o.run_id === runId) ?? [];
   if (!items.length) return outbox.error ? <LoadError message={outbox.error} busy={outbox.busy} onRetry={load} /> : null;
   return (
-    <section className="card" data-testid="sent-once">
+    <section className="card" data-testid="sent">
       <div className="px-6 pt-6 sm:px-8 sm:pt-7">
-        <h2 className="heading">Sent once</h2>
-        <p className="text-muted mt-1.5">
-          Press Retry send on an email that has gone out: nothing is sent twice.
-          {rejected > 0 && ` ${rejected} rejected draft${rejected === 1 ? " was" : "s were"} not sent.`}
-        </p>
+        <h2 className="heading">{items.some((o) => o.state === "sent") ? "Sent" : "Sending"}</h2>
+        {rejected > 0 && <p className="text-muted mt-1.5">{rejected} rejected draft{rejected === 1 ? " was" : "s were"} not sent.</p>}
       </div>
-      <OutboxList items={items} load={load} />
+      <OutboxList items={items} load={load} simple />
     </section>
   );
 }

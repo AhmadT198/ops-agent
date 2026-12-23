@@ -1,15 +1,16 @@
 """Deterministic normalisation of messy tracker rows.
 
-Deciding *which* tasks are overdue is a fact, not a judgement, so it is never left to
-the LLM. The model only decides how to communicate about them.
+Deciding *which* tasks are overdue is a fact, not a judgement: due date before today, and not done.
+Code reads the dates, and never guesses. A date that isn't clear is unread, and a person is told.
+Where a cell holds a date that code can't settle on ("was Dec 18, now Dec 28"), a model may pick one
+of the dates written there (see tools.date_reader); it can't bring in one of its own.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
-
-import dateparser
+from datetime import date, timedelta
+from difflib import get_close_matches
 
 from opsagent.models import Person, Task, TrackerRow
 
@@ -91,7 +92,6 @@ def normalize_status(raw: str) -> str:
     return "unknown"
 
 
-_DURATION = re.compile(r"^(?:~|about |approx\.? |in )?\d+(?:\s*-\s*\d+)?\s*(?:h|hours?|d|days?|wks?|w|weeks?|months?|mo|sprints?)$")
 _SLASH = re.compile(r"^\s*(\d{1,2})[/.\-](\d{1,2})(?:[/.\-](\d{2,4}))?\s*$")
 
 
@@ -105,8 +105,9 @@ _PART_OF_DAY = re.compile(r"\s+(?:eod|cob|am|pm|morning|noon|midday|afternoon|ev
 def relative_due(raw: str, anchor: date) -> date | None:
     """A date written relative to the day it was typed ("EOW", "by Friday"), read from `anchor`.
     None if the text isn't relative. A bare or "next" weekday is the nearest one it can mean."""
-    s = " ".join(raw.lower().replace(".", " ").strip(" ?!~").split())
+    s = " ".join(_tidy(raw).replace(".", " ").split())
     s = _PART_OF_DAY.sub("", _LEAD.sub("", s))
+    s = re.sub(r"^(?:eod|cob|end of day) (?=\S)", "", s)  # "EOD Friday"
     if s in {"today", "tonight", "eod", "cob", "end of day", "now"}:
         return anchor
     if s in {"tomorrow", "tmrw", "tmr", "tmw"}:
@@ -137,58 +138,183 @@ def _month_end(d: date) -> date:
     return (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
-def parse_due(raw: str, as_of: date, date_order: str = "MDY", anchor: date | None = None) -> date | None:
-    """Parse a human-written date. Returns None if unparseable.
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+           "december")
+_MONTH_NO = {**{m: i for i, m in enumerate(_MONTHS, 1)}, **{m[:3]: i for i, m in enumerate(_MONTHS, 1)}, "sept": 9}
+_MON = "(?P<mon>" + "|".join(sorted(_MONTH_NO, key=len, reverse=True)) + r")\.?"
+_DAY = r"(?P<day>\d{1,2})(?:st|nd|rd|th)?"
+_NOTE = re.compile(r"\s*(?:\((?:tentative|tbc|confirmed|est|estimate|approx|firm|final|latest)\.?\)|[-–—] ?(?:tentative|tbc|confirmed|firm|final))$")
+_TIME = re.compile(r"[ t]+(?:at )?(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))(?:\s*(?:z|utc|[+-]\d{2}:?\d{2}))?$")
+_WEEKDAY = re.compile(r"^(" + "|".join(sorted(_WEEKDAYS, key=len, reverse=True)) + r")\b[.,]*\s+(?=\S)")
+_SHAPES = tuple(re.compile(p) for p in (
+    rf"(?P<year>\d{{4}})[-/. ]{_MON}[-/. ]{_DAY}",
+    rf"{_DAY}(?: of)?[-/. ]*{_MON}(?:,? ?(?P<year>\d{{4}})|[-/. ](?P<year4>\d{{4}})|[-/. ]'?(?P<yy>\d{{2}}))?",
+    rf"{_MON}[-/. ]*{_DAY}(?:,? ?(?P<year>(?:19|20)\d{{2}})|[-/. ](?P<year4>\d{{4}})|,? '(?P<yy>\d{{2}}))?",
+))
+_RANGES = tuple(re.compile(p) for p in (  # in one month; the last day is the deadline
+    rf"{_MON} ?(?P<first>\d{{1,2}})(?:st|nd|rd|th)? ?(?:-|–|to) ?{_DAY}(?:,? (?P<year>20\d{{2}}))?",
+    rf"(?P<first>\d{{1,2}})(?:st|nd|rd|th)? ?(?:-|–|to) ?{_DAY} ?{_MON}(?: (?P<year>20\d{{2}}))?",
+))
+_NUMERIC = re.compile(r"(\d{4})([-/.])(\d{1,2})\2(\d{1,2})|(20\d{2})(\d{2})(\d{2})")
+MAX_YEARS_AWAY = 5  # further off is a typing slip, not a deadline
+_NO_DATE = {"tbd", "tbc", "?", "n/a", "na", "none", "-", "–", "—"}
 
-    `as_of` supplies a missing year. `anchor` is the day relative words count from: the day the text
-    first appeared, when that is known. Counting from today instead would move the deadline along
-    with the calendar, and it would never be missed."""
-    s = raw.strip()
-    if not s or s.lower() in {"tbd", "tbc", "?", "n/a", "na", "-", "—", "asap?"}:
-        return None
+
+def _tidy(raw: str) -> str:
+    s = " ".join(raw.lower().split()).strip(" ?!~✅☑✔.,\ufe0f")
+    return _NOTE.sub("", s).strip(" ?!~")
+
+
+def no_date_given(raw: str) -> bool:
+    """Blank, or a way of saying there is no date yet. That is not the same as one that can't be read."""
+    return raw.strip().lower() in _NO_DATE | {""}
+
+
+def _make(year: int | None, month: int, day: int, as_of: date) -> date | None:
+    """None if there is no such day, or it is absurdly far off. Without a year, the nearest one."""
     try:
-        return date.fromisoformat(s)
+        d = date(year or as_of.year, month, day)
     except ValueError:
-        pass
-    low = s.lower().rstrip(".")
-    rel = relative_due(s, min(anchor or as_of, as_of))
+        if year or (month, day) != (2, 29):
+            return None
+        d = date(as_of.year, 2, 28)
+    d = d if year else _fix_year(d, as_of)
+    return d if abs(d.year - as_of.year) <= MAX_YEARS_AWAY else None
+
+
+def _slash(m: re.Match[str], as_of: date, date_order: str) -> date | None:
+    a, b, y = int(m.group(1)), int(m.group(2)), m.group(3)
+    if a > 12 >= b:
+        day, month = a, b  # can only be day first
+    elif b > 12 >= a or a == b:
+        month, day = a, b
+    elif date_order:
+        month, day = (a, b) if date_order == "MDY" else (b, a)
+    else:
+        return None  # "5/11", and nothing in the sheet says which way round it is written
+    return _make((int(y) + 2000 if len(y) == 2 else int(y)) if y else None, month, day, as_of)
+
+
+def parse_due(raw: str, as_of: date, date_order: str = "MDY", anchor: date | None = None) -> date | None:
+    """Parse a human-written date. Returns None unless the text clearly says one day: every number and
+    word in it has to be accounted for, so "18", "December" and "Dec 18 or 19" are not dates.
+
+    `as_of` supplies a missing year. `date_order` "" means the sheet doesn't show whether it writes
+    month or day first. `anchor` is the day relative words count from: the day the text first appeared,
+    when that is known. Counting from today instead would move the deadline along with the calendar,
+    and it would never be missed."""
+    if no_date_given(raw):
+        return None
+    rel = relative_due(raw, min(anchor or as_of, as_of))
     if rel is not None:
         return rel
-
-    m = _SLASH.match(s)
+    s = _TIME.sub("", _PART_OF_DAY.sub("", _LEAD.sub("", _tidy(raw)))).strip(" ,")
+    m = _WEEKDAY.match(s)
+    weekday = _WEEKDAYS[m.group(1)] if m else None
     if m:
-        a, b, y = int(m.group(1)), int(m.group(2)), m.group(3)
-        if a > 12 and b <= 12:
-            day, month = a, b  # unambiguous D/M
-        elif b > 12 and a <= 12:
-            month, day = a, b  # unambiguous M/D
-        else:
-            month, day = (a, b) if date_order == "MDY" else (b, a)
-        year = (int(y) + 2000 if len(y) == 2 else int(y)) if y else as_of.year
-        try:
-            d = date(year, month, day)
-        except ValueError:
-            return None
-        return _fix_year(d, as_of) if not y else d
+        s = s[m.end():]
+    d = _one_date(s, as_of, date_order)
+    if d and weekday is not None and d.weekday() != weekday:
+        return None  # "Mon Dec 18" when the 18th is a Friday: one of the two is wrong
+    return d
 
-    # "2 weeks" in a Due column is a length of time, not a date (a parser would read it as 2 weeks
-    # ago, or ahead, at a guess). Unreadable is the honest answer, and it reaches a person as a note.
-    if _DURATION.match(low):
-        return None
-    base = datetime.combine(as_of, datetime.min.time())
-    settings = {
-        "RELATIVE_BASE": base,
-        "DATE_ORDER": date_order,
-        "PREFER_DATES_FROM": "current_period",
-        "PREFER_DAY_OF_MONTH": "first",
-        "RETURN_AS_TIMEZONE_AWARE": False,
-    }
-    parsed = dateparser.parse(s, settings=settings, languages=["en"])
-    if parsed is None:
-        return None
-    d = parsed.date()
-    has_year = bool(re.search(r"\b(19|20)\d{2}\b", s))
-    return d if has_year else _fix_year(d, as_of)
+
+def _one_date(s: str, as_of: date, date_order: str) -> date | None:
+    if m := _NUMERIC.fullmatch(s):
+        y, mo, d = (m.group(1), m.group(3), m.group(4)) if m.group(1) else (m.group(5), m.group(6), m.group(7))
+        return _make(int(y), int(mo), int(d), as_of)
+    if m := _SLASH.match(s):
+        # "10.30" is as likely a time or a number as a date
+        return None if "." in s and not m.group(3) else _slash(m, as_of, date_order)
+    for shape in _SHAPES:
+        if m := shape.fullmatch(s):
+            g = m.groupdict()
+            year = g.get("year") or g.get("year4") or (f"20{g['yy']}" if g.get("yy") else None)
+            return _make(int(year) if year else None, _MONTH_NO[g["mon"]], int(g["day"]), as_of)
+    for span in _RANGES:
+        if m := span.fullmatch(s):
+            first, last = int(m["first"]), int(m["day"])
+            if not first < last or abs(2000 + last - as_of.year) <= 1:  # "Dec 18-26" may be a year
+                return None
+            return _make(int(m["year"]) if m["year"] else None, _MONTH_NO[m["mon"]], last, as_of)
+    return None
+
+
+_WRITTEN_NUMBERS = re.compile(r"(?P<iso>\d{4}-\d{1,2}-\d{1,2})|(?<![\d/])\d{1,2}/\d{1,2}(?:/\d{2,4})?(?![\d/])")
+_WRITTEN_WORDS = re.compile(
+    r"(?<![a-z])(?P<m1>[a-z]{3,})\.? ?(?P<d1>\d{1,2})(?:st|nd|rd|th)?(?![\d:])(?:,? (?P<y1>20\d{2}))?"
+    r"(?: ?(?P<sep>-|–|or|to|&) ?(?P<also>\d{1,2})(?:st|nd|rd|th)?(?![\d:/]| ?[a-z]))?|"
+    r"(?<![\d:])(?P<d2>\d{1,2})(?:st|nd|rd|th)?(?: of)?[ \-]?(?P<m2>[a-z]{3,})(?:,? (?P<y2>20\d{2}))?")
+_DAY_NAMES = "|".join(sorted(_WEEKDAYS, key=len, reverse=True))
+_DAY_BEFORE = re.compile(rf"\b({_DAY_NAMES})[.,]? ?$")
+# Left over once the dates are taken out, any of these means the text says more about time than its dates do.
+_TIME_LEFT = re.compile(
+    rf"\d|\b(?:{_DAY_NAMES}|{'|'.join(_MONTH_NO)}|q[1-4]|days?|weeks?|wks?|months?|mid|early|late|beginning|end|eod|eow|eom|cob|"
+    r"today|tonight|tomorrow|tmrw|yesterday|next|after|since|start\w*)\b")
+
+
+def _month_like(word: str) -> int | None:
+    """The month a word names, allowing for a slip: "Decmber", "Dce"."""
+    if word in _MONTH_NO:
+        return _MONTH_NO[word]
+    if len(word) == 3:
+        near = [m for m in _MONTHS if sorted(m[:3]) == sorted(word)]
+    else:
+        near = get_close_matches(word, _MONTHS, n=2, cutoff=0.85)
+    return _MONTH_NO[near[0]] if len(near) == 1 else None
+
+
+def dates_written(raw: str, as_of: date, date_order: str = "") -> list[date]:
+    """The dates a text mentions, for when it doesn't clearly say one. Empty unless they are all of them:
+    "Dec 18 → 28" or "Dec 18, now Friday" must not come back as just Dec 18, the date that no longer holds."""
+    text = " ".join(raw.lower().split())
+    found: list[date] = []
+    left = ""  # what is not part of a date
+    pos = 0
+
+    def take(start: int, days: list[date | None]) -> bool:
+        """Accept these dates, unless one doesn't exist or the weekday in front of it is another day's."""
+        nonlocal left
+        before = left + text[pos:start]
+        if m := _DAY_BEFORE.search(before):
+            if days[0] is None or days[0].weekday() != _WEEKDAYS[m.group(1)]:
+                return False
+            before = before[:m.start()]
+        found.extend(d for d in days if d)
+        left = before + "|"
+        return None not in days
+
+    while pos < len(text):
+        number, words = _WRITTEN_NUMBERS.search(text, pos), _WRITTEN_WORDS.search(text, pos)
+        # "from 12/18": the word branch would swallow the 12
+        if number and (not words or number.start() < words.end()):
+            if number["iso"]:
+                y, mo, d = map(int, number["iso"].split("-"))
+                day = _make(y, mo, d, as_of)
+            else:
+                pair = _SLASH.match(number.group())
+                day = _slash(pair, as_of, date_order) if pair else None
+            if not take(number.start(), [day]):
+                return []
+            pos = number.end()
+        elif words:
+            month = _month_like(words["m1"] or words["m2"])
+            if not month:  # "now 28 Dec": go on from the number, which may start a date of its own
+                stop = words.start("d1") if words["m1"] else words.end("d2")
+                left += text[pos:stop]
+                pos = stop
+                continue
+            if words["also"] and words["sep"] in "-–" and abs(2000 + int(words["also"]) - as_of.year) <= 1:
+                return []  # "Dec 18-26": the 26th, or 2026?
+            year = words["y1"] or words["y2"]
+            if not take(words.start(), [_make(int(year) if year else None, month, int(d), as_of)
+                                        for d in (words["d1"] or words["d2"], words["also"]) if d]):
+                return []
+            pos = words.end()
+        else:
+            break
+    left += text[pos:]
+    return [] if _TIME_LEFT.search(left) else sorted(set(found))
 
 
 def _fix_year(d: date, as_of: date) -> date:
@@ -249,7 +375,7 @@ def _match_person(fragment: str, people: list[Person]) -> list[Person]:
 
 def infer_date_order(rows: list[TrackerRow]) -> str:
     """Is this sheet written day first or month first? "25/11" can only be day first, and that tells
-    us how to read "5/11" in the same sheet. With no evidence, or as much for each, month first."""
+    us how to read "5/11" in the same sheet. With no evidence, or as much for each: "", nobody knows."""
     dmy = mdy = 0
     for r in rows:
         m = _SLASH.match(cell(r, "due"))
@@ -257,7 +383,7 @@ def infer_date_order(rows: list[TrackerRow]) -> str:
             a, b = int(m.group(1)), int(m.group(2))
             dmy += a > 12 >= b
             mdy += b > 12 >= a
-    return "DMY" if dmy > mdy else "MDY"
+    return "DMY" if dmy > mdy else "MDY" if mdy > dmy else ""
 
 
 def task_key(r: TrackerRow) -> str:
@@ -277,10 +403,11 @@ def due_texts(rows: list[TrackerRow], as_of: date) -> dict[str, str | None]:
 
 def normalize_rows(
     rows: list[TrackerRow], people: list[Person], as_of: date, date_order: str | None = None,
-    anchors: dict[str, date] | None = None,
+    anchors: dict[str, date] | None = None, picked: dict[str, date] | None = None,
 ) -> list[Task]:
-    """`anchors`: when each relative due date was first seen, by `task_key` (see workspace.due_anchors)."""
-    date_order = date_order or infer_date_order(rows)
+    """`anchors`: when each relative due date was first seen, by `task_key` (see workspace.due_anchors).
+    `picked`: due text -> the date a model picked in it, used only where code can't read the text."""
+    date_order = infer_date_order(rows) if date_order is None else date_order
     people = [p for p in people if p.name.strip()]
     tasks: list[Task] = []
     seen: set[str] = set()
@@ -304,6 +431,9 @@ def normalize_rows(
         owner = cands[0] if owner_status == "resolved" else None
         anchor = (anchors or {}).get(task_key(r)) if relative_due(due_raw, as_of) else None
         due = parse_due(due_raw, as_of, date_order, anchor)
+        by_ai = due is None and due_raw in (picked or {})
+        if by_ai:
+            due = (picked or {})[due_raw]
         notes = cell(r, "notes")
         # Rules hang on this (who may be written to, who must be asked), so a note can't decide it alone:
         # it may only say what a task is stuck on when the status already says that it is stuck.
@@ -326,6 +456,7 @@ def normalize_rows(
                 due_raw=due_raw,
                 due=due,
                 due_first_seen=anchor,
+                due_by_ai=by_ai,
                 status_raw=status_raw,
                 status=status,
                 waiting_on_client=waiting_on_client,

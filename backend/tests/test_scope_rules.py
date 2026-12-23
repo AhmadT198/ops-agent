@@ -9,7 +9,7 @@ from opsagent import db, runs, workspace
 from opsagent.graph import graph
 from opsagent.models import Context, EmailMessage, EmailThread, Person, TrackerRow
 from opsagent.tools import agent_tools as T
-from opsagent.tools.normalize import normalize_rows
+from opsagent.tools.normalize import dates_written, normalize_rows
 
 TODAY = date(2026, 11, 28)
 PEOPLE = [
@@ -136,6 +136,8 @@ def run(ws, monkeypatch, *turns):
         return AIMessage("" if calls else "Done.", tool_calls=calls), "m"
 
     monkeypatch.setattr(graph, "_next_message", scripted)
+    monkeypatch.setattr(graph.date_reader, "pick_dates", lambda texts, as_of, *_: (  # a model that reads the moved date
+        {t: dates_written(t, as_of)[0] for t in texts}, {"input_tokens": 0, "output_tokens": 0, "calls": 1}))
     rid = runs.create_run(ws, "replay")
     runs.execute_run(rid)
     return db.fetchall("SELECT * FROM proposals WHERE run_id=%s", (rid,)), nudges

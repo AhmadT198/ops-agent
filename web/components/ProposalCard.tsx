@@ -29,6 +29,7 @@ export function ProposalCard({
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState(false);
   const [crash, setCrash] = useState(false);
+  const [tryBreak, setTryBreak] = useState(false);
   const toast = useToast();
   const ids = useId();
   const editBtn = useRef<HTMLButtonElement>(null);
@@ -75,7 +76,7 @@ export function ProposalCard({
         !np.outbox
           ? "Saved. Sending is delayed and will start by itself."
           : crash
-            ? "Moved to the outbox. The worker will crash mid-send, then recover."
+            ? "The app will crash right after sending, then restart."
             : "Moved to the outbox.",
     );
   const reject = () =>
@@ -207,10 +208,13 @@ export function ProposalCard({
                   <button ref={rejectBtn} className="btn btn-ghost max-sm:flex-1" onClick={() => setMode("reject")} disabled={busy} data-testid="reject"><Icon name="x" size={16} /> Reject</button>
                 </>
               )}
-              {p.kind !== "task_note" && (
+              {p.kind !== "task_note" && !tryBreak && (
+                <button className="btn btn-quiet" onClick={() => setTryBreak(true)} data-testid="try-break">Try to break it</button>
+              )}
+              {p.kind !== "task_note" && tryBreak && (
                 <label className="basis-full mt-1 min-h-11 w-fit flex items-center gap-2.5 text-[15px] text-muted cursor-pointer select-none">
-                  <input type="checkbox" checked={crash} onChange={(e) => setCrash(e.target.checked)} className="w-5 h-5 accent-[var(--held)]" data-testid="simulate-crash" />
-                  Crash it mid-send, to test that it still goes out only once
+                  <input type="checkbox" checked={crash} onChange={(e) => setCrash(e.target.checked)} autoFocus className="w-5 h-5 shrink-0 accent-[var(--held)]" data-testid="simulate-crash" />
+                  Crash the app right after it sends this email
                 </label>
               )}
             </>

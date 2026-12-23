@@ -80,7 +80,8 @@ def main() -> None:
         **os.environ,
         "FAULT_CRASH_ONCE_FILE": str(crash_flag),
         "PUBLIC_BASE_URL": f"http://host.docker.internal:{PORT}",  # where QStash reaches *this* worker
-        "ENV": "dev", "TURNSTILE_SECRET_KEY": "", "DEMO_RUNS_PER_IP_PER_HOUR": "1000", "QUEUE_MODE": "qstash",
+        "ENV": "dev", "TURNSTILE_SECRET_KEY": "", "DEMO_RUNS_PER_IP_PER_HOUR": "1000",
+        "NEW_SANDBOXES_PER_IP_PER_HOUR": "1000", "QUEUE_MODE": "qstash",
     }
     cmd = [sys.executable, "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", str(PORT)]
 
@@ -93,7 +94,8 @@ def main() -> None:
     first_pid = proc.pid
     try:
         c = httpx.Client(base_url=BASE, timeout=120)
-        c.get("/api/demo/state")
+        r = c.get("/api/demo/state")
+        check(r.status_code == 200, f"no sandbox: {r.status_code} {r.text[:200]}")
         print("▶ Running the agent on the demo tracker…")
         with c.stream("POST", "/api/demo/runs", json={}) as r:
             for _ in r.iter_lines():

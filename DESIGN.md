@@ -22,6 +22,12 @@ glass panes in front.
   explains itself, and one key press works from the keyboard. The text approved is the text on screen when the press began.
   Only "Save & approve" is a normal click, because it follows an edit.
 
+- **Say a thing once, where it can be tried.** "Never sent twice" lives on the Outbox page, next to the button that tests it.
+  The home page only shows what was sent, to whom. The crash option hides behind "Try to break it".
+- **Phones get the short version first.** The tracker shows the late tasks with task, owner and due date; "Show all tasks"
+  opens the rest.
+- **Show how a date was read.** The reading sits under what was typed, says when AI read it, and says so when nobody could.
+
 ## Pieces
 
 | | |
@@ -30,4 +36,4 @@ glass panes in front.
 | Type | Onest, self-hosted (`web/app/fonts/`, SIL Open Font License) |
 | Corners | tags 7 px, buttons and fields 13 px, inner panels 16 px, panes 26 px |
 | Icons | Lucide (`web/components/Icon.tsx`, notice in `web/THIRD_PARTY_NOTICES.md`) |
-| Home page | `TodayView.tsx` (run), then `Guide.tsx` (decide one draft at a time, then "Sent once") |
+| Home page | `TodayView.tsx` (run), then `Guide.tsx` (decide one draft at a time, then "Sent") |

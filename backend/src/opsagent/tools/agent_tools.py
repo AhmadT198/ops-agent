@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
 
 from opsagent.models import Context, ProposalDraft, Task
-from opsagent.tools.normalize import overdue
+from opsagent.tools.normalize import no_date_given, overdue
 
 # ---- Tool argument schemas (these are what the model sees) -------------------------
 
@@ -120,6 +120,11 @@ def due_display(t: Task) -> str | None:
 ACTIVE = {"in_progress", "waiting", "blocked"}
 
 
+def unread_due(t: Task) -> bool:
+    """Something is written there, and nobody can say which day it means: the task could be late already."""
+    return t.status != "done" and t.due is None and not no_date_given(t.due_raw)
+
+
 def needs_attention(t: Task) -> list[str]:
     """Data problems that deserve a note: only where they block an overdue or active task."""
     if t.status == "done":
@@ -134,7 +139,7 @@ def needs_attention(t: Task) -> list[str]:
         out.append(f"overdue, owner {t.owner_raw!r} is not a known contact")
     if is_overdue and t.owner_status == "resolved" and not t.owner_email:
         out.append(f"overdue, owner {t.owner} has no email address")
-    if t.status in ACTIVE and t.due_raw.strip() and not t.due:
+    if unread_due(t) or (t.status in ACTIVE and t.due_raw.strip() and not t.due):
         out.append(f"due date unreadable: {t.due_raw!r}")
     if t.status in ACTIVE and not t.due_raw.strip():
         out.append("work has started but there is no due date")
@@ -153,6 +158,7 @@ def _task_brief(t: Task) -> dict[str, Any]:
         "due": t.due.isoformat() if t.due else None,
         "due_display": due_display(t),
         "due_as_written": t.due_raw,
+        **({"due_read_by": "AI, from several dates or a misspelt one"} if t.due_by_ai else {}),
         **({"due_counted_from": t.due_first_seen.strftime("%a %-d %b")} if t.due_first_seen else {}),
         "days_overdue": t.days_overdue,
         "status": t.status,
@@ -344,6 +350,10 @@ def validate_draft(
         )
     if claims:
         reason = f"Check before sending: {'; '.join(claims)}. {reason}"
+    by_ai = [t for i in task_ids if (t := task_index[i]).due_by_ai and t.due]
+    if by_ai:
+        read = ", ".join(f"“{t.due_raw}” as {due_display(t)} ({t.id})" for t in by_ai)
+        reason = f"Check the date: AI read {read}. {reason}"
     return ProposalDraft(
         kind=kind,  # type: ignore[arg-type]
         task_ids=task_ids,
