@@ -129,6 +129,53 @@ export function TodayView() {
   }, [arrived, land]);
   useTidyDates(!running && !!summary);
 
+  // While the agent works, keep its newest step on screen. Someone who scrolls away from it is left alone,
+  // until they scroll back to it.
+  const list = useRef<HTMLOListElement>(null);
+  const following = useRef(true);
+  useEffect(() => {
+    if (!running) return;
+    following.current = true;
+    let byHand = 0;
+    let up = false;
+    let finger = 0;
+    const hand = (e: Event) => {
+      byHand = performance.now();
+      if (e instanceof WheelEvent) up = e.deltaY < 0;
+      else if (e instanceof KeyboardEvent) up = ["ArrowUp", "PageUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey);
+      else if (e.type === "touchmove") {
+        const y = (e as TouchEvent).touches[0].clientY;
+        up = y > finger; // the page moves up as the finger moves down
+        finger = y;
+      } else {
+        up = false;
+        finger = (e as PointerEvent).clientY;
+      }
+      if (up && following.current) {
+        following.current = false; // at once: a step arriving now must not pull the page back
+        scrollTo({ top: scrollY, behavior: "instant" }); // and a glide under way stops here
+      }
+    };
+    const scrolled = () => {
+      const newest = list.current?.lastElementChild?.getBoundingClientRect();
+      // a flick keeps scrolling for a moment after the finger is gone
+      if (newest && performance.now() - byHand < 1000) following.current = !up && newest.top >= 0 && newest.bottom <= innerHeight;
+    };
+    const by = ["wheel", "touchmove", "keydown", "pointerdown"];
+    by.forEach((e) => addEventListener(e, hand, { passive: true }));
+    addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      by.forEach((e) => removeEventListener(e, hand));
+      removeEventListener("scroll", scrolled);
+    };
+  }, [running]);
+  useEffect(() => {
+    const newest = list.current?.lastElementChild;
+    if (!running || !following.current || !newest) return;
+    const below = newest.getBoundingClientRect().bottom + 96 - innerHeight; // room for the next step or two
+    if (below > 0) scrollBy({ top: below, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [steps, running]);
+
   async function run(recorded = false) {
     setRunning(true);
     setNotice(null);
@@ -217,11 +264,11 @@ export function TodayView() {
           <PauseDates />
         </div>
         <h1 className="mt-2 text-[clamp(2.2rem,4.7vw,3.6rem)] font-[650] tracking-[-0.04em] leading-[1.04]">
-          Every late task gets a draft. You decide what gets sent.
+          Hand the busywork to AI. Keep the final say.
         </h1>
         <p className="text-lg text-muted mt-5 max-w-[30em]">
-          The agent reads a messy project tracker and client emails, finds what&apos;s late and writes the follow-ups.
-          Nothing goes out without your click.
+          The agent reads your project tracker and client emails, spots what needs attention, and writes the updates and
+          follow-ups. Nothing goes out until you approve it.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-2">
           <button
@@ -250,7 +297,7 @@ export function TodayView() {
           {steps.length > 0 && (running || showSteps || !summary) && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden" data-testid="progress">
               <h2 className="label mt-7 mb-2.5">{running ? "What the agent is doing" : "What the agent did"}</h2>
-              <ol className="space-y-1.5">
+              <ol ref={list} className="space-y-1.5">
                 {steps.map((s) => (
                   <motion.li key={s.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="flex items-start gap-3">
                     <span className={`w-4 h-6 grid place-items-center shrink-0 ${s.done ? "text-good" : ""}`}>{s.done ? <Icon name="check" size={16} /> : <Spinner />}</span>
