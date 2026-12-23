@@ -10,19 +10,19 @@ def test_full_flow(demo_ws):
     s = runs.execute_run(run_id, "replay", "demo")
     assert s["status"] == "awaiting_approval" and s["drafted"] == 3
     props = {p["to_name"]: p for p in db.fetchall("SELECT * FROM proposals WHERE run_id=%s", (run_id,))}
-    assert set(props) == {"Priya Raman", "Marco Bellini", "Dana Whitfield"}
+    assert set(props) == {"Tess Tester", "Max Mockup", "Dana Demo"}
     covered = {t for p in props.values() for t in p["task_ids"]}
     assert {"T-101", "T-102", "T-103"} <= covered
 
     # nothing is sent before a human decides
     assert db.fetchone("SELECT COUNT(*) AS n FROM outbox WHERE workspace_id=%s", (demo_ws,))["n"] == 0
 
-    dana = props["Dana Whitfield"]
-    runs.decide(dana["id"], "approve", "Jordan", "web", body=dana["body_current"] + "\nP.S. Preview on Thursday.")
-    runs.decide(props["Marco Bellini"]["id"], "approve", "Jordan", "web")
+    dana = props["Dana Demo"]
+    runs.decide(dana["id"], "approve", "Pat", "web", body=dana["body_current"] + "\nP.S. Preview on Thursday.")
+    runs.decide(props["Max Mockup"]["id"], "approve", "Pat", "web")
     with pytest.raises(runs.DecisionError):
-        runs.decide(props["Marco Bellini"]["id"], "reject", "Sam", "slack")
-    runs.decide(props["Priya Raman"]["id"], "reject", "Jordan", "web", reason="Too formal, two lines max.")
+        runs.decide(props["Max Mockup"]["id"], "reject", "Sam", "slack")
+    runs.decide(props["Tess Tester"]["id"], "reject", "Pat", "web", reason="Too formal, two lines max.")
 
     s = runs.summary(run_id)
     assert (s["drafted"], s["approved"], s["rejected"], s["duplicates"], s["status"]) == (3, 2, 1, 0, "complete")

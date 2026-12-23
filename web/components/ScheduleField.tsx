@@ -43,7 +43,7 @@ export function ScheduleField({ value, saved, zone, hasTracker, onChange, classN
           <p className="text-sm text-muted">The agent checks your tracker and prepares drafts on its own. Nothing is sent until you approve it.</p>
         </div>
         <button type="button" role="switch" aria-checked={on} aria-label="Automatic run" onClick={() => set(on ? "" : last)}
-          className={`relative w-12 h-7 shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-[var(--faint)]/40"}`}>
+          className={`relative w-12 h-7 shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-faint"}`}>
           <span className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-5" : ""}`} />
         </button>
       </div>
@@ -73,7 +73,7 @@ export function ScheduleField({ value, saved, zone, hasTracker, onChange, classN
                           <button key={d} type="button" aria-pressed={picked} aria-label={DAY[d]} aria-disabled={only || undefined}
                             title={only ? "At least one day has to stay on" : DAY[d]}
                             onClick={() => !only && change({ days: picked ? s.days.filter((x) => x !== d) : [...s.days, d] })}
-                            className={`w-full sm:w-10 h-10 rounded-control text-sm font-medium transition-colors ${picked ? "bg-accent text-white" : "bg-surface-2 text-muted hover:text-text"}`}>
+                            className={`w-full sm:w-10 h-10 rounded-control text-sm font-medium transition-colors ${picked ? "bg-accent text-on-accent" : "bg-surface-2 text-muted hover:text-text"}`}>
                             {DAY[d].slice(0, 2)}
                           </button>
                         );

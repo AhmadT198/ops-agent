@@ -107,6 +107,7 @@ class Settings(BaseSettings):
     turnstile_secret_key: str = ""
     cron_secret: str = ""
     demo_runs_per_ip_per_hour: int = 5
+    new_sandboxes_per_ip_per_hour: int = 60  # far above a person; stops a script filling the database
     demo_recorded_runs_per_day: int = 200  # runs without the bot check, all visitors together
     daily_llm_request_budget: int = 400
 

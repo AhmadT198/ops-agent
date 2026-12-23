@@ -1,41 +1,64 @@
 @import "tailwindcss";
 
+/* Lagoon. Text sits on glass (--surface), never straight on the dates behind it. Every text colour below keeps
+   at least 5:1 on glass over any colour the background uses, and on --surface-2 on top of that. */
 :root {
-  --bg: #fbfbfd;
-  --surface: #ffffff;
-  --surface-2: #f5f5f7;
-  --line: #e8e8ed;
-  --text: #1d1d1f;
-  --muted: #58585d;
-  --faint: #6e6e73; /* lowest text tier; 4.6:1 on --surface-2 */
-  --accent: #0071e3;
-  --accent-soft: #e8f1fc;
-  --accent-text: #0060c0; /* accent for text on --accent-soft: 5.4:1 */
-  --good: #17753a; /* 5.7:1 on white */
-  --warn: #b25000;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.04);
-  /* one radius scale: tags < controls < inner panels < cards */
-  --r-tag: 6px;
-  --r-control: 8px;
-  --r-panel: 10px;
-  --r-card: 14px;
+  --bg: #a9d3cf;
+  --surface: rgb(247 255 253 / 0.86);
+  --surface-2: rgb(13 44 46 / 0.07); /* a tint on the glass, not another layer of glass */
+  --field: #ffffff;
+  --over: #f1fbf9;
+  --edge: rgb(255 255 255 / 0.7);
+  --line: rgb(44 75 77 / 0.26);
+  --text: #0d2c2e;
+  --muted: #2c4b4d;
+  --faint: #38585a;
+  --accent: #a8391d;
+  --on-accent: #ffffff;
+  --accent-soft: #ffc9b5; /* late rows and added words */
+  --accent-text: #8a2a10;
+  --ok: #8fd0a8;
+  --on-ok: #0b3521;
+  --held: #13623f;
+  --on-held: #ffffff;
+  --good: #13623f;
+  --warn: #7a3b00;
+  --date-soon: #336e73;
+  --date-late: #f08a6c;
+  --date-done: #f3e3c3;
+  --shadow: 0 24px 50px -24px rgb(13 44 46 / 0.35);
+  /* one radius scale: tags < controls < inner panels < panes */
+  --r-tag: 7px;
+  --r-control: 13px;
+  --r-panel: 16px;
+  --r-card: 26px;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0b0c;
-    --surface: #161617;
-    --surface-2: #1d1d1f;
-    --line: #2c2c2e;
-    --text: #f5f5f7;
-    --muted: #a1a1a6;
-    --faint: #8e8e93;
-    --accent: #2997ff;
-    --accent-soft: #10243a;
-    --accent-text: #2997ff;
-    --good: #34c759;
-    --warn: #ff9f0a;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.25);
+    --bg: #0d3036;
+    --surface: rgb(10 34 38 / 0.86);
+    --surface-2: rgb(236 248 246 / 0.07);
+    --field: #0a2226;
+    --over: #0c272b;
+    --edge: rgb(255 255 255 / 0.16);
+    --line: rgb(180 208 205 / 0.24);
+    --text: #ecf8f6;
+    --muted: #b4d0cd;
+    --faint: #a0bfbc;
+    --accent: #ff9a7a;
+    --on-accent: #2a0d05;
+    --accent-soft: #5a2a1e;
+    --accent-text: #ffb59d;
+    --held: #d5f5cf;
+    --on-held: #0b3521;
+    --good: #8fdcae;
+    --warn: #ffc67a;
+    --date-soon: #1f5c64;
+    --date-late: #c9694d;
+    --date-done: #8d8a6c;
+    --shadow: 0 24px 50px -24px rgb(0 0 0 / 0.6);
   }
 }
 
@@ -50,10 +73,13 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
+  --color-field: var(--field);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-on-ok: var(--on-ok);
   --color-good: var(--good);
   --color-warn: var(--warn);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-onest), system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius-tag: var(--r-tag);
   --radius-control: var(--r-control);
@@ -65,40 +91,84 @@ html {
   color-scheme: light dark; /* native pickers and lists follow the theme too */
   background: var(--bg);
   color: var(--text);
+  overscroll-behavior-y: none;
+  scroll-padding-top: 5rem; /* the menu must not cover what the keyboard moves to */
   -webkit-font-smoothing: antialiased;
 }
 
 body {
   font-family: var(--font-sans);
-  letter-spacing: -0.011em;
+  letter-spacing: -0.008em;
 }
 
+h1, h2, h3 { text-wrap: balance; }
+
 @layer components {
+  /* the glass. A pane inside a pane is only a tint: two blurs on top of each other cost a lot and show nothing. */
   .card {
     background: var(--surface);
-    border: 1px solid var(--line);
+    border: 1px solid var(--edge);
     border-radius: var(--r-card);
+    box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    backdrop-filter: blur(22px) saturate(1.25);
   }
+  /* the menu: page text scrolls under it, so it is nearly solid */
+  .card-over { background: color-mix(in srgb, var(--over) 96%, transparent); }
+  .panel {
+    background: var(--surface-2);
+    border-radius: var(--r-panel);
+  }
+
+  .title { font-size: clamp(2.1rem, 4.4vw, 3rem); font-weight: 650; letter-spacing: -0.038em; line-height: 1.06; }
+  .heading { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.028em; line-height: 1.15; }
+  .label { font-size: 0.875rem; font-weight: 550; color: var(--faint); }
 
   .btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
+    min-height: 44px;
     border-radius: var(--r-control);
-    padding: 0.55rem 1.1rem;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    transition: background 0.2s, color 0.2s, opacity 0.2s, transform 0.1s;
+    padding: 0.5rem 1.15rem;
+    font-size: 1rem;
+    font-weight: 600;
+    transition: background-color 0.15s, color 0.15s, opacity 0.2s, transform 0.16s var(--ease);
     white-space: nowrap;
   }
-  .btn:active { transform: scale(0.98); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-primary { background: var(--accent); color: white; }
-  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
-  .btn-ghost { color: var(--accent); }
-  .btn-ghost:hover:not(:disabled) { background: var(--accent-soft); }
-  .btn-quiet { color: var(--muted); }
-  .btn-quiet:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+  .btn-ghost { box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .btn-quiet { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+  .btn-ghost:hover:not(:disabled), .btn-quiet:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+
+  .btn-approve {
+    position: relative;
+    overflow: hidden;
+    min-width: 12rem;
+    min-height: 54px;
+    font-size: 1.0625rem;
+    background: var(--ok);
+    color: var(--on-ok);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .btn-approve .fill {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--held);
+    color: var(--on-held);
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 0.2s var(--ease);
+  }
+  .btn-approve[data-holding="true"] .fill { clip-path: inset(0); transition: clip-path 0.7s linear; }
 
   .chip {
     display: inline-flex;
@@ -106,19 +176,73 @@ body {
     gap: 0.35rem;
     border-radius: var(--r-tag);
     border: 1px solid var(--line);
-    padding: 0.05rem 0.4rem;
-    font-size: 0.75rem;
-    font-weight: 500;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 550;
     color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .field {
+    width: 100%;
+    background: var(--field);
+    border: 1.5px solid var(--line);
+    border-radius: var(--r-control);
+    padding: 0.6rem 0.95rem;
+    font-size: 1rem;
+  }
+
+  /* the drafts still waiting, peeking out behind the one being decided */
+  .stack { position: relative; }
+  .stack[data-behind="1"] { padding-top: 15px; }
+  .stack[data-behind="2"] { padding-top: 28px; }
+  .stack > i {
+    position: absolute;
+    inset-inline: 0;
+    height: 90px;
+    border-radius: var(--r-card);
+    background: var(--surface);
+    border: 1px solid var(--edge);
   }
 }
 
+/* The tracker's dates, huge, behind the glass: as people typed them, then in one format once the agent has read them. */
+.dates {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-size: clamp(78px, 13.2vh, 150px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+.dates > div { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 1vh; transition: opacity 0.9s ease; }
+.dates p { display: flex; width: max-content; }
+.dates b { font-weight: inherit; padding-right: 0.42em; }
+.dates .soon { color: var(--date-soon); }
+.dates .late { color: var(--date-late); }
+.dates .done { color: var(--date-done); }
+.dates-typed p { animation: drift linear infinite; }
+.dates-typed p.back { animation-direction: reverse; }
+.dates-tidy b { width: 4.1em; padding: 0; font-variant-numeric: tabular-nums; }
+.dates[data-tidy="true"] .dates-typed, .dates[data-tidy="false"] .dates-tidy { opacity: 0; }
+.dates[data-tidy="true"] .dates-typed p, .dates[data-paused="true"] .dates-typed p { animation-play-state: paused; }
+@keyframes drift { to { transform: translateX(-50%); } }
+
 .tabular { font-variant-numeric: tabular-nums; }
 
-ins.diff-add { background: var(--accent-soft); color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+ins.diff-add { background: var(--ok); color: var(--on-ok); text-decoration: none; border-radius: 4px; }
 del.diff-del { color: var(--faint); text-decoration: line-through; }
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-control); }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: var(--r-control); }
+
+@media (prefers-reduced-transparency: reduce) {
+  .card { background: linear-gradient(var(--surface), var(--surface)), var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -127,4 +251,5 @@ del.diff-del { color: var(--faint); text-decoration: line-through; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .dates-typed p { animation: none !important; }
 }

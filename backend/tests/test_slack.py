@@ -68,8 +68,8 @@ def test_edit_approve_updates_card_and_posts_diff(slack):
 def test_assignee_rule(slack):
     slack_app.job_run("C1", "U1")
     p = db.fetchone("SELECT * FROM proposals WHERE workspace_id=%s AND kind='followup_email' LIMIT 1", (slack_app.SLACK_WS,))
-    db.execute("UPDATE proposals SET assignee='Sam Okafor' WHERE id=%s", (p["id"],))
-    db.execute("UPDATE people SET slack_user_id='U_SAM' WHERE workspace_id=%s AND name='Sam Okafor'", (slack_app.SLACK_WS,))
+    db.execute("UPDATE proposals SET assignee='Sam Sample' WHERE id=%s", (p["id"],))
+    db.execute("UPDATE people SET slack_user_id='U_SAM' WHERE workspace_id=%s AND name='Sam Sample'", (slack_app.SLACK_WS,))
     p = db.fetchone("SELECT * FROM proposals WHERE id=%s", (p["id"],))
     assert slack_app.can_decide(p, "U_SAM")[0] is True
     assert slack_app.can_decide(p, "U_OTHER")[0] is False

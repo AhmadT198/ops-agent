@@ -41,6 +41,7 @@ export function Turnstile({ onToken, onProblem, onInteractive, skip }: {
       id = window.turnstile.render(el, {
         sitekey: SITE_KEY,
         appearance: "interaction-only",
+        size: el.clientWidth < 300 ? "compact" : "normal", // the normal box is 300 px wide, more than a small phone has
         callback: (t: string) => !gone && onToken(t),
         "expired-callback": () => !gone && onToken(null),
         "before-interactive-callback": () => !gone && onInteractive(true),

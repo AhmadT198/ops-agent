@@ -18,3 +18,5 @@ backend/evals/results.json
 backend/.dev-session-secret
 web/test-results/
 web/playwright-report/
+CLAUDE.local.md
+.claude/lessons.md

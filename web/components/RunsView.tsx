@@ -89,13 +89,13 @@ export function RunsView() {
   const events = (trace?.events ?? []).filter((e) => e.kind !== "tool_start");
 
   return (
-    <div className="grid lg:grid-cols-[240px_1fr] gap-10">
-      <aside>
-        <h1 className="text-2xl font-semibold tracking-tight">Runs</h1>
+    <div className="grid lg:grid-cols-[270px_1fr] gap-6 items-start">
+      <aside className="card p-5">
+        <h1 className="heading px-3 pt-1">Runs</h1>
         {error && <div className="mt-4"><LoadError message={error} busy={busy} onRetry={load} /></div>}
         <ul className="mt-4 space-y-1">
           {runs?.length === 0 && (
-            <li className="text-sm text-muted space-y-3">
+            <li className="text-muted space-y-3 px-3 pb-2">
               <p>No runs yet. Each run and its full trace will show up here.</p>
               <Link href="/" className="btn btn-primary">Go to today&apos;s run</Link>
             </li>
@@ -108,17 +108,17 @@ export function RunsView() {
                   setId(r.run_id);
                 }}
                 aria-current={id === r.run_id ? "true" : undefined}
-                className={`w-full text-left px-3 py-2 rounded-control text-sm transition-colors ${id === r.run_id ? "bg-surface-2" : "hover:bg-surface-2"}`}
+                className={`w-full text-left px-3 py-2 rounded-control text-[15px] transition-colors ${id === r.run_id ? "bg-surface-2" : "hover:bg-surface-2"}`}
               >
                 <div className="font-medium">{new Date(r.started_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {r.trigger}</div>
-                <div className="text-xs text-muted">{r.drafted} drafted · {r.approved} approved{r.rejected ? ` · ${r.rejected} rejected` : ""} · {r.status.replace("_", " ")}</div>
+                <div className="text-sm text-muted">{r.drafted} drafted · {r.approved} approved{r.rejected ? ` · ${r.rejected} rejected` : ""} · {r.status.replace("_", " ")}</div>
               </button>
             </li>
           ))}
         </ul>
       </aside>
 
-      <section className="space-y-8 min-w-0">
+      <section className="space-y-6 min-w-0">
         {problem && (
           <div className="card p-6" role="alert" data-testid="trace-problem">
             <p className="text-muted">{problem}</p>
@@ -129,9 +129,9 @@ export function RunsView() {
         )}
         {trace && <SummaryCard key={trace.summary.run_id + trace.summary.status} s={trace.summary} />}
         {trace && (
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight">Trace</h2>
-            <p className="text-sm text-muted mt-1">
+          <div className="card p-6 sm:p-8">
+            <h2 className="heading">Trace</h2>
+            <p className="text-muted mt-1">
               Every tool call, model decision and human approval in order. Click a row for its input and output.
               {" "}{trace.summary.llm_calls} model calls · {money(trace.summary.paid_cost_usd)} at paid rates.
             </p>
@@ -141,25 +141,25 @@ export function RunsView() {
                 const hasDetail = e.input != null || e.output != null;
                 return (
                   <li key={e.seq} className="ml-6 pb-5 relative" data-kind={e.kind}>
-                    <span className={`absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full ring-4 ring-bg ${st.dot}`} />
+                    <span className={`absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full ${st.dot}`} />
                     <button className="text-left w-full" onClick={() => hasDetail && setOpen(open === e.seq ? null : e.seq)}
                       aria-expanded={hasDetail ? open === e.seq : undefined} disabled={!hasDetail}>
-                      <div className="text-xs text-faint">
+                      <div className="text-sm text-faint">
                         {kindLabel(e)}
                         {e.kind !== "step" && e.name && <> · <span className="font-mono">{modelLabel(e.name)}</span></>}
                         {e.actor && <> · {e.actor}</>}
                         {e.duration_ms != null && <> · {e.duration_ms} ms</>}
                         {" · "}{new Date(e.created_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}
                       </div>
-                      <div className={`text-[15px] [overflow-wrap:anywhere] ${e.kind === "decision" ? "font-medium" : ""}`}>{describe(e)}</div>
+                      <div className={`[overflow-wrap:anywhere] ${e.kind === "decision" ? "font-medium" : ""}`}>{describe(e)}</div>
                     </button>
                     <AnimatePresence>
                       {open === e.seq && (
                         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                           className="overflow-hidden">
                           <div className="mt-3 grid md:grid-cols-2 gap-3">
-                            {e.input != null && <pre className="text-xs bg-surface-2 rounded-panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
-                            {e.output != null && <pre className="text-xs bg-surface-2 rounded-panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
+                            {e.input != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
+                            {e.output != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
                           </div>
                         </motion.div>
                       )}

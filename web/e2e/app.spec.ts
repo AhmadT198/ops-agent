@@ -1,7 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { localDay, nearbyDates } from "../lib/dates";
 import { daysText, nextDay, parse, toCron } from "../lib/schedule";
 
 const card = (page: Page, kind = "stakeholder_update") => page.getByTestId(`proposal-${kind}`).first();
+
+/** Approving is press-and-hold: the button fills in 0.7 s. */
+const HOLD = { delay: 900 };
 
 async function run(page: Page) {
   await page.goto("/");
@@ -43,17 +47,17 @@ test.beforeEach(({ page }) => cloudflare(page, "pass"));
 
 test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) => {
   await run(page);
-  await expect(page.getByText("days late")).toHaveCount(3); // the code marked the overdue rows
+  await expect(page.getByTestId("sheet").getByText("days late")).toHaveCount(3); // the code marked the overdue rows
   await page.goto("/approvals");
   await card(page).getByTestId("edit").click();
   const box = card(page).getByTestId("edit-box");
   await expect(box).toBeFocused();
   await box.fill((await box.inputValue()) + "\nP.S. Preview on Thursday.");
   await card(page).getByTestId("simulate-crash").check();
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(card(page)).toHaveAttribute("data-status", "sent", { timeout: 30_000 });
   const followups = page.getByTestId("proposal-followup_email");
-  await followups.nth(0).getByTestId("approve").click();
+  await followups.nth(0).getByTestId("approve").click(HOLD);
   await expect(followups.nth(0)).toHaveAttribute("data-status", "sent", { timeout: 30_000 });
   await followups.nth(1).getByTestId("reject").click();
   await followups.nth(1).getByTestId("reject-reason").fill("Two lines, please.");
@@ -72,7 +76,7 @@ test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) 
   await expect(page.getByTestId("skipped-safely")).toBeVisible();
 
   await page.goto("/runs");
-  await expect(page.getByTestId("trace")).toContainText("Demo visitor approved the client update to Dana Whitfield");
+  await expect(page.getByTestId("trace")).toContainText("Demo visitor approved the client update to Dana Demo");
   await expect(page.getByTestId("trace")).toContainText("marked sent without resending");
   await expect(page.getByText("replay:demo")).toHaveCount(0);
 });
@@ -86,7 +90,7 @@ test("a stale tab can't approve text it never showed", async ({ page, context })
   await other.getByRole("button", { name: "Save draft" }).click();
   await expect(card(other)).toContainText("Edited · v2");
 
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(page.getByText("This draft changed since you opened it")).toBeVisible();
   await expect(card(page)).toContainText("Edited · v2"); // reloaded, and still waiting
   await expect(card(page)).toHaveAttribute("data-status", "pending");
@@ -99,7 +103,7 @@ test("a draft decided in another tab loses its buttons", async ({ page, context 
   await card(other).getByTestId("reject").click();
   await other.getByTestId("confirm-reject").click();
   await expect(card(other)).toHaveAttribute("data-status", "rejected");
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(card(page)).toHaveAttribute("data-status", "rejected");
   await expect(card(page).getByTestId("approve")).toHaveCount(0);
 });
@@ -122,6 +126,135 @@ test("reset asks first when there is something to lose", async ({ page }) => {
   await page.getByTestId("confirm-reset").click();
   await expect(page.getByText("Demo reset")).toBeVisible();
   await expect(page.getByTestId("summary-card")).toHaveCount(0);
+});
+
+// ---- the guided demo on the home page ----
+
+test("the whole demo can be done on the home page, one draft at a time", async ({ page }) => {
+  await run(page);
+  const stack = page.getByTestId("stack");
+  const draft = stack.locator("article");
+  await expect(draft).toHaveCount(1);
+  const first = await draft.getByRole("heading").textContent();
+  await stack.getByTestId("simulate-crash").check();
+  await stack.getByTestId("approve").click(HOLD);
+  await expect(draft.getByRole("heading")).not.toHaveText(first!); // the next one comes up by itself
+  await expect(page.getByTestId("summary-card")).toContainText("2 of 3 drafts still to decide");
+  await expect(page.getByTestId("sent-once").getByTestId("outbox-item")).toHaveCount(1);
+  await stack.getByTestId("approve").click(HOLD);
+  await expect(page.getByTestId("summary-card")).toContainText("1 of 3 drafts still to decide");
+  await expect(draft).toHaveAttribute("data-status", "pending");
+  await stack.getByTestId("reject").click();
+  await stack.getByTestId("confirm-reject").click();
+  await expect(stack).toHaveCount(0);
+  await expect(page.getByTestId("summary-card")).toHaveAttribute("data-status", "complete");
+  const sent = page.getByTestId("sent-once");
+  await expect(sent).toContainText("1 rejected draft was not sent.");
+  await expect(sent.locator('[data-state="sent"]')).toHaveCount(2, { timeout: 30_000 });
+  await expect(sent.getByText("Recovered from crash")).toHaveCount(1);
+  await sent.getByTestId("retry-send").first().click();
+  await expect(sent.getByTestId("skipped-safely")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open trace" })).toBeVisible();
+
+  await page.getByTestId("run-now").click(); // a second run starts the guide afresh
+  await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
+  await expect(draft).toHaveAttribute("data-status", "pending");
+  await expect(sent).toHaveCount(0);
+});
+
+test("approving takes a full press: a tap or sliding off sends nothing, and the keyboard needs one press", async ({ page }) => {
+  await run(page);
+  const stack = page.getByTestId("stack");
+  const approve = stack.getByTestId("approve");
+  const decisions: unknown[] = [];
+  page.on("request", (r) => { if (r.url().endsWith("/decision")) decisions.push(r.postDataJSON()); });
+  await approve.click();
+  await expect(stack.getByText("Hold the button until it fills.")).toBeVisible();
+  await approve.hover();
+  await page.mouse.down();
+  await expect(approve).toHaveAttribute("data-holding", "true");
+  await page.mouse.move(5, 5, { steps: 5 });
+  await expect(approve).toHaveAttribute("data-holding", "false");
+  await page.waitForTimeout(1000);
+  await page.mouse.up();
+  expect(decisions).toEqual([]);
+  await approve.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("summary-card")).toContainText("2 of 3 drafts still to decide");
+  expect(decisions).toHaveLength(1);
+  await expect(stack.locator("article")).toHaveAttribute("data-status", "pending"); // the next draft
+  await expect(stack.locator("article")).toBeFocused(); // and the keyboard came along
+});
+
+for (const [name, width, height] of [["a computer", 1440, 900], ["a phone", 390, 844]] as const) {
+  test(`after a run on ${name} the page stops where the drafts begin`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await run(page);
+    await page.waitForTimeout(2500); // the steps fold away, then it scrolls
+    const [menu, top] = await page.evaluate(() => [
+      document.querySelector("header nav")!.getBoundingClientRect().bottom,
+      document.querySelector('[data-testid="summary-card"]')!.getBoundingClientRect().top,
+    ]);
+    expect(top).toBeGreaterThanOrEqual(menu); // not under the menu
+    expect(top).toBeLessThan(menu + 60);
+  });
+}
+
+test("the dates behind the page are never more than nine days away", async () => {
+  for (const day of ["2026-12-23", "2026-12-31", "2027-01-01", "2028-02-29", "2027-03-28", "2027-10-31"]) {
+    const [y, m, d] = day.split("-").map(Number);
+    const dates = nearbyDates(day);
+    expect(new Set(dates.map((x) => x.tidy)).size).toBe(dates.length);
+    for (const x of dates) {
+      const gaps = [y - 1, y, y + 1].map((year) => Math.round((Date.parse(`${x.tidy} ${year} 12:00 UTC`) - Date.UTC(y, m - 1, d, 12)) / 86_400_000));
+      const gap = gaps.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+      expect(Math.abs(gap), `${x.tidy} seen on ${day}`).toBeLessThanOrEqual(9);
+      if (x.kind === "late") expect(gap).toBeLessThan(0);
+      if (x.kind === "soon") expect(gap).toBeGreaterThan(0);
+    }
+  }
+  expect(localDay(new Date(2027, 0, 1, 0, 5))).toBe("2027-01-01");
+});
+
+test("the background counts from the visitor's day, moves on at midnight, and tidies up after a run", async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 11, 31, 23, 58) });
+  await page.goto("/");
+  const typed = page.locator(".dates-typed");
+  await expect(typed).toContainText("2027-12"); // late ones are still in the old year
+  await expect(page.locator(".dates-tidy")).toContainText("9 Jan");
+  await expect(page.locator(".dates-tidy")).not.toContainText("10 Jan");
+  await expect(page.getByTestId("dates")).toHaveAttribute("data-tidy", "false");
+  await page.clock.runFor(4 * 60_000);
+  await expect(page.locator(".dates-tidy")).toContainText("10 Jan");
+});
+
+test("the dates are tidied once the agent has read them, and the ops lead's page has none", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("dates")).toHaveAttribute("data-tidy", "false");
+  await run(page);
+  await expect(page.getByTestId("dates")).toHaveAttribute("data-tidy", "true");
+  await page.goto("/admin");
+  await expect(page.getByTestId("dates")).toHaveCount(0);
+});
+
+test("the drifting dates can be stopped, and the button goes once they stand still", async ({ page }) => {
+  await page.goto("/");
+  const left = () => page.locator(".dates-typed p").first().evaluate((el) => el.getBoundingClientRect().left);
+  const moved = async () => { const a = await left(); await page.waitForTimeout(600); return Math.abs((await left()) - a); };
+  const pause = page.getByTestId("pause-dates");
+  await expect(pause).toHaveText("Pause background");
+  expect(await moved()).toBeGreaterThan(1);
+  await pause.click();
+  await expect(pause).toHaveText("Play background");
+  await expect.poll(moved).toBe(0); // the frame in flight may still land
+  await pause.click();
+  expect(await moved()).toBeGreaterThan(1);
+  await run(page);
+  await expect(pause).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(page.getByTestId("run-now")).toBeVisible();
+  await expect(pause).toBeHidden();
 });
 
 // ---- when things fail ----
@@ -154,14 +287,14 @@ test("an approval the server saved but couldn't act on isn't shown as an error",
     const res = await r.fetch();
     await r.fulfill(json({ ...(await res.json()), status: "approved", outbox: null }));
   });
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(page.getByText("Sending is delayed and will start by itself")).toBeVisible();
 });
 
 test("a server error on approve is readable and leaves the draft as it was", async ({ page }) => {
   await approvals(page);
   await page.route("**/api/proposals/*/decision", (r) => r.fulfill({ status: 502, body: "<html>bad gateway</html>" }));
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(page.getByText("The server had a problem")).toBeVisible();
   await expect(card(page).getByTestId("approve")).toBeEnabled();
 });
@@ -179,7 +312,7 @@ test("text over the limit is counted and can't be submitted", async ({ page }) =
 test("a list of validation errors never shows as [object Object]", async ({ page }) => {
   await approvals(page);
   await page.route("**/api/proposals/*/decision", (r) => r.fulfill(json({ detail: [{ msg: "Too long" }, { msg: "Bad version" }] }, 422)));
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(page.getByText("Too long. Bad version")).toBeVisible();
 });
 
@@ -282,7 +415,7 @@ for (const width of [360, 768, 1024]) {
   test(`the tracker fits at ${width} px, with every column's content visible`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await run(page);
-    await expect(page.getByText("days late")).toHaveCount(3);
+    await expect(page.getByTestId("sheet").getByText("days late")).toHaveCount(3);
     const sheet = page.getByTestId("sheet");
     const spill = await sheet.evaluate((t) => {
       const box = t.parentElement!;
@@ -291,7 +424,7 @@ for (const width of [360, 768, 1024]) {
     });
     expect(spill).toEqual({ scroll: 0, out: 0 });
     const row = sheet.getByRole("row").filter({ hasText: "T-102" });
-    for (const text of ["Product photo retouching", "Marco (freelance)", "days late", "waiting", "Marco said Monday", "Follow-up → Marco"]) {
+    for (const text of ["Product photo retouching", "Max (freelance)", "days late", "waiting", "Max said Monday", "Follow-up → Max"]) {
       await expect(row.getByText(text, { exact: false }).first()).toBeVisible();
     }
   });
@@ -419,6 +552,23 @@ test("when Cloudflare needs a tick, the page says so, then confirms it and clear
   await expect(page.getByTestId("human-check")).toHaveCount(0);
 });
 
+for (const width of [320, 360, 390]) {
+  test(`Cloudflare's box fits at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.context().unroute("https://challenges.cloudflare.com/**");
+    // the real sizes: 300 x 65, and 150 x 140 for "compact"
+    await page.context().route("https://challenges.cloudflare.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: `
+      window.turnstile = { remove() {}, render(el, o) {
+        el.innerHTML = '<div id="cf-box" style="width:' + (o.size === "compact" ? 150 : 300) + 'px;height:65px"></div>';
+        setTimeout(() => o["before-interactive-callback"](), 20); return "w"; } };` }));
+    await page.goto("/");
+    const [box, pane] = await page.locator("#cf-box").evaluate((el) => [el, el.closest(".card")!].map((x) => x.getBoundingClientRect().toJSON()));
+    expect(box.left).toBeGreaterThanOrEqual(pane.left);
+    expect(box.right).toBeLessThanOrEqual(pane.right);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
 test("a slow check offers another try", async ({ page }) => {
   await cloudflare(page, "silent", "pass");
   await page.goto("/");
@@ -452,7 +602,7 @@ test("a visitor whose check fails can play the recorded run and use everything a
   await expect(runNow(page)).toBeDisabled(); // playing it doesn't count as passing the check
   await expect(trouble(page)).toBeVisible();
   await page.goto("/approvals");
-  await card(page).getByTestId("approve").click();
+  await card(page).getByTestId("approve").click(HOLD);
   await expect(card(page)).toHaveAttribute("data-status", "sent", { timeout: 30_000 });
 });
 
@@ -498,12 +648,12 @@ test("nothing can run before the visitor's sandbox exists, however slow the firs
 
 test("the admin page follows an approved email until it is sent, without a reload or losing what's being typed", async ({ page }) => {
   const mail = (state: string) => ({
-    idempotency_key: "k".padEnd(20, "0"), proposal_id: "p1", channel: "gmail", message_id: "<m>", to_email: "a@x.example", to_name: "Dana Whitfield",
+    idempotency_key: "k".padEnd(20, "0"), proposal_id: "p1", channel: "gmail", message_id: "<m>", to_email: "a@x.example", to_name: "Dana Demo",
     subject: "Where things stand", body: "b", state, attempts: state === "queued" ? 0 : 1, skipped_retries: 0, last_error: null,
     sent_at: state === "sent" ? new Date().toISOString() : null, created_at: new Date().toISOString(), kind: "stakeholder_update",
     run_id: "r1", deliveries: 0, reconciled: false,
   });
-  const draft = { id: "p1", run_id: "r1", kind: "stakeholder_update", task_ids: ["T-1"], to_name: "Dana Whitfield", to_email: "a@x.example",
+  const draft = { id: "p1", run_id: "r1", kind: "stakeholder_update", task_ids: ["T-1"], to_name: "Dana Demo", to_email: "a@x.example",
     subject: "Where things stand", body_original: "Hi", body_current: "Hi", reason: "Asked.", status: "pending", version: 1, edits: [], decision: null, outbox: null };
   // what the server says each time it is asked; null is a request that fails
   const later: (string | null)[] = ["queued", null, "sending", "sent"];
@@ -520,7 +670,12 @@ test("the admin page follows an approved email until it is sent, without a reloa
   await page.goto("/admin");
   const name = page.getByLabel("Agency name");
   await name.fill("Half-typed");
-  await page.getByRole("button", { name: "Approve" }).click();
+  const approve = page.getByTestId("admin-approve");
+  await approve.click(); // a stray click sends nothing: these are real emails
+  await expect(page.getByText("Hold the button until it fills.")).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(approved).toBe(false);
+  await approve.click(HOLD);
   const unsent = page.getByTestId("unsent");
   await expect(unsent).toContainText("Queued…");
   await expect(unsent).not.toContainText("attempt");
@@ -844,11 +999,11 @@ test("a note about a waiting client, which has no task, can be read and approved
   await page.route("**/api/demo/approvals", async (r) => {
     const items = await (await r.fetch()).json();
     return r.fulfill(json(items.map((p: Record<string, unknown>, i: number) => i ? p : { ...p, kind: "task_note", task_ids: [], to_name: "", to_email: null,
-      subject: "Note: Dana Whitfield is waiting for a reply", body_current: 'Dana asked:\n\n- "Where are we?"' })));
+      subject: "Note: Dana Demo is waiting for a reply", body_current: 'Dana asked:\n\n- "Where are we?"' })));
   });
   await page.reload();
   const note = page.getByTestId("proposal-task_note");
-  await expect(note).toContainText("Dana Whitfield is waiting for a reply");
+  await expect(note).toContainText("Dana Demo is waiting for a reply");
   await expect(note.getByRole("button", { name: "Show evidence" })).toHaveCount(0); // there is none to show
   await expect(note.getByTestId("approve")).toBeEnabled();
 });

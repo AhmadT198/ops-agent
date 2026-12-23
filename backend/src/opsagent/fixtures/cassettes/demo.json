@@ -2,7 +2,7 @@
  "meta": {
   "fixture": "demo",
   "model": "gemini-3.5-flash-lite",
-  "recorded": "2026-11-28"
+  "recorded": "2026-11-28", "edited": "2026-12-23: only the names of people and companies"
  },
  "messages": [
   {
@@ -92,13 +92,13 @@
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Priya Raman",
-       "reason": "Task T-101 is overdue since {{-5|%a %-d %b}} and requires a follow-up with Priya Raman citing the thread \"Hero copy draft\".",
+       "to_name": "Tess Tester",
+       "reason": "Task T-101 is overdue since {{-5|%a %-d %b}} and requires a follow-up with Tess Tester citing the thread \"Hero copy draft\".",
        "task_ids": [
         "T-101"
        ],
        "subject": "Status update: Homepage hero copy (v2)",
-       "body": "Hi Priya,\n\nCould you provide a status update and a new realistic date for Homepage hero copy (v2), which was originally due on {{-5|%a %-d %b}}?\n\nThanks,\nJordan Lee"
+       "body": "Hi Tess,\n\nCould you provide a status update and a new realistic date for Homepage hero copy (v2), which was originally due on {{-5|%a %-d %b}}?\n\nThanks,\nPat Placeholder"
       },
       "id": "call_8189559094523585746",
       "type": "tool_call"
@@ -134,10 +134,10 @@
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Marco Bellini",
-       "body": "Hi Marco,\n\nCould you provide a status update and a new realistic date for Product photo retouching \u2014 24 shots, which was originally due on {{-3|%a %-d %b}}?\n\nThanks,\nJordan Lee",
+       "to_name": "Max Mockup",
+       "body": "Hi Max,\n\nCould you provide a status update and a new realistic date for Product photo retouching \u2014 24 shots, which was originally due on {{-3|%a %-d %b}}?\n\nThanks,\nPat Placeholder",
        "subject": "Status update: Product photo retouching \u2014 24 shots",
-       "reason": "Task T-102 is overdue since {{-3|%a %-d %b}} and requires a follow-up with Marco Bellini citing the thread \"Retouching batch for Fernhill\".",
+       "reason": "Task T-102 is overdue since {{-3|%a %-d %b}} and requires a follow-up with Max Mockup citing the thread \"Retouching batch for Example Coffee\".",
        "task_ids": [
         "T-102"
        ]
@@ -216,9 +216,9 @@
      {
       "name": "draft_stakeholder_update",
       "args": {
-       "reason": "Dana Whitfield asked for a status update in \"Re: Relaunch timeline\", and tasks T-101, T-102, and T-103 are overdue and affect her project.",
-       "to_name": "Dana Whitfield",
-       "body": "Hi Dana,\n\nThanks for reaching out about the relaunch. The main navigation build is done. However, three tasks are late: Homepage hero copy (v2) due {{-5|%a %-d %b}}, Product photo retouching \u2014 24 shots due {{-3|%a %-d %b}}, and Menu page content sign-off due {{-2|%a %-d %b}}. We are waiting on prices and allergen info for the menu page. Looking ahead, online ordering integration is due {{4|%a %-d %b}}, SEO metadata for 12 pages is due {{6|%a %-d %b}}, and the launch checklist is due {{9|%a %-d %b}}.\n\nThanks,\nJordan Lee",
+       "reason": "Dana Demo asked for a status update in \"Re: Relaunch timeline\", and tasks T-101, T-102, and T-103 are overdue and affect their project.",
+       "to_name": "Dana Demo",
+       "body": "Hi Dana,\n\nThanks for reaching out about the relaunch. The main navigation build is done. However, three tasks are late: Homepage hero copy (v2) due {{-5|%a %-d %b}}, Product photo retouching \u2014 24 shots due {{-3|%a %-d %b}}, and Menu page content sign-off due {{-2|%a %-d %b}}. We are waiting on prices and allergen info for the menu page. Looking ahead, online ordering integration is due {{4|%a %-d %b}}, SEO metadata for 12 pages is due {{6|%a %-d %b}}, and the launch checklist is due {{9|%a %-d %b}}.\n\nThanks,\nPat Placeholder",
        "subject": "Re: Relaunch timeline",
        "task_ids": [
         "T-101",
@@ -250,7 +250,7 @@
     "content": [
      {
       "type": "text",
-      "text": "I have drafted follow-up emails for Priya and Marco regarding their overdue tasks, and a status update reply for Dana covering all relevant tasks and upcoming deadlines.",
+      "text": "I have drafted follow-up emails for Tess and Max regarding their overdue tasks, and a status update reply for Dana covering all relevant tasks and upcoming deadlines.",
       "extras": {
        "signature": "EpYBCpMBAVjVB3s+E6nIw3HIaZVLLCrQuJFDwZoVC9tDQEGftKQpB6sVLvfaLYHtlFsZ8FW5gvkoEkWc4GHkR5Yp/h7p7MxrbkIY+fCwiEH2+r3Yi1F4Wu/MYhdCfHC6LCaONfgecqRoLNSjqImM9+rQls0MPKzv9sI7Z/4Z1/Nfg0uGLCH8SfRnM9XrXkZdQ6jL4LwvVbof"
       }

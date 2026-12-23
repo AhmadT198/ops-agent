@@ -209,11 +209,11 @@ async function main() {
     const dana = page.getByTestId("proposal-stakeholder_update");
     await moveTo(dana.getByTestId("approve"));
     await page.locator('[data-testid="proposal-stakeholder_update"][data-status="sent"], [data-testid="proposal-stakeholder_update"][data-status="approved"]').waitFor();
-    const marco = page.getByTestId("proposal-followup_email").filter({ hasText: "Marco" });
+    const marco = page.getByTestId("proposal-followup_email").filter({ hasText: "Max" });
     await moveTo(marco.getByTestId("simulate-crash"));
     await moveTo(marco.getByTestId("approve"));
     await sleep(700);
-    const priya = page.getByTestId("proposal-followup_email").filter({ hasText: "Priya" });
+    const priya = page.getByTestId("proposal-followup_email").filter({ hasText: "Tess" });
     await moveTo(priya.getByTestId("reject"));
     await priya.getByTestId("reject-reason").waitFor();
     await page.keyboard.type("Too formal for a teammate. Two friendly lines max.", { delay: 22 });
@@ -224,7 +224,7 @@ async function main() {
   await scene("outbox", async () => {
     await moveTo(page.getByRole("link", { name: "Outbox" }));
     await page.waitForURL("**/outbox");
-    const marco = page.getByTestId("outbox-item").filter({ hasText: "Marco" });
+    const marco = page.getByTestId("outbox-item").filter({ hasText: "Max" });
     await page.getByText("Recovered from crash").waitFor({ timeout: 45_000 });
     await sleep(2500);
     await moveTo(marco.getByTestId("retry-send"));

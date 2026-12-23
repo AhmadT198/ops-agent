@@ -113,10 +113,10 @@ def test_a_status_that_points_at_the_client_counts(row):
 # ---- the same rules in a run ----
 
 CALLS = {
-    "update": ("draft_stakeholder_update", "Dana Whitfield", ["T-101", "T-102", "T-103"],
+    "update": ("draft_stakeholder_update", "Dana Demo", ["T-101", "T-102", "T-103"],
                "The hero copy and the photos are late, and the menu page waits on your prices. I'm asking for new dates."),
-    "priya": ("draft_followup_email", "Priya Raman", ["T-101"], "The hero copy is late. When can you finish it?"),
-    "marco": ("draft_followup_email", "Marco Bellini", ["T-102"], "The photos are late. When can you send them?"),
+    "tess": ("draft_followup_email", "Tess Tester", ["T-101"], "The hero copy is late. When can you finish it?"),
+    "max": ("draft_followup_email", "Max Mockup", ["T-102"], "The photos are late. When can you send them?"),
 }
 
 
@@ -145,20 +145,20 @@ def kinds(props):
     return sorted((p["kind"], p["to_name"].split(" ")[0]) for p in props)
 
 
-ALL = [("followup_email", "Marco"), ("followup_email", "Priya"), ("stakeholder_update", "Dana")]
+ALL = [("followup_email", "Max"), ("followup_email", "Tess"), ("stakeholder_update", "Dana")]
 
 
 def test_telling_the_client_does_not_replace_asking_the_owner(demo_ws, monkeypatch):
-    props, (nudge,) = run(demo_ws, monkeypatch, ["update"], [], ["priya", "marco"])
+    props, (nudge,) = run(demo_ws, monkeypatch, ["update"], [], ["tess", "max"])
     assert kinds(props) == ALL
-    assert "T-101 (Priya Raman)" in nudge and "T-102 (Marco Bellini)" in nudge
+    assert "T-101 (Tess Tester)" in nudge and "T-102 (Max Mockup)" in nudge
     assert "T-103" not in nudge  # the client's own move
 
 
 def test_only_the_owner_still_missing_is_named(demo_ws, monkeypatch):
-    props, (nudge,) = run(demo_ws, monkeypatch, ["update", "priya"], [], ["marco"])
+    props, (nudge,) = run(demo_ws, monkeypatch, ["update", "tess"], [], ["max"])
     assert kinds(props) == ALL
-    assert "Marco" in nudge and "Priya" not in nudge
+    assert "Max" in nudge and "Tess" not in nudge
 
 
 def test_a_model_that_never_asks_the_owner_leaves_a_note_for_a_person(demo_ws, monkeypatch):
@@ -166,11 +166,11 @@ def test_a_model_that_never_asks_the_owner_leaves_a_note_for_a_person(demo_ws, m
     assert len(nudges) == graph.MAX_NUDGES  # it stops nudging
     notes = {p["task_ids"][0]: p["body_current"] for p in props if p["kind"] == "task_note"}
     assert set(notes) == {"T-101", "T-102"}
-    assert "Priya Raman hasn't been asked" in notes["T-101"] and "could not draft" not in notes["T-101"]
+    assert "Tess Tester hasn't been asked" in notes["T-101"] and "could not draft" not in notes["T-101"]
 
 
 def test_asking_owners_first_needs_no_nudge(demo_ws, monkeypatch):
-    props, nudges = run(demo_ws, monkeypatch, ["priya", "marco", "update"])
+    props, nudges = run(demo_ws, monkeypatch, ["tess", "max", "update"])
     assert kinds(props) == ALL and nudges == []
 
 

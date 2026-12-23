@@ -17,13 +17,18 @@ the worker crashes mid-send.
 
 1. Open the demo and click **Run now**. Watch the agent read the tracker, find the 3
    overdue tasks and draft.
-2. **Approvals:** a client update and two follow-ups, each with *why* it was drafted.
-   **Edit** one (tracked changes), **Approve** two, **Reject** one with a reason.
-   Tick *Simulate worker crash mid-send* before approving to see the recovery.
-3. **Outbox:** each approved email shows `Delivered once`. Click **Retry send** and you get
-   *"Already sent, skipped safely"*.
-4. **Runs & trace:** every tool call with its input and output, every model decision,
-   and who approved what. The run ends on **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
+2. **Decide:** the drafts come up on the same page, one at a time: a client update and two
+   follow-ups, each with *why* it was drafted. **Edit** one (tracked changes), **hold to approve** two,
+   **Reject** one with a reason. Approving sends an email, so the button has to be held for a moment;
+   from the keyboard, one press is enough.
+   Tick *Crash it mid-send* before approving to see the recovery.
+3. **Sent once:** each approved email shows `Delivered once`. Click **Retry send** and you get
+   *"Already sent, skipped safely"*. The run ends on **3 drafted · 2 approved · 1 rejected · 0 duplicates**, and the cost.
+4. **Open trace:** every tool call with its input and output, every model decision,
+   and who approved what. **Approvals**, **Outbox** and **Runs & trace** are also pages of their own.
+
+The people and companies in the demo are made up, and their names say so (Tess Tester, Max Mockup).
+The video was recorded before the current design, so it shows the earlier look and names.
 
 | Approvals with tracked changes | Outbox: exactly once | Trace |
 |---|---|---|
@@ -84,7 +89,7 @@ flowchart LR
   known contacts, follow-ups go only to the task's owner, client updates only to
   clients. Nothing in the agent can send.
 - **Facts are code, judgement is the model.** Messy dates (`25/11/2026`, `Nov 23`, `EOW`,
-  `Dec 28` read in January), statuses (`Done ✅`) and owners (`Marco (freelance)`,
+  `Dec 28` read in January), statuses (`Done ✅`) and owners (`Max (freelance)`,
   `Client - Dana`) are normalised deterministically. The model decides who to write to
   and what to say.
 - **Exactly-once sends.** Each approved draft has an idempotency key and a deterministic
@@ -139,12 +144,12 @@ flowchart LR
 | Injected instructions are ignored | Eval scenarios 20–21 |
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
-| Failures are visible and recover | `tests/test_failures.py`, and 98 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 109 browser tests on the real stack |
 
 ```text
 $ make kill-test
 ▶ Running the agent on the demo tracker…
-✓ 3 drafts. Approving the stakeholder_update to Dana Whitfield
+✓ 3 drafts. Approving the stakeholder_update to Dana Demo
 💥 worker (pid 177069) exited with code 1 after the provider accepted the email
 ↻ worker restarted (pid 177150); waiting for QStash to retry…
 ✓ outbox: sent · deliveries: 1 · attempts: 1 · duplicates: 0
@@ -220,7 +225,8 @@ make api                          # terminal 1: http://localhost:8000
 make test                         # terminal 3: unit + integration tests (ignore .env, local services only)
 make evals-replay                 # 25 scenarios, recorded
 make kill-test                    # the duplicate-send proof
-make e2e                          # browser tests (terminals 1 and 2 running)
+make e2e                          # browser tests (terminals 1 and 2 running; first set both
+                                  # ..._PER_IP_PER_HOUR limits in .env to 1000)
 make evals                        # 25 scenarios, live model (needs a key)
 ```
 
@@ -271,5 +277,5 @@ per-IP limit plus a daily ceiling for everyone together.
 - **Add a tool:** add the schema in `tools/agent_tools.py`, handle it in `graph.tools`,
   and add an eval scenario for it.
 - **Where things live:** `backend/src/opsagent/graph/` (agent), `outbox/` (exactly-once),
-  `slack/`, `connectors/`, `evals/`; `web/components/` (UI).
+  `slack/`, `connectors/`, `evals/`; `web/components/` (UI; the look is described in `DESIGN.md`).
 - **Out of scope by design:** autonomous sending, multi-tenant SaaS and billing, voice, mobile.
