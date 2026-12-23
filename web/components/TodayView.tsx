@@ -35,6 +35,19 @@ function lateness(dueIso: string, todayIso: string) {
   return `${date} · ${days} day${days === 1 ? "" : "s"} late`;
 }
 
+/** task id -> how the tracker's due date was read, from the run's trace */
+type DateRead = { id: string; due: string | null; by: "code" | "ai" | null; check: boolean };
+
+function datesFrom(events: TraceEvent[]): Map<string, DateRead> {
+  const e = events.find((x) => x.name === "read_tracker" && x.kind === "tool_end");
+  const out = e?.output as { dates?: DateRead[] } | null;
+  return new Map((out?.dates ?? []).map((d) => [d.id, d]));
+}
+
+const plainDate = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+const PHONE_COLUMNS = ["Task", "Owner", "Due"]; // until "Show all tasks"
+
 export function TodayView() {
   const [state, setState] = useState<DemoState | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -42,6 +55,8 @@ export function TodayView() {
   const [summary, setSummary] = useState<RunSummary | null>(null);
   const [overdue, setOverdue] = useState<Overdue>(new Map());
   const [drafted, setDrafted] = useState<Record<string, string[]>>({}); // task id -> what the agent drafted for it
+  const [dates, setDates] = useState<Map<string, DateRead>>(new Map());
+  const [allTasks, setAllTasks] = useState(false); // phones start with a short list
   const [notice, setNotice] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [humanOk, setHumanOk] = useState(false); // passed the check already (remembered for an hour)
@@ -62,6 +77,7 @@ export function TodayView() {
   const annotate = useCallback(async (runId: string) => {
     const [t, r] = await Promise.all([api.trace(runId), api.run(runId)]);
     setOverdue(overdueFrom(t.events));
+    setDates(datesFrom(t.events));
     const byTask: Record<string, string[]> = {};
     for (const p of r.proposals) {
       for (const id of p.task_ids) (byTask[id] ??= []).push(`${KIND_LABEL[p.kind]} → ${p.to_name || "ops lead"}`);
@@ -125,7 +141,7 @@ export function TodayView() {
           started = true;
           setSteps([]);
           setSummary(null);
-          setOverdue(new Map());
+          setOverdue(new Map()); setDates(new Map());
           setDrafted({});
         }
         if (e.type === "done" || e.type === "error") ended = true;
@@ -139,7 +155,7 @@ export function TodayView() {
           // a fallback to the recorded run starts its steps over
           setNotice(e.message);
           setSteps([]);
-          setOverdue(new Map());
+          setOverdue(new Map()); setDates(new Map());
           setDrafted({});
         }
         else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
@@ -178,7 +194,7 @@ export function TodayView() {
     setSteps([]);
     setSummary(null);
     setNotice(null);
-    setOverdue(new Map());
+    setOverdue(new Map()); setDates(new Map());
     setDrafted({});
     await load();
     toast({ title: "Demo reset", detail: "Fresh sample data, empty outbox.", tone: "neutral" });
@@ -189,6 +205,8 @@ export function TodayView() {
   // sandbox, and its drafts would be in the one the browser doesn't keep.
   const noSandbox = !state;
   const annotated = !running && Object.keys(drafted).length > 0;
+  // on a phone: the tasks that are late or whose date someone has to check, or the first three before a run has found any
+  const brief = (id: string, i: number) => (overdue.size ? overdue.has(id) || !!dates.get(id)?.check : i < 3);
   const today = state ? new Date(state.today + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";
 
   return (
@@ -271,11 +289,10 @@ export function TodayView() {
         <section className="card px-3 py-6 sm:px-6 sm:py-8">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-3">
             <h2 className="heading">The tracker it reads</h2>
-            <span className="text-muted">{state.sheet.project} · sample data</span>
+            <span className="text-muted">{state.sheet.project}</span>
           </div>
           <p className="text-muted mt-2 mb-4 px-3 max-w-[75ch]">
-            Built-in sample data. In real use, this is your Google Sheet. Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
-            &ldquo;Max (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
+            Sample data, messy on purpose. Late = the due date has passed and it isn&apos;t done.
           </p>
           <div className="overflow-x-auto">
             <table role="table" className="w-full text-[15px] block lg:table" data-testid="sheet">
@@ -288,10 +305,10 @@ export function TodayView() {
                 </tr>
               </thead>
               <tbody role="rowgroup" className="block lg:table-row-group">
-                {state.sheet.rows.map((r) => (
-                  <tr key={r.ID} role="row" className={`block lg:table-row px-3 py-3 lg:p-0 border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
+                {state.sheet.rows.map((r, i) => (
+                  <tr key={r.ID} role="row" className={`${allTasks || brief(r.ID, i) ? "block" : "hidden"} lg:table-row px-3 py-3 lg:p-0 border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
                     {state.sheet.columns.map((c) => (
-                      <td key={c} role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top ${!r[c] ? "hidden lg:table-cell" : ""} ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
+                      <td key={c} role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top ${!r[c] || !(allTasks || PHONE_COLUMNS.includes(c)) ? "max-lg:hidden" : ""} ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
                         <span className="lg:hidden w-16 shrink-0 text-faint font-normal" aria-hidden>{c}</span>
                         <div className="min-w-0">
                         {r[c] || <span className="text-faint">—</span>}
@@ -300,11 +317,19 @@ export function TodayView() {
                             {lateness(overdue.get(r.ID)!, state.today)}
                           </div>
                         )}
+                        {c === "Due" && !overdue.has(r.ID) && r[c] && dates.get(r.ID)?.due && (
+                          <div className="text-sm text-faint mt-1" data-testid="date-read">
+                            {plainDate(dates.get(r.ID)!.due!)}{dates.get(r.ID)!.by === "ai" && " · read by AI"}
+                          </div>
+                        )}
+                        {c === "Due" && dates.get(r.ID)?.check && (
+                          <div className="text-sm font-semibold text-accent-text mt-1" data-testid="date-check">Can&apos;t read this date. Please check it.</div>
+                        )}
                         </div>
                       </td>
                     ))}
                     {annotated && (
-                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top xl:whitespace-nowrap ${!drafted[r.ID] ? "hidden lg:table-cell" : ""}`}>
+                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top xl:whitespace-nowrap ${!drafted[r.ID] || !allTasks ? "max-lg:hidden" : ""}`}>
                         <span className="lg:hidden w-16 shrink-0 text-accent-text" aria-hidden>Drafted</span>
                         <div>
                         {(drafted[r.ID] ?? []).map((d) => <div key={d}>{d}</div>)}
@@ -317,6 +342,9 @@ export function TodayView() {
               </tbody>
             </table>
           </div>
+          <button className="btn btn-quiet mt-3 lg:hidden" onClick={() => setAllTasks((v) => !v)} aria-expanded={allTasks} data-testid="all-tasks">
+            {allTasks ? "Show fewer tasks" : `Show all ${state.sheet.rows.length} tasks`}
+          </button>
           <button className="btn btn-quiet mt-3 max-w-full whitespace-normal" onClick={() => setShowThreads((v) => !v)} aria-expanded={showThreads}>
             {showThreads ? "Hide" : "Show"} {state.sheet.threads.length} email threads the agent reads
           </button>

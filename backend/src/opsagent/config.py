@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     llm_free_tier: bool = True
     llm_timeout_s: float = 40  # per model call; prod sets 20 so a stuck model hands over sooner
     llm_max_retries: int = 1
+    # Let a model pick the deadline where a cell holds more than one date ("was Dec 18, now Dec 28").
+    # Off, or no answer: such a date stays unread and goes to a person.
+    ai_date_reading: bool = True
+    # Only models that passed `python -m evals.date_reading` (no wrong date, several runs in a row).
+    date_reading_chain: str = "google_genai:gemini-3.1-flash-lite"
     nvidia_api_key: str = ""  # build.nvidia.com, free tier
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     google_api_key: str = ""

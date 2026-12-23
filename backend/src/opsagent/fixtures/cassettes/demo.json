@@ -2,7 +2,8 @@
  "meta": {
   "fixture": "demo",
   "model": "gemini-3.5-flash-lite",
-  "recorded": "2026-11-28", "edited": "2026-12-23: only the names of people and companies"
+  "recorded": "2026-11-28", "edited": "2026-12-23: only the names of people and companies, and the one date below",
+  "dates": {"moved to {{9|%d %b}}": "{{9|%Y-%m-%d}}"}
  },
  "messages": [
   {

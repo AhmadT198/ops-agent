@@ -73,7 +73,7 @@ def test_a_failed_scheduled_run_says_so_and_posts_no_cards(scheduled, demo_ws, m
     assert cards(scheduled) == [] and len(texts(scheduled)) == 1 and "didn't finish" in texts(scheduled)[0]
 
 
-def test_no_models_at_all_still_surfaces_every_overdue_task_in_a_real_workspace(demo_ws, monkeypatch):
+def test_no_models_at_all_still_surfaces_every_overdue_task_and_unread_date_in_a_real_workspace(demo_ws, monkeypatch):
     monkeypatch.setattr(graph, "_next_message", lambda s: (_ for _ in ()).throw(RuntimeError("all models failed")))
     from opsagent.connectors import gmail, sheets
     from opsagent.connectors.fixtures import load_raw, render_rows
@@ -85,7 +85,7 @@ def test_no_models_at_all_still_surfaces_every_overdue_task_in_a_real_workspace(
     assert s["status"] == "awaiting_approval"
     props = db.fetchall("SELECT kind, task_ids FROM proposals WHERE run_id=%s", (s["run_id"],))
     assert {p["kind"] for p in props} == {"task_note"}
-    assert {t for p in props for t in p["task_ids"]} == {"T-101", "T-102", "T-103"}
+    assert {t for p in props for t in p["task_ids"]} == {"T-101", "T-102", "T-103", "T-108"}  # T-108 is "moved to ...": no model to read it
 
 
 @pytest.fixture

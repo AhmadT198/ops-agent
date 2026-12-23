@@ -36,7 +36,7 @@ export function Nav() {
                 <Link
                   href={l.href}
                   aria-current={active ? "page" : undefined}
-                  className={`block px-1.5 min-[400px]:px-2 sm:px-3 py-2 rounded-[10px] transition-colors ${
+                  className={`block px-1.5 min-[460px]:px-2 sm:px-3 py-2 rounded-[10px] transition-colors ${
                     active ? "bg-surface-2 text-text font-semibold" : "text-muted hover:text-text"
                   }`}
                 >

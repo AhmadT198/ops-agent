@@ -24,7 +24,7 @@ from opsagent.connectors import fixtures
 from opsagent.tools.normalize import normalize_rows
 
 FORMATS = ["%A %-d %B", "%A, %-d %B", "%a %-d %b", "%a, %-d %b", "%a %b %d", "%a %b %-d", "%A, %B %-d", "%A %B %-d", "%-d %B", "%B %-d",
-           "%B %d", "%-d %b", "%b %-d", "%b %d", "%Y-%m-%d"]
+           "%B %d", "%-d %b", "%d %b", "%b %-d", "%b %d", "%Y-%m-%d"]
 
 
 def with_offsets(text: str, as_of: date) -> str:
@@ -64,7 +64,9 @@ def main() -> int:
         print(f"\nmodel {s['model']}, {s['input_tokens'] + s['output_tokens']} tokens, ${s['paid_cost_usd']:.4f} at paid rates")
         print("FAILED: " + "; ".join(fails) if fails else "passes every check")
         if args.save and not fails:
-            path = cassette.save("demo", msgs, {"fixture": "demo", "model": s["model"], "recorded": str(as_of)})
+            read = db.fetchone("SELECT output FROM trace_events WHERE run_id=%s AND name='read_tracker'", (run_id,))
+            dates = {d["written"]: d["due"] for d in read["output"]["dates"] if d["by"] == "ai"} if read else {}
+            path = cassette.save("demo", msgs, {"fixture": "demo", "model": s["model"], "recorded": str(as_of), "dates": dates})
             path.write_text(with_offsets(json.dumps(json.loads(path.read_text()), indent=1), as_of).replace(
                 with_offsets(f'"recorded": "{as_of}"', as_of), f'"recorded": "{as_of}"'))
             print("saved", path.name)

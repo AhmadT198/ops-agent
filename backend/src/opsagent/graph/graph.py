@@ -28,7 +28,8 @@ from opsagent.graph import prompts
 from opsagent.models import Context, Task
 from opsagent.outbox import service as outbox
 from opsagent.tools import agent_tools as T
-from opsagent.tools.normalize import check_columns, due_texts, normalize_rows, overdue
+from opsagent.tools import date_reader
+from opsagent.tools.normalize import check_columns, due_texts, infer_date_order, normalize_rows, overdue
 from opsagent.trace.recorder import emit, tool_span
 from opsagent.workspace import due_anchors
 from opsagent.workspace import get as get_workspace
@@ -108,9 +109,21 @@ def load_context(state: RunState) -> RunState:
     check_columns(ctx.rows)
     anchors = due_anchors(state["workspace_id"], due_texts(ctx.rows, as_of), as_of)
     tasks = normalize_rows(ctx.rows, ctx.people, as_of, anchors=anchors)
+    usage = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
+    unclear = date_reader.unread(tasks)
+    if unclear and get_settings().ai_date_reading:
+        order = infer_date_order(ctx.rows)
+        if state.get("llm_mode", "live") == "replay":
+            picked = date_reader.recorded(unclear, as_of, order, state["cassette"])
+        else:
+            picked, usage = date_reader.pick_dates(unclear, as_of, order, state.get("deadline", 0))
+        tasks = normalize_rows(ctx.rows, ctx.people, as_of, anchors=anchors, picked=picked)
     emit(
         run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",
-        output={"rows": len(ctx.rows), "tasks": len(tasks)}, duration_ms=int((time.perf_counter() - t0) * 1000),
+        output={"rows": len(ctx.rows), "tasks": len(tasks), "dates": [
+            {"id": t.id, "written": t.due_raw, "due": t.due.isoformat() if t.due else None,
+             "by": "ai" if t.due_by_ai else "code" if t.due else None, "check": T.unread_due(t)} for t in tasks
+        ]}, duration_ms=int((time.perf_counter() - t0) * 1000),
     )
     emit(
         run_id, "tool_end", "read_email_threads",
@@ -125,7 +138,7 @@ def load_context(state: RunState) -> RunState:
         "messages": [SystemMessage(prompts.system_prompt(ctx)), HumanMessage(prompts.data_message(ctx))],
         "steps": 0,
         "nudges": 0,
-        "usage": {"input_tokens": 0, "output_tokens": 0, "calls": 0},
+        "usage": usage,
     }
 
 
@@ -365,7 +378,7 @@ def coverage_check(state: RunState) -> RunState:
     unasked = _owners_not_asked(state)
     if not missing and not unasked and not waiting:
         emit(run_id, "step", "coverage_check", f"Every overdue task has a draft ({len(due)}/{len(due)})")
-        return {}
+        return _note_unread_dates(state)
     if state.get("nudges", 0) < MAX_NUDGES and state.get("steps", 0) < MAX_AGENT_STEPS:
         ask = []
         if missing:
@@ -407,7 +420,34 @@ def coverage_check(state: RunState) -> RunState:
         new_ids.append(pid)
     emit(run_id, "step", "coverage_check", f"Added {len(new_ids)} safety-net note(s)",
          output={"tasks": [*missing, *unasked], "clients": waiting})
+    new_ids += _note_unread_dates(state).get("proposal_ids", [])
     return {"proposal_ids": new_ids, "nudges": MAX_NUDGES + 1}
+
+
+def _note_unread_dates(state: RunState) -> RunState:
+    """A task whose date nobody can read may be late already, and no overdue check will ever find it.
+    The agent is told and usually writes a note. If it didn't, one note lists them all."""
+    from opsagent.models import ProposalDraft
+
+    # Only a note counts: an email that mentions the task doesn't tell anyone its date is unclear.
+    ids = state.get("proposal_ids") or []
+    notes = db.fetchall("SELECT task_ids FROM proposals WHERE id = ANY(%s) AND kind='task_note'", (ids,)) if ids else []
+    told = {i for n in notes for i in n["task_ids"]}
+    left = [t for t in _tasks(state) if T.unread_due(t) and t.id not in told]
+    if not left:
+        return {}
+    listed = "\n".join(f"- {_short(t.title, 80)} ({t.id}): “{_short(t.due_raw, 60)}”" for t in left[:40])
+    more = f"\n…and {len(left) - 40} more" if len(left) > 40 else ""
+    d = ProposalDraft(
+        kind="task_note", task_ids=[t.id for t in left], subject="Note: due dates to check",
+        body=f"These due dates can't be read, so nobody knows if the tasks are late. Please write each as one date:\n\n{listed}{more}",
+        reason="Safety net: a date that can't be read is never guessed, so a person has to look.",
+    )
+    pid = proposal_id_for(state["run_id"], "coverage:dates")
+    insert_proposal(state["run_id"], state["workspace_id"], pid, d)
+    emit(state["run_id"], "step", "coverage_check", f"{len(left)} due date{'s' if len(left) != 1 else ''} can't be read. Added a note",
+         output={"tasks": [t.id for t in left]})
+    return {"proposal_ids": [pid]}
 
 
 def route_after_coverage(state: RunState) -> Any:

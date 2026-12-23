@@ -34,14 +34,22 @@ def render_dates(text: str, as_of: date) -> str:
 
 
 def load(name: str, as_of: date) -> list[AIMessage]:
+    return messages_from_dict(_read(name, as_of)["messages"])  # type: ignore[return-value]
+
+
+def meta(name: str, as_of: date) -> dict[str, Any]:
+    return _read(name, as_of).get("meta") or {}
+
+
+def _read(name: str, as_of: date) -> dict[str, Any]:
     path = CASSETTE_DIR / f"{name}.json"
     if not path.exists():
         res = resources.files("opsagent.fixtures").joinpath(f"cassettes/{name}.json")
         text = res.read_text()
     else:
         text = path.read_text()
-    data = json.loads(render_dates(text, as_of))
-    return messages_from_dict(data["messages"])  # type: ignore[return-value]
+    data: dict[str, Any] = json.loads(render_dates(text, as_of))
+    return data
 
 
 def save(name: str, messages: list[AIMessage], meta: dict[str, Any] | None = None) -> Path:

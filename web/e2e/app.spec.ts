@@ -53,6 +53,8 @@ test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) 
   const box = card(page).getByTestId("edit-box");
   await expect(box).toBeFocused();
   await box.fill((await box.inputValue()) + "\nP.S. Preview on Thursday.");
+  await expect(card(page).getByTestId("simulate-crash")).toHaveCount(0); // tucked away until asked for
+  await card(page).getByTestId("try-break").click();
   await card(page).getByTestId("simulate-crash").check();
   await card(page).getByTestId("approve").click(HOLD);
   await expect(card(page)).toHaveAttribute("data-status", "sent", { timeout: 30_000 });
@@ -68,12 +70,11 @@ test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) 
   await page.goto("/outbox");
   await expect(page.getByTestId("outbox-item")).toHaveCount(2);
   await expect(page.getByTestId("dup-count")).toHaveText("0");
-  await expect(page.getByText("Recovered from crash")).toHaveCount(1);
   await expect(page.getByTestId("recovery")).toHaveText(
-    ["Sent once. The worker crashed after sending; the retry found the email and didn't resend."]);
-  await expect(page.getByText("Delivered once")).toHaveCount(2);
-  await page.getByTestId("retry-send").first().click();
-  await expect(page.getByTestId("skipped-safely")).toBeVisible();
+    ["The app crashed after sending. It restarted, saw the email had already gone, and didn't send it again."]);
+  await page.getByRole("button", { name: "Try sending it again" }).first().click();
+  await expect(page.getByTestId("skipped-safely")).toHaveText("It had already gone, so nothing was sent again.");
+  await expect(page.getByTestId("dup-count")).toHaveText("0");
 
   await page.goto("/runs");
   await expect(page.getByTestId("trace")).toContainText("Demo visitor approved the client update to Dana Demo");
@@ -136,11 +137,12 @@ test("the whole demo can be done on the home page, one draft at a time", async (
   const draft = stack.locator("article");
   await expect(draft).toHaveCount(1);
   const first = await draft.getByRole("heading").textContent();
+  await stack.getByTestId("try-break").click();
   await stack.getByTestId("simulate-crash").check();
   await stack.getByTestId("approve").click(HOLD);
   await expect(draft.getByRole("heading")).not.toHaveText(first!); // the next one comes up by itself
   await expect(page.getByTestId("summary-card")).toContainText("2 of 3 drafts still to decide");
-  await expect(page.getByTestId("sent-once").getByTestId("outbox-item")).toHaveCount(1);
+  await expect(page.getByTestId("sent").getByTestId("outbox-item")).toHaveCount(1);
   await stack.getByTestId("approve").click(HOLD);
   await expect(page.getByTestId("summary-card")).toContainText("1 of 3 drafts still to decide");
   await expect(draft).toHaveAttribute("data-status", "pending");
@@ -148,12 +150,13 @@ test("the whole demo can be done on the home page, one draft at a time", async (
   await stack.getByTestId("confirm-reject").click();
   await expect(stack).toHaveCount(0);
   await expect(page.getByTestId("summary-card")).toHaveAttribute("data-status", "complete");
-  const sent = page.getByTestId("sent-once");
+  const sent = page.getByTestId("sent");
   await expect(sent).toContainText("1 rejected draft was not sent.");
   await expect(sent.locator('[data-state="sent"]')).toHaveCount(2, { timeout: 30_000 });
-  await expect(sent.getByText("Recovered from crash")).toHaveCount(1);
-  await sent.getByTestId("retry-send").first().click();
-  await expect(sent.getByTestId("skipped-safely")).toBeVisible();
+  await expect(sent.getByTestId("recovery")).toHaveCount(1);
+  await expect(sent.getByTestId("retry-send")).toHaveCount(0); // that experiment is on the Outbox page
+  await sent.getByRole("button", { name: "Read email" }).first().click();
+  await expect(sent.getByText("Dana").last()).toBeVisible();
   await expect(page.getByRole("link", { name: "Open trace" })).toBeVisible();
 
   await page.getByTestId("run-now").click(); // a second run starts the guide afresh
@@ -423,12 +426,59 @@ for (const width of [360, 768, 1024]) {
       return { scroll: box.scrollWidth - box.clientWidth, out: [...t.querySelectorAll("td")].filter((c) => c.getBoundingClientRect().right > right + 1).length };
     });
     expect(spill).toEqual({ scroll: 0, out: 0 });
+    if (width < 1024) await page.getByTestId("all-tasks").click();
     const row = sheet.getByRole("row").filter({ hasText: "T-102" });
     for (const text of ["Product photo retouching", "Max (freelance)", "days late", "waiting", "Max said Monday", "Follow-up → Max"]) {
       await expect(row.getByText(text, { exact: false }).first()).toBeVisible();
     }
   });
 }
+
+test("a phone shows the late tasks first, with only what matters, and the rest on request", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const rows = page.getByTestId("sheet").getByRole("row").filter({ has: page.getByRole("cell"), visible: true });
+  await expect(rows).toHaveCount(3); // before a run: a first look
+  await run(page);
+  await expect(page.getByTestId("sheet").getByText("days late")).toHaveCount(3);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText("days late");
+  await expect(rows.first().getByText("In progress")).toBeHidden();
+  await page.getByTestId("all-tasks").click();
+  await expect(rows).toHaveCount(8);
+  await expect(rows.first().getByText("In progress")).toBeVisible();
+  await page.getByRole("button", { name: "Show fewer tasks" }).click();
+  await expect(rows).toHaveCount(3);
+});
+
+test("the tracker says how each date was read, and which one a person must check", async ({ page }) => {
+  await run(page);
+  const moved = page.getByTestId("sheet").getByRole("row").filter({ hasText: "moved to" });
+  await expect(moved.getByTestId("date-read")).toContainText("read by AI");
+  await expect(page.getByTestId("sheet").getByText("read by AI")).toHaveCount(1);
+  await expect(page.getByTestId("date-check")).toHaveCount(0);
+  await page.route("**/api/runs/*/trace", async (r) => {
+    const res = await r.fetch();
+    const body = await res.json();
+    for (const e of body.events) for (const d of e.output?.dates ?? []) if (d.by === "ai") Object.assign(d, { due: null, by: null, check: true });
+    return r.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  await expect(moved.getByTestId("date-check")).toHaveText("Can't read this date. Please check it.");
+  await page.setViewportSize({ width: 390, height: 844 }); // and a phone's short list doesn't hide it
+  await expect(moved.getByTestId("date-check")).toBeVisible();
+});
+
+test("no menu item is cut off on any phone", async ({ page }) => {
+  for (const path of ["/", "/approvals", "/outbox", "/runs"]) {
+    await page.goto(path);
+    for (const width of [320, 360, 375, 390, 393, 402, 412, 430, 440, 459, 460, 480]) {
+      await page.setViewportSize({ width, height: 800 });
+      const over = await page.locator("nav ul").evaluate((u) => u.scrollWidth - u.clientWidth);
+      expect(over, `${path} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
 
 test("every page has its own link preview", async ({ request }) => {
   const seen = new Set<string>();
@@ -622,9 +672,9 @@ test("a check that hangs offers the recorded run too, and asks the server for ex
 });
 });
 
-test("the tracker says where its tasks come from", async ({ page }) => {
+test("the tracker says it is sample data, and what late means", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Built-in sample data. In real use, this is your Google Sheet.")).toBeVisible();
+  await expect(page.getByText("Sample data, messy on purpose. Late = the due date has passed and it isn't done.")).toBeVisible();
 });
 
 test("nothing can run before the visitor's sandbox exists, however slow the first answer is", async ({ page }) => {

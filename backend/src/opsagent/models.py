@@ -38,6 +38,7 @@ class Task(BaseModel):
     due_raw: str = ""
     due: date | None = None
     due_first_seen: date | None = None  # for relative dates ("EOW"): the day they are counted from
+    due_by_ai: bool = False  # a model picked it among the dates in `due_raw`; code couldn't settle on one
     status_raw: str = ""
     status: Literal["todo", "in_progress", "waiting", "blocked", "done", "unknown"] = "unknown"
     waiting_on_client: bool = False

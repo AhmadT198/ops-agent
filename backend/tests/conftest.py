@@ -2,6 +2,7 @@
 database. `.env` is ignored: it may point at the real one."""
 
 import os
+import uuid
 from urllib.parse import urlparse
 
 os.environ["OPSAGENT_NO_DOTENV"] = "1"
@@ -10,11 +11,12 @@ os.environ.setdefault("QUEUE_MODE", "inline")
 
 import pytest
 
-from opsagent import db, workspace
+from opsagent import db, kv, workspace
 from opsagent.config import get_settings
 
 
 def pytest_configure():
+    kv.PREFIX = f"opsagent-test:{uuid.uuid4().hex[:8]}:"  # not the counters, budget and answers of the app running here
     s = get_settings()
     for url in filter(None, (s.database_url, s.database_url_direct, s.upstash_redis_rest_url)):
         if urlparse(url).hostname not in ("localhost", "127.0.0.1"):

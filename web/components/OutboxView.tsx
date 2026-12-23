@@ -9,11 +9,11 @@ import { LoadError, useLoad } from "./LoadError";
 import { PageHead } from "./PageHead";
 import { useToast } from "./Toast";
 
-/** What happened to this email, in words. `attempts` counts hand-overs to the mail provider, not retries. */
+/** Anything unusual about this email, in words. `attempts` counts hand-overs to the mail provider, not retries. */
 function outcome(o: OutboxItem) {
   const verb = o.kind === "task_note" ? "Saved" : "Delivered";
   const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
-  if (o.deliveries > 0) return `${verb} ${times(o.deliveries)}`;
+  if (o.deliveries > 1) return `${verb} ${times(o.deliveries)}`;
   if (o.state === "sent") return null;
   if (o.state === "failed") return `Tried ${times(o.attempts)}`;
   return o.attempts > 0 ? `Attempt ${o.attempts}` : null;
@@ -21,8 +21,8 @@ function outcome(o: OutboxItem) {
 
 function recovery(o: OutboxItem) {
   const what = o.kind === "task_note" ? "note" : "email";
-  const how = o.kind === "task_note" ? ["Saved", "saving", "save"] : ["Sent", "sending", "send"];
-  return `${how[0]} once. The worker crashed after ${how[1]}; the retry found the ${what} and didn't re${how[2]}.`;
+  const how = o.kind === "task_note" ? ["saving", "was already saved", "save"] : ["sending", "had already gone", "send"];
+  return `The app crashed after ${how[0]}. It restarted, saw the ${what} ${how[1]}, and didn't ${how[2]} it again.`;
 }
 
 type Outbox = { items: OutboxItem[]; duplicates: number };
@@ -41,8 +41,8 @@ export function useOutbox() {
   return { data, error, busy, load };
 }
 
-/** The emails, as rows for a pane. */
-export function OutboxList({ items, load }: { items: OutboxItem[]; load: () => Promise<unknown> }) {
+/** The emails, as rows for a pane. `simple` is for the home page: what went to whom, and a retry only for one that failed. */
+export function OutboxList({ items, load, simple }: { items: OutboxItem[]; load: () => Promise<unknown>; simple?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<string | null>(null);
@@ -54,8 +54,7 @@ export function OutboxList({ items, load }: { items: OutboxItem[]; load: () => P
       const r = await api.retry(o.idempotency_key);
       if (r.status === "already_sent") {
         setSkipped(o.idempotency_key);
-        toast({ title: "Already sent, skipped safely", detail: "Same idempotency key, so no second email." });
-        setTimeout(() => setSkipped(null), 2600);
+        setTimeout(() => setSkipped(null), 6000);
       } else toast({ title: r.message, tone: "neutral" });
       await load();
     } catch (e) {
@@ -70,29 +69,33 @@ export function OutboxList({ items, load }: { items: OutboxItem[]; load: () => P
       {items.map((o) => (
         <li key={o.idempotency_key} className="px-6 py-5 sm:px-8" data-testid="outbox-item" data-state={o.state}>
           <div className="flex flex-wrap items-center gap-3">
-            <span className={`w-2 h-2 rounded-full ${o.state === "sent" ? "bg-good" : o.state === "failed" ? "bg-warn" : "bg-accent motion-safe:animate-pulse"}`} />
+            {simple && o.state === "sent" ? <span className="text-good self-start w-2"><span aria-hidden>✓</span><span className="sr-only">Sent:</span></span>
+              : <span className={`w-2 h-2 rounded-full ${o.state === "sent" ? "bg-good" : o.state === "failed" ? "bg-warn" : "bg-accent motion-safe:animate-pulse"}`} />}
             <div className="flex-1 min-w-48 [overflow-wrap:anywhere]">
               <div className="font-semibold">{o.subject}</div>
               <div className="text-[15px] text-muted">
-                {KIND_LABEL[o.kind]} → {o.to_name || "Ops lead"} {o.to_email && <span className="text-faint">· {o.to_email}</span>}
+                {simple ? <>to {o.to_name || "the ops lead"}</> : <>
+                  {KIND_LABEL[o.kind]} → {o.to_name || "Ops lead"} {o.to_email && <span className="text-faint">· {o.to_email}</span>}
+                </>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto pl-5 sm:pl-0">
-            <div className="text-sm text-muted tabular sm:text-right basis-full sm:basis-auto">
-              {o.state === "sent" ? <span className="text-good">Sent</span>
+            <div className={`text-sm text-muted tabular sm:text-right basis-full sm:basis-auto ${simple && o.state === "sent" ? "hidden" : ""}`}>
+              {o.state === "sent" ? <span className="text-good">✓ {o.kind === "task_note" ? "Saved" : "Sent"}</span>
                 : o.state === "failed" ? <span className="text-warn">Not sent</span>
                 : <span>{o.state === "queued" ? "Queued…" : "Sending…"}</span>}
               <div className="text-sm text-faint">
-                {[outcome(o), o.skipped_retries > 0 && `${o.skipped_retries} repeat${o.skipped_retries === 1 ? "" : "s"} skipped`]
+                {[outcome(o), !simple && o.skipped_retries > 0 && `${o.skipped_retries} repeat${o.skipped_retries === 1 ? "" : "s"} blocked`]
                   .filter(Boolean).join(" · ")}
               </div>
             </div>
-            {o.reconciled && <span className="max-sm:basis-full"><span className="chip">Recovered from crash</span></span>}
-            <button className="btn btn-ghost" onClick={() => retry(o)} disabled={busy === o.idempotency_key} data-testid="retry-send">
-              {busy === o.idempotency_key && <Spinner />} Retry send
-            </button>
-            <button className="btn btn-quiet" onClick={() => setOpen(open === o.idempotency_key ? null : o.idempotency_key)} aria-expanded={open === o.idempotency_key}>
-              {open === o.idempotency_key ? "Hide" : "View"}
+            {(!simple || o.state === "failed") && (
+              <button className="btn btn-ghost" onClick={() => retry(o)} disabled={busy === o.idempotency_key} data-testid="retry-send">
+                {busy === o.idempotency_key && <Spinner />} {o.state === "sent" ? "Try sending it again" : "Retry send"}
+              </button>
+            )}
+            <button className={`btn btn-quiet ${simple && o.state === "failed" ? "" : "max-sm:-ml-[1.15rem]"}`} onClick={() => setOpen(open === o.idempotency_key ? null : o.idempotency_key)} aria-expanded={open === o.idempotency_key}>
+              {open === o.idempotency_key ? "Hide" : o.kind === "task_note" ? "Read note" : "Read email"}
             </button>
             </div>
           </div>
@@ -108,14 +111,14 @@ export function OutboxList({ items, load }: { items: OutboxItem[]; load: () => P
           <AnimatePresence>
             {skipped === o.idempotency_key && (
               <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="mt-3 text-sm text-good" data-testid="skipped-safely">
-                ✓ Already sent, skipped safely
+                className="mt-3 pl-5 text-sm text-good" role="status" data-testid="skipped-safely">
+                {o.kind === "task_note" ? "It was already saved, so nothing was saved again." : "It had already gone, so nothing was sent again."}
               </motion.div>
             )}
             {open === o.idempotency_key && (
               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                 <p className="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed panel p-5">{o.body}</p>
-                <p className="mt-2 text-xs text-faint font-mono break-all">Message-ID {o.message_id} · key {o.idempotency_key.slice(0, 16)}…</p>
+                {!simple && <p className="mt-2 text-xs text-faint font-mono break-all">Message-ID {o.message_id} · key {o.idempotency_key.slice(0, 16)}…</p>}
               </motion.div>
             )}
           </AnimatePresence>
@@ -132,10 +135,10 @@ export function OutboxView() {
       <PageHead title="Outbox" aside={data && (
         <div>
           <div className="text-4xl font-semibold tabular" data-testid="dup-count">{data.duplicates}</div>
-          <div className="label">duplicates</div>
+          <div className="label">sent twice</div>
         </div>
       )}>
-        Everything a human approved, and proof that each went out exactly once.
+        Every email you approved. None is ever sent twice, even if the app crashes. Try it: press “Try sending it again”.
       </PageHead>
       {error && <LoadError message={error} busy={busy} onRetry={load} />}
       {data?.items.length === 0 && (
