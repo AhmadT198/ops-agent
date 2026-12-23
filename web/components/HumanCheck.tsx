@@ -33,9 +33,10 @@ export function HumanCheck({ passed, skip, problem, yourTurn, onToken, onProblem
   const waiting = turnstileEnabled && !passed;
   const [shown, setShown] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [boxed, setBoxed] = useState(false); // Cloudflare has drawn its box, and leaves it there after the tick
   const onInteractive = useCallback((on: boolean) => {
     onYourTurn(on);
-    if (on) setShown(true);
+    if (on) { setShown(true); setBoxed(true); }
   }, [onYourTurn]);
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export function HumanCheck({ passed, skip, problem, yourTurn, onToken, onProblem
         )}
       </AnimatePresence>
       {/* Cloudflare draws its checkbox in here, only if it needs one */}
-      <div className={step === "tick" && !failed ? "pt-3" : ""}>
+      <div className={boxed && !waiting && !shown ? "hidden" : boxed && !failed ? "pt-3" : ""} data-testid="cloudflare-box">
         <Turnstile onToken={onToken} onProblem={onProblem} onInteractive={onInteractive} skip={skip} />
       </div>
       {failed && (

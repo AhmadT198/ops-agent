@@ -203,6 +203,54 @@ for (const [name, width, height] of [["a computer", 1440, 900], ["a phone", 390,
   });
 }
 
+/** A run whose steps arrive one at a time, as a live one's do. */
+async function slowRun(page: Page, steps: number, gap = 350) {
+  await page.addInitScript(([steps, gap]) => {
+    const real = window.fetch;
+    window.fetch = (url, init) => {
+      if (init?.method !== "POST" || !String(url).endsWith("/api/demo/runs")) return real(url, init);
+      let n = 0;
+      return Promise.resolve(new Response(new ReadableStream({
+        async pull(c) {
+          await new Promise((r) => setTimeout(r, gap));
+          if (n++ < steps) c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: "trace", seq: n, kind: "tool_end", name: "x", label: `Step ${n}` })}\n\n`));
+          // and then it keeps working
+        },
+      }), { status: 200 }));
+    };
+  }, [steps, gap]);
+  await page.goto("/");
+  await page.getByTestId("run-now").click();
+}
+const lastStep = (page: Page) => page.getByTestId("progress").locator("li").last();
+
+for (const [name, width, height] of [["a computer", 1440, 700], ["a phone", 390, 664]] as const) {
+  test(`on ${name} the page follows the agent's newest step`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await slowRun(page, 14);
+    for (const n of [3, 8, 14]) {
+      await expect(page.getByText(`Step ${n}`, { exact: true })).toBeInViewport({ ratio: 1, timeout: 8000 });
+    }
+    await expect(lastStep(page)).toHaveText("Step 14");
+    await expect(lastStep(page)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("someone who scrolls away from the steps is left alone, until they scroll back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await slowRun(page, 24);
+  await expect(page.getByText("Step 6", { exact: true })).toBeInViewport({ timeout: 8000 });
+  await page.mouse.move(700, 300);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -120); // notch by notch, as a wheel does, during the page's own glide
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.getByText("Step 15", { exact: true })).toBeAttached({ timeout: 8000 }); // several more steps came
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  const back = await lastStep(page).evaluate((el) => el.getBoundingClientRect().bottom - innerHeight + 60);
+  await page.mouse.wheel(0, back);
+  await expect(lastStep(page)).toHaveText("Step 24", { timeout: 12_000 });
+  await expect(lastStep(page)).toBeInViewport({ ratio: 1 });
+});
+
 test("the dates behind the page are never more than nine days away", async () => {
   for (const day of ["2026-12-23", "2026-12-31", "2027-01-01", "2028-02-29", "2027-03-28", "2027-10-31"]) {
     const [y, m, d] = day.split("-").map(Number);
@@ -600,6 +648,7 @@ test("when Cloudflare needs a tick, the page says so, then confirms it and clear
   await expect(step(page, "verified")).toBeVisible();
   await expect(runNow(page)).toBeEnabled();
   await expect(page.getByTestId("human-check")).toHaveCount(0);
+  await expect(page.getByTestId("cloudflare-box")).toHaveClass("hidden"); // Cloudflare leaves its "Success!" box behind
 });
 
 for (const width of [320, 360, 390]) {

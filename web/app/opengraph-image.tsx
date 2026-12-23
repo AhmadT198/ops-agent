@@ -21,8 +21,8 @@ export default async function Image() {
       <div style={{ width: "100%", height: "100%", display: "flex", background: "#a9d3cf", color: "#0d2c2e", fontFamily: "Onest", padding: 48 }}>
         <div style={{ display: "flex", flexDirection: "column", flex: 1, background: "#f0faf8", borderRadius: 40, padding: "44px 56px" }}>
           <div style={{ display: "flex", fontSize: 28 }}>Ops Agent</div>
-          <div style={{ display: "flex", fontSize: 62, letterSpacing: -2.5, lineHeight: 1.08, marginTop: 20 }}>Every late task gets a draft.</div>
-          <div style={{ display: "flex", fontSize: 62, letterSpacing: -2.5, lineHeight: 1.08, color: "#a8391d" }}>You decide what gets sent.</div>
+          <div style={{ display: "flex", fontSize: 62, letterSpacing: -2.5, lineHeight: 1.08, marginTop: 20 }}>Hand the busywork to AI.</div>
+          <div style={{ display: "flex", fontSize: 62, letterSpacing: -2.5, lineHeight: 1.08, color: "#a8391d" }}>Keep the final say.</div>
           <div style={{ display: "flex", flexDirection: "column", marginTop: 30 }}>
             {ROWS.map((r) => (
               <div key={r.to} style={{ display: "flex", alignItems: "center", borderTop: "2px solid #c5d9d7", padding: "15px 0", fontSize: 25 }}>
