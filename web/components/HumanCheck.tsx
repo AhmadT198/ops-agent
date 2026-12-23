@@ -61,7 +61,7 @@ export function HumanCheck({ passed, skip, problem, yourTurn, onToken, onProblem
             transition={{ duration: 0.25, ease: "easeOut" }}
             className="overflow-hidden" role="status" data-testid="human-check" data-step={step}
           >
-            <div className="pt-4 flex flex-wrap items-center sm:justify-end gap-x-3 gap-y-1 text-sm text-muted">
+            <div className="pt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
               {step === "verified" ? <span className="w-3.5 text-good text-center" aria-hidden>✓</span>
                 : step === "tick" ? <span className="w-2 h-2 rounded-full bg-accent animate-pulse" aria-hidden />
                 : <Spinner />}
@@ -71,8 +71,8 @@ export function HumanCheck({ passed, skip, problem, yourTurn, onToken, onProblem
                 : <span>Making sure you&apos;re human…</span>}
               {step === "slow" && (
                 <span className="flex">
-                  <button className="btn btn-ghost" onClick={onRetry} disabled={busy}>Try again</button>
-                  <button className="btn btn-ghost" onClick={onRecorded} disabled={busy}>Play the recorded run</button>
+                  <button className="btn btn-quiet" onClick={onRetry} disabled={busy}>Try again</button>
+                  <button className="btn btn-quiet" onClick={onRecorded} disabled={busy}>Play the recorded run</button>
                 </span>
               )}
             </div>
@@ -80,11 +80,11 @@ export function HumanCheck({ passed, skip, problem, yourTurn, onToken, onProblem
         )}
       </AnimatePresence>
       {/* Cloudflare draws its checkbox in here, only if it needs one */}
-      <div className={step === "tick" && !failed ? "pt-3 sm:flex sm:justify-end" : "sm:flex sm:justify-end"}>
+      <div className={step === "tick" && !failed ? "pt-3" : ""}>
         <Turnstile onToken={onToken} onProblem={onProblem} onInteractive={onInteractive} skip={skip} />
       </div>
       {failed && (
-        <div className="mt-6 card px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2" role="status" data-testid="human-problem">
+        <div className="mt-5 panel px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2" role="status" data-testid="human-problem">
           <p className="flex-1 min-w-60 text-sm text-muted">{PROBLEM[problem]}</p>
           <button className="btn btn-quiet" onClick={onRetry} disabled={busy}>Try the check again</button>
           <button className="btn btn-primary" onClick={onRecorded} disabled={busy} data-testid="run-recorded">Play the recorded run</button>

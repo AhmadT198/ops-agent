@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api, ApiError, KIND_LABEL, type Proposal } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { DiffView } from "./DiffView";
+import { HoldButton } from "./HoldButton";
+import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 
 type Mode = "view" | "edit" | "reject";
@@ -82,41 +84,70 @@ export function ProposalCard({
   const save = () => act(() => api.edit(p.id, draft, p.version), "Draft saved", `Version ${p.version + 1}`);
 
   return (
-    <motion.article ref={article} tabIndex={-1} layout className="card p-6 sm:p-7 outline-none [overflow-wrap:anywhere]" data-testid={`proposal-${p.kind}`} data-status={p.status}>
-      <header className="flex flex-wrap items-center gap-2">
-        <span className={`chip ${p.kind === "stakeholder_update" ? "!border-accent/40 !text-accent" : ""}`}>{KIND_LABEL[p.kind]}</span>
-        {p.task_ids.map((t) => (
-          <span key={t} className="chip tabular">{t}</span>
-        ))}
-        {edited && <span className="chip">Edited · v{p.version}</span>}
-        <span className="ml-auto text-sm">
+    <motion.article ref={article} tabIndex={-1} layout="position" initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+      className="card relative p-6 sm:px-9 sm:py-8 outline-none [overflow-wrap:anywhere]" data-testid={`proposal-${p.kind}`} data-status={p.status}>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-muted">
+          {KIND_LABEL[p.kind]} to <span className="font-semibold text-text">{p.to_name || "the ops lead (internal note)"}</span>
+          {p.to_email && <span className="text-sm text-faint"> · {p.to_email}</span>}
+        </p>
+        <span className="sm:ml-auto text-sm font-medium" role="status">
           {p.status === "pending" && <span className="text-muted">Waiting for approval</span>}
-          {p.status === "approved" && <span className="text-accent-text">Approved · sending</span>}
+          {p.status === "approved" && <span className="text-accent-text inline-flex items-center gap-2"><Spinner /> Approved · sending</span>}
           {p.status === "failed" && <span className="text-warn">Approved · couldn&apos;t be sent</span>}
           {p.status === "closed" && <span className="text-faint">Closed · the run didn&apos;t finish</span>}
           {p.status === "sent" && <span className="text-good">✓ Sent</span>}
           {p.status === "rejected" && <span className="text-faint">Rejected</span>}
         </span>
       </header>
-
-      <div className="mt-4">
-        <div className="text-sm text-muted">
-          To <span className="text-text font-medium">{p.to_name || "Ops lead (internal note)"}</span>
-          {p.to_email && <span className="text-faint"> · {p.to_email}</span>}
+      <h2 className="heading mt-1.5">{p.subject}</h2>
+      {(p.task_ids.length > 0 || edited) && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {p.task_ids.map((t) => <span key={t} className="chip tabular">{t}</span>)}
+          {edited && <span className="chip">Edited · v{p.version}</span>}
         </div>
-        <h3 className="text-lg font-semibold tracking-tight mt-1">{p.subject}</h3>
+      )}
+
+      <div className="mt-5">
+        {mode === "edit" ? (
+          <div className="space-y-4">
+            <textarea
+              className="field min-h-64 !p-4 leading-relaxed block"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label="Edit draft"
+              aria-describedby={`${ids}-count`}
+              autoFocus
+              data-testid="edit-box"
+            />
+            <p id={`${ids}-count`} className={`text-sm tabular ${draft.trim().length > MAX_BODY ? "text-warn" : "text-faint"}`}>
+              {draft.trim().length.toLocaleString("en-US")} / {MAX_BODY.toLocaleString("en-US")} characters
+              {draft.trim().length > MAX_BODY && " · too long to save"}
+            </p>
+            {draft !== p.body_original && (
+              <div>
+                <div className="label mb-2">Your changes</div>
+                <DiffView before={p.body_original} after={draft} />
+              </div>
+            )}
+          </div>
+        ) : edited ? (
+          <DiffView before={p.body_original} after={p.body_current} />
+        ) : (
+          <p className="whitespace-pre-wrap leading-relaxed max-w-[62ch]">{p.body_current}</p>
+        )}
       </div>
 
-      <div className="mt-4">
-        <div className="text-xs uppercase tracking-wider text-faint">Why the agent drafted this</div>
-        <p className="text-[15px] mt-1">{p.reason}</p>
-        {evidence.length > 0 && <button className="text-sm text-accent-text mt-1" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
+      <div className="mt-6 pt-5 border-t border-line">
+        <div className="label">Why the agent drafted this</div>
+        <p className="mt-1">{p.reason}</p>
+        {evidence.length > 0 && <button className="text-[15px] font-medium text-accent-text underline underline-offset-4 decoration-line py-1.5" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
           {why ? "Hide evidence" : "Show evidence"}
         </button>}
         <AnimatePresence>
           {why && (
             <motion.ul id={`${ids}-why`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-              className="mt-2 space-y-1 text-sm text-muted overflow-hidden">
+              className="mt-1 space-y-1 text-[15px] text-muted overflow-hidden">
               {evidence.map((r) => (
                 <li key={r.ID}>
                   <span className="tabular text-text">{r.ID}</span> {r.Task} · owner “{r.Owner || "—"}” · due “{r.Due || "—"}” · {r.Status}
@@ -127,49 +158,19 @@ export function ProposalCard({
         </AnimatePresence>
       </div>
 
-      <div className="mt-5 rounded-panel bg-surface-2 p-5">
-        {mode === "edit" ? (
-          <div className="space-y-4">
-            <textarea
-              className="w-full min-h-56 bg-surface rounded-control border border-line p-4 text-[15px] leading-relaxed outline-none focus:border-accent"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              aria-label="Edit draft"
-              aria-describedby={`${ids}-count`}
-              autoFocus
-              data-testid="edit-box"
-            />
-            <p id={`${ids}-count`} className={`text-xs tabular ${draft.trim().length > MAX_BODY ? "text-warn" : "text-faint"}`}>
-              {draft.trim().length.toLocaleString("en-US")} / {MAX_BODY.toLocaleString("en-US")} characters
-              {draft.trim().length > MAX_BODY && " · too long to save"}
-            </p>
-            {draft !== p.body_original && (
-              <div>
-                <div className="text-xs uppercase tracking-wider text-faint mb-2">Tracked changes</div>
-                <DiffView before={p.body_original} after={draft} />
-              </div>
-            )}
-          </div>
-        ) : edited ? (
-          <DiffView before={p.body_original} after={p.body_current} />
-        ) : (
-          <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{p.body_current}</p>
-        )}
-      </div>
-
       {p.decision && (
-        <p className="mt-4 text-sm text-muted">
+        <p className="mt-4 text-[15px] text-muted">
           {p.decision.decision === "approve" ? "Approved" : "Rejected"} by {p.decision.actor} via {p.decision.source}
           {p.decision.reason && <> · “{p.decision.reason}”</>}
         </p>
       )}
 
       {!decided && (
-        <footer className="mt-5 flex flex-wrap items-center gap-2">
+        <footer className="mt-6 flex flex-wrap items-center gap-2.5">
           {mode === "reject" ? (
             <form className="contents" onSubmit={(e) => { e.preventDefault(); if (!busy) reject(); }}>
               <input
-                className="flex-1 min-w-56 bg-surface-2 rounded-control px-4 py-2.5 text-sm outline-none focus:ring-2 ring-accent"
+                className="field flex-1 min-w-56"
                 placeholder="Why? (optional, the agent learns from this)"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -186,9 +187,15 @@ export function ProposalCard({
             </form>
           ) : (
             <>
-              <button className="btn btn-primary" onClick={approve} disabled={busy || (mode === "edit" && invalid)} data-testid="approve">
-                {busy && <Spinner />} {mode === "edit" ? "Save & approve" : "Approve"}
-              </button>
+              {mode === "edit" ? (
+                <button className="btn btn-approve max-sm:w-full" onClick={approve} disabled={busy || invalid} data-testid="approve">
+                  {busy ? <Spinner /> : <Icon name="check" />} Save &amp; approve
+                </button>
+              ) : (
+                <HoldButton onDone={approve} disabled={busy} testid="approve">
+                  {busy ? <Spinner /> : <Icon name="check" />} Hold to approve
+                </HoldButton>
+              )}
               {mode === "edit" ? (
                 <>
                   <button className="btn btn-ghost" onClick={save} disabled={busy || invalid || draft === p.body_current}>Save draft</button>
@@ -196,14 +203,14 @@ export function ProposalCard({
                 </>
               ) : (
                 <>
-                  <button ref={editBtn} className="btn btn-ghost" onClick={() => { setDraft(p.body_current); setMode("edit"); }} disabled={busy} data-testid="edit">Edit</button>
-                  <button ref={rejectBtn} className="btn btn-quiet" onClick={() => setMode("reject")} disabled={busy} data-testid="reject">Reject</button>
+                  <button ref={editBtn} className="btn btn-ghost max-sm:flex-1" onClick={() => { setDraft(p.body_current); setMode("edit"); }} disabled={busy} data-testid="edit"><Icon name="pencil" size={16} /> Edit</button>
+                  <button ref={rejectBtn} className="btn btn-ghost max-sm:flex-1" onClick={() => setMode("reject")} disabled={busy} data-testid="reject"><Icon name="x" size={16} /> Reject</button>
                 </>
               )}
               {p.kind !== "task_note" && (
-                <label className="ml-auto flex items-center gap-2 text-xs text-faint cursor-pointer select-none" title="Shows the duplicate-send protection">
-                  <input type="checkbox" checked={crash} onChange={(e) => setCrash(e.target.checked)} className="accent-[var(--accent)]" data-testid="simulate-crash" />
-                  Simulate worker crash mid-send
+                <label className="basis-full mt-1 min-h-11 w-fit flex items-center gap-2.5 text-[15px] text-muted cursor-pointer select-none">
+                  <input type="checkbox" checked={crash} onChange={(e) => setCrash(e.target.checked)} className="w-5 h-5 accent-[var(--held)]" data-testid="simulate-crash" />
+                  Crash it mid-send, to test that it still goes out only once
                 </label>
               )}
             </>

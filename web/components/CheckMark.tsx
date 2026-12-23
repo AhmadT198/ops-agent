@@ -1,27 +1,23 @@
 "use client";
 
 import { motion } from "motion/react";
+import { Icon } from "./Icon";
 
-export function CheckMark({ size = 44 }: { size?: number }) {
+export function CheckMark() {
   return (
-    <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden>
-      <motion.circle
-        cx="22" cy="22" r="20" fill="none" stroke="var(--good)" strokeWidth="2.5"
-        initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ duration: 0.6, ease: "easeOut" }}
-      />
-      <motion.path
-        d="M13 22.5l6 6 12-13" fill="none" stroke="var(--good)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
-        initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, delay: 0.45, ease: "easeOut" }}
-      />
-    </svg>
+    <span className="grid place-items-center w-11 h-11 rounded-full bg-ok text-on-ok shrink-0" aria-hidden>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        {/* Lucide "check", drawn from its short end */}
+        <motion.path d="M4 12l5 5L20 6" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.35, delay: 0.1, ease: "easeOut" }} />
+      </svg>
+    </span>
   );
 }
 
 export function Spinner() {
   return (
     <motion.span
-      className="inline-block w-3.5 h-3.5 rounded-full border-2 border-line border-t-accent"
+      className="inline-block w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent opacity-80"
       animate={{ rotate: 360 }}
       transition={{ repeat: Infinity, duration: 0.8, ease: "linear" }}
       aria-hidden
@@ -29,11 +25,6 @@ export function Spinner() {
   );
 }
 
-export function WarnMark({ size = 44 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 44 44" fill="none" stroke="var(--warn)" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
-      <circle cx="22" cy="22" r="20" />
-      <path d="M22 12v13M22 31v.5" />
-    </svg>
-  );
+export function WarnMark() {
+  return <span className="grid place-items-center w-11 h-11 rounded-full bg-accent-soft text-accent-text shrink-0"><Icon name="triangle-alert" size={24} /></span>;
 }

@@ -62,7 +62,7 @@ def test_demo_fixture_has_exactly_three_overdue():
     tasks = normalize_rows(render_rows(spec, TODAY), people(spec), TODAY)
     assert [t.id for t in overdue(tasks)] == ["T-101", "T-102", "T-103"]
     t103 = next(t for t in tasks if t.id == "T-103")
-    assert t103.waiting_on_client and t103.owner == "Dana Whitfield"
+    assert t103.waiting_on_client and t103.owner == "Dana Demo"
 
 
 def test_gmail_reads_only_threads_with_known_contacts():

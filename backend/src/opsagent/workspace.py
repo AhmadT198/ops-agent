@@ -122,6 +122,8 @@ def load_context(workspace_id: str, as_of: date) -> Context:
         spec = fixture_spec(ws)
         rows = fixtures.render_rows(spec, as_of)
         threads = fixtures.render_threads(spec, as_of)
+        # from the same file as the tracker: the saved ones may be older than it, and then no owner would match
+        folk = sorted(fixtures.people(spec), key=lambda p: p.name)
         agency, sender = spec.get("agency_name", "Northwind Studio"), spec.get("sender_name", "Jordan Lee")
     else:
         from opsagent.connectors import gmail, sheets
@@ -130,7 +132,8 @@ def load_context(workspace_id: str, as_of: date) -> Context:
         # Only threads with people on the contacts list, never the rest of the inbox. The ops
         # lead is the mailbox owner, so "from: lead" would match all of their own mail.
         leads = get_settings().ops_leads
-        contacts = [p.email for p in people(workspace_id)
+        folk = people(workspace_id)
+        contacts = [p.email for p in folk
                     if p.email and p.role != "ops_lead" and p.email.lower() not in leads]
         threads = gmail.recent_threads(ws, contacts)
         agency = ws["settings"].get("agency_name", ws["name"])
@@ -140,7 +143,7 @@ def load_context(workspace_id: str, as_of: date) -> Context:
         as_of=as_of,
         rows=rows,
         threads=threads,
-        people=people(workspace_id),
+        people=folk,
         feedback=feedback(workspace_id),
         agency_name=agency,
         sender_name=sender,

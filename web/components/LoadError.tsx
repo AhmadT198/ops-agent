@@ -47,8 +47,8 @@ export function LoadError({ message, busy, onRetry }: { message: string; busy: b
   return (
     <div className="card p-6 flex flex-wrap items-center gap-4" role="alert" data-testid="load-error">
       <div className="flex-1 min-w-52">
-        <div className="font-medium">This page couldn&apos;t load</div>
-        <p className="text-sm text-muted mt-0.5">{message}</p>
+        <div className="font-semibold">This page couldn&apos;t load</div>
+        <p className="text-muted mt-0.5">{message}</p>
       </div>
       <button className="btn btn-primary" onClick={onRetry} disabled={busy}>
         {busy && <Spinner />} Try again

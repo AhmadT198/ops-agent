@@ -1,11 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, KIND_LABEL, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
 import { SummaryCard } from "./SummaryCard";
+import { Guide } from "./Guide";
+import { Icon } from "./Icon";
+import { PauseDates, useTidyDates } from "./DateBackground";
 import { useToast } from "./Toast";
 import { HumanCheck } from "./HumanCheck";
 import { turnstileEnabled, type HumanProblem } from "./Turnstile";
@@ -61,7 +64,7 @@ export function TodayView() {
     setOverdue(overdueFrom(t.events));
     const byTask: Record<string, string[]> = {};
     for (const p of r.proposals) {
-      for (const id of p.task_ids) (byTask[id] ??= []).push(`${KIND_LABEL[p.kind]} → ${p.to_name.split(" ")[0] || "ops lead"}`);
+      for (const id of p.task_ids) (byTask[id] ??= []).push(`${KIND_LABEL[p.kind]} → ${p.to_name || "ops lead"}`);
     }
     setDrafted(byTask);
   }, []);
@@ -92,6 +95,24 @@ export function TodayView() {
     }
   };
 
+  // The drafts come up below the fold, so bring them into view: only after a run started here, not on every visit.
+  // The list of steps folds away first. Scrolling while it does would land too far down.
+  const guide = useRef<HTMLDivElement>(null);
+  const landing = useRef(false);
+  const [arrived, setArrived] = useState(0);
+  const land = useCallback(() => {
+    if (!landing.current) return;
+    landing.current = false;
+    guide.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, []);
+  useEffect(() => {
+    if (!arrived) return;
+    landing.current = true;
+    const t = setTimeout(land, 1200); // in case there was no list to fold
+    return () => clearTimeout(t);
+  }, [arrived, land]);
+  useTidyDates(!running && !!summary);
+
   async function run(recorded = false) {
     setRunning(true);
     setNotice(null);
@@ -111,6 +132,7 @@ export function TodayView() {
         if (e.type === "trace") onTrace(e);
         else if (e.type === "done") {
           setSummary(e);
+          if (finished(e)) setArrived((n) => n + 1);
           annotate(e.run_id).catch(() => {});
         }
         else if (e.type === "notice") {
@@ -170,22 +192,32 @@ export function TodayView() {
   const today = state ? new Date(state.today + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";
 
   return (
-    <div className="space-y-10">
-      <div>
-      <section className="flex flex-col sm:flex-row sm:items-end gap-6">
-        <div className="flex-1">
-          <p className="text-sm text-muted">{today}</p>
-          <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mt-1">Today&apos;s ops run</h1>
-          <p className="text-lg text-muted mt-3 max-w-2xl">
-            The agent reads the project tracker and recent email threads, then drafts client updates and follow-ups.
-            Nothing is sent without your click.
-          </p>
+    <div className="space-y-6">
+      <section className="card max-w-[640px] px-6 py-8 sm:px-11 sm:pt-12 sm:pb-10">
+        <div className="flex items-center justify-between gap-3 min-h-6">
+          <p className="text-muted">{today}</p>
+          <PauseDates />
         </div>
-        <div className="flex items-center gap-2">
+        <h1 className="mt-2 text-[clamp(2.2rem,4.7vw,3.6rem)] font-[650] tracking-[-0.04em] leading-[1.04]">
+          Every late task gets a draft. You decide what gets sent.
+        </h1>
+        <p className="text-lg text-muted mt-5 max-w-[30em]">
+          The agent reads a messy project tracker and client emails, finds what&apos;s late and writes the follow-ups.
+          Nothing goes out without your click.
+        </p>
+        <div className="mt-7 flex flex-wrap items-center gap-2">
+          <button
+            className="btn btn-primary !px-7 !text-lg min-h-[58px] min-w-44"
+            onClick={() => run()}
+            disabled={running || unverified || noSandbox}
+            data-testid="run-now"
+          >
+            {running ? <><Spinner /> Running…</> : (noSandbox && !error) || (unverified && !problem && !yourTurn) ? <><Spinner /> Getting ready…</> : <><Icon name="play" /> Run now</>}
+          </button>
           {confirmReset ? (
             <>
-              <button className="btn btn-quiet" onClick={() => setConfirmReset(false)}>Keep it</button>
               <button className="btn btn-ghost" onClick={reset} autoFocus data-testid="confirm-reset">Clear everything</button>
+              <button className="btn btn-quiet" onClick={() => setConfirmReset(false)}>Keep it</button>
             </>
           ) : (
             // nothing to lose on an unused demo, so nothing to confirm
@@ -193,99 +225,78 @@ export function TodayView() {
               Reset demo
             </button>
           )}
-          <button
-            className="btn btn-primary px-6 py-3 text-base min-w-44 justify-center"
-            onClick={() => run()}
-            disabled={running || unverified || noSandbox}
-            data-testid="run-now"
-          >
-            {running ? <><Spinner /> Running…</> : (noSandbox && !error) || (unverified && !problem && !yourTurn) ? <><Spinner /> Getting ready…</> : "Run now"}
-          </button>
         </div>
+        <HumanCheck key={check} passed={!unverified} skip={humanOk} problem={problem} yourTurn={yourTurn} onYourTurn={setYourTurn} onToken={onToken} onProblem={setProblem}
+          onRetry={newCheck} onRecorded={() => run(true)} busy={running || noSandbox} />
+        <AnimatePresence onExitComplete={land}>
+          {steps.length > 0 && (running || showSteps || !summary) && (
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden" data-testid="progress">
+              <h2 className="label mt-7 mb-2.5">{running ? "What the agent is doing" : "What the agent did"}</h2>
+              <ol className="space-y-1.5">
+                {steps.map((s) => (
+                  <motion.li key={s.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="flex items-start gap-3">
+                    <span className={`w-4 h-6 grid place-items-center shrink-0 ${s.done ? "text-good" : ""}`}>{s.done ? <Icon name="check" size={16} /> : <Spinner />}</span>
+                    <span className={s.done ? "text-text" : "text-muted"}>{s.label}</span>
+                  </motion.li>
+                ))}
+              </ol>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {summary && !running && steps.length > 0 && (
+          <button className="btn btn-quiet -ml-4 mt-3" onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
+            {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
+          </button>
+        )}
       </section>
-      <HumanCheck key={check} passed={!unverified} skip={humanOk} problem={problem} yourTurn={yourTurn} onYourTurn={setYourTurn} onToken={onToken} onProblem={setProblem}
-        onRetry={newCheck} onRecorded={() => run(true)} busy={running || noSandbox} />
-      </div>
 
       {error && !running && <LoadError message={error} busy={busy} onRetry={load} />}
 
       {state && !state.budget_left && !notice && (
-        <div className="card px-5 py-4 text-sm text-muted">
+        <div className="card px-5 py-4 text-muted">
           Today&apos;s live AI budget is used up, so <b className="text-text">Run now</b> replays a recorded run. The approvals,
           outbox and trace are still fully live.
         </div>
       )}
-      {notice && <div className="card px-5 py-4 text-sm text-muted" role="status">{notice}</div>}
-
-      <AnimatePresence>
-        {steps.length > 0 && (running || showSteps || !summary) && (
-          <motion.section initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="card p-6 overflow-hidden" data-testid="progress">
-            <h2 className="text-sm font-medium text-muted mb-3">{running ? "What the agent is doing" : "What the agent did"}</h2>
-            <ol className="space-y-1.5">
-              {steps.map((s) => (
-                <motion.li
-                  key={s.key}
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="flex items-center gap-3 text-[15px]"
-                >
-                  {s.done ? <span className="w-3.5 text-good text-center" aria-hidden>✓</span> : <Spinner />}
-                  <span className={s.done ? "text-text" : "text-muted"}>{s.label}</span>
-                </motion.li>
-              ))}
-            </ol>
-          </motion.section>
-        )}
-      </AnimatePresence>
+      {notice && <div className="card px-6 py-4 text-muted" role="status">{notice}</div>}
 
       {state?.latest_run?.status === "failed" && !summary && !running && steps.length === 0 && (
         <SummaryCard s={state.latest_run} cta={{ href: `/runs?id=${state.latest_run.run_id}`, label: "Open trace" }} />
       )}
       {summary && !running && (
-        <div>
-          <SummaryCard
-            s={summary}
-            cta={summary.status === "complete" ? { href: `/runs?id=${summary.run_id}`, label: "Open trace" } : { href: "/approvals", label: "Review drafts" }}
-          />
-          {steps.length > 0 && (
-            <button className="btn btn-quiet -ml-3 mt-3" onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
-              {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
-            </button>
-          )}
-        </div>
+        <div ref={guide} className="scroll-mt-4"><Guide key={summary.run_id} run={summary} /></div>
       )}
 
       {state && (
-        <section className="space-y-4">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xl font-semibold tracking-tight">Project tracker</h2>
-            <span className="text-sm text-muted">{state.sheet.project} · sample data</span>
+        <section className="card px-3 py-6 sm:px-6 sm:py-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-3">
+            <h2 className="heading">The tracker it reads</h2>
+            <span className="text-muted">{state.sheet.project} · sample data</span>
           </div>
-          <p className="text-sm text-muted -mt-2">
+          <p className="text-muted mt-2 mb-4 px-3 max-w-[75ch]">
             Built-in sample data. In real use, this is your Google Sheet. Messy on purpose, like a real one: dates typed several ways, statuses like &ldquo;Done ✅&rdquo;, owners like
-            &ldquo;Marco (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
+            &ldquo;Max (freelance)&rdquo;. Which tasks are overdue is worked out in code, not guessed by the model.
           </p>
-          <div className="card overflow-x-auto">
-            <table role="table" className="w-full text-sm block lg:table" data-testid="sheet">
+          <div className="overflow-x-auto">
+            <table role="table" className="w-full text-[15px] block lg:table" data-testid="sheet">
               <thead role="rowgroup" className="sr-only lg:not-sr-only lg:table-header-group">
                 <tr role="row" className="text-left text-faint">
                   {state.sheet.columns.map((c) => (
-                    <th key={c} role="columnheader" className="font-medium px-4 py-3 border-b border-line whitespace-nowrap">{c}</th>
+                    <th key={c} role="columnheader" className="font-medium px-3 py-3 border-b border-line whitespace-nowrap">{c}</th>
                   ))}
-                  {annotated && <th role="columnheader" className="font-medium px-4 py-3 border-b border-line whitespace-nowrap text-accent">Agent drafted</th>}
+                  {annotated && <th role="columnheader" className="font-medium px-3 py-3 border-b border-line whitespace-nowrap text-accent-text">Agent drafted</th>}
                 </tr>
               </thead>
               <tbody role="rowgroup" className="block lg:table-row-group">
                 {state.sheet.rows.map((r) => (
-                  <tr key={r.ID} role="row" className={`block lg:table-row px-4 py-3 lg:p-0 border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
+                  <tr key={r.ID} role="row" className={`block lg:table-row px-3 py-3 lg:p-0 border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
                     {state.sheet.columns.map((c) => (
-                      <td key={c} role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-4 lg:py-3 align-top ${!r[c] ? "hidden lg:table-cell" : ""} ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
+                      <td key={c} role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top ${!r[c] ? "hidden lg:table-cell" : ""} ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
                         <span className="lg:hidden w-16 shrink-0 text-faint font-normal" aria-hidden>{c}</span>
                         <div className="min-w-0">
                         {r[c] || <span className="text-faint">—</span>}
                         {c === "Due" && overdue.has(r.ID) && (
-                          <div className="text-xs font-medium text-accent-text mt-1 whitespace-nowrap" title={`Read by code from “${r[c] || "?"}”`}>
+                          <div className="text-sm font-semibold text-accent-text mt-1 whitespace-nowrap" title={`Read by code from “${r[c] || "?"}”`}>
                             {lateness(overdue.get(r.ID)!, state.today)}
                           </div>
                         )}
@@ -293,7 +304,7 @@ export function TodayView() {
                       </td>
                     ))}
                     {annotated && (
-                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-4 lg:py-3 align-top lg:whitespace-nowrap ${!drafted[r.ID] ? "hidden lg:table-cell" : ""}`}>
+                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top xl:whitespace-nowrap ${!drafted[r.ID] ? "hidden lg:table-cell" : ""}`}>
                         <span className="lg:hidden w-16 shrink-0 text-accent-text" aria-hidden>Drafted</span>
                         <div>
                         {(drafted[r.ID] ?? []).map((d) => <div key={d}>{d}</div>)}
@@ -306,18 +317,18 @@ export function TodayView() {
               </tbody>
             </table>
           </div>
-          <button className="btn btn-quiet -ml-3" onClick={() => setShowThreads((v) => !v)} aria-expanded={showThreads}>
+          <button className="btn btn-quiet mt-3 max-w-full whitespace-normal" onClick={() => setShowThreads((v) => !v)} aria-expanded={showThreads}>
             {showThreads ? "Hide" : "Show"} {state.sheet.threads.length} email threads the agent reads
           </button>
           <AnimatePresence>
             {showThreads && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-3 gap-4">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-3 gap-4 mt-3 px-3">
                 {state.sheet.threads.map((t) => (
-                  <div key={t.id} className="card p-5">
-                    <div className="font-medium text-sm">{t.subject}</div>
+                  <div key={t.id} className="panel p-5">
+                    <div className="font-semibold">{t.subject}</div>
                     {t.messages.map((m, i) => (
-                      <div key={i} className="mt-3 text-sm">
-                        <div className="text-xs text-faint">{m.sender} · {new Date(m.sent_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div>
+                      <div key={i} className="mt-3 text-[15px]">
+                        <div className="text-sm text-faint">{m.sender} · {new Date(m.sent_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div>
                         <p className="text-muted mt-0.5">{m.body}</p>
                       </div>
                     ))}

@@ -103,7 +103,7 @@ def test_a_visitor_cookie_only_opens_a_demo_sandbox(demo_ws):
 
 
 def test_one_address_cannot_create_unlimited_sandboxes(monkeypatch, settings):
-    monkeypatch.setattr(guard, "NEW_SANDBOXES_PER_IP_PER_HOUR", 2)
+    monkeypatch.setattr(guard.get_settings(), "new_sandboxes_per_ip_per_hour", 2)
     monkeypatch.setattr(guard, "client_ip", lambda r: workspace_ip)
     workspace_ip = workspace.new_id("ip")
     codes = []

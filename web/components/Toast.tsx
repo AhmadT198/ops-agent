@@ -21,7 +21,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <MotionConfig reducedMotion="user">
     <Ctx.Provider value={push}>
       {children}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none" aria-live="polite">
+      <div className="fixed bottom-4 inset-x-4 sm:bottom-6 sm:left-auto sm:right-6 z-50 flex flex-col gap-2 items-center sm:items-end pointer-events-none" aria-live="polite">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
@@ -30,15 +30,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ type: "spring", stiffness: 380, damping: 30 }}
-              className="card px-5 py-3 flex items-center gap-3 min-w-72 max-w-[calc(100vw-2rem)]"
+              className="card !rounded-[18px] !bg-field px-5 py-3 flex items-center gap-3 min-w-72 max-w-[calc(100vw-2rem)]"
               role="status"
             >
               <span
                 className={`w-2 h-2 rounded-full ${t.tone === "warn" ? "bg-warn" : t.tone === "neutral" ? "bg-faint" : "bg-good"}`}
               />
               <div>
-                <div className="text-sm font-medium">{t.title}</div>
-                {t.detail && <div className="text-xs text-muted">{t.detail}</div>}
+                <div className="font-semibold">{t.title}</div>
+                {t.detail && <div className="text-sm text-muted">{t.detail}</div>}
               </div>
             </motion.div>
           ))}

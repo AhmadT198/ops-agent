@@ -147,19 +147,19 @@ def _approved_note(ws, actor="someone"):
 def test_a_real_note_is_emailed_to_the_ops_lead(demo_ws):
     db.execute("UPDATE workspaces SET kind='real' WHERE id=%s", (demo_ws,))
     o = _approved_note(demo_ws)
-    assert (o["channel"], o["to_email"]) == ("gmail", "jordan@northwind.example")
+    assert (o["channel"], o["to_email"]) == ("gmail", "pat@sample-studio.example")
 
 
 def test_with_several_leads_the_one_who_approved_gets_it(demo_ws):
     db.execute("UPDATE workspaces SET kind='real' WHERE id=%s", (demo_ws,))
     db.execute("INSERT INTO people (workspace_id, name, email, role) VALUES (%s,'Zoe','zoe@x.example','ops_lead')", (demo_ws,))
     assert _approved_note(demo_ws, "Zoe@x.example")["to_email"] == "zoe@x.example"
-    assert _approved_note(demo_ws, "Jo (Slack U1)")["to_email"] == "jordan@northwind.example"
+    assert _approved_note(demo_ws, "Jo (Slack U1)")["to_email"] == "pat@sample-studio.example"
 
 
 def test_a_note_only_ever_goes_to_an_ops_lead(demo_ws):
     db.execute("UPDATE workspaces SET kind='real' WHERE id=%s", (demo_ws,))
-    assert _approved_note(demo_ws, "dana@fernhill.example")["to_email"] == "jordan@northwind.example"
+    assert _approved_note(demo_ws, "dana@example-coffee.example")["to_email"] == "pat@sample-studio.example"
 
 
 def test_without_a_lead_address_the_note_is_kept_in_the_log(demo_ws):

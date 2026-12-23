@@ -82,7 +82,7 @@ def _run(demo_ws, monkeypatch, bodies):
         calls = [t for t in first.tool_calls if t["name"] == "draft_followup_email"] if n == 0 else []
         if n < len(bodies):
             calls.append({"name": "draft_stakeholder_update", "id": f"u{n}", "args": {
-                "to_name": "Dana Whitfield", "task_ids": IDS, "subject": "Update", "body": bodies[n], "reason": "Asked."}})
+                "to_name": "Dana Demo", "task_ids": IDS, "subject": "Update", "body": bodies[n], "reason": "Asked."}})
         return AIMessage("" if calls else "Done.", tool_calls=calls), "m"
 
     monkeypatch.setattr(graph, "_next_message", scripted)

@@ -20,7 +20,6 @@ DEMO_COOKIE = "ops_demo"
 LEAD_COOKIE = "ops_lead"
 HUMAN_COOKIE = "ops_human"
 DEMO_MAX_AGE = 7 * 86_400
-NEW_SANDBOXES_PER_IP_PER_HOUR = 60  # far above a person; stops a script filling the database
 HUMAN_MAX_AGE = 3_600  # one passed Turnstile check covers an hour of runs
 
 
@@ -66,7 +65,7 @@ def _limit_new_sandboxes(request: Request) -> None:
         n = kv.incr_window(f"ws:{client_ip(request)}", 3600)
     except Exception:  # noqa: BLE001 - the limiter being down must not take the demo down
         return
-    if n > NEW_SANDBOXES_PER_IP_PER_HOUR:
+    if n > get_settings().new_sandboxes_per_ip_per_hour:
         raise HTTPException(429, "Too many new sandboxes from your network. Try again a little later.")
 
 
