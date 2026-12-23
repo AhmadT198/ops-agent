@@ -18,9 +18,9 @@ glass panes in front.
 - **One layer of glass.** Inside a pane, use `.panel` (a tint). The menu is nearly solid, because the page scrolls under it.
 - **Movement can be stopped.** "Pause background" shows only while the dates move. With reduced motion they never move,
   and with reduced transparency the panes are solid. `/admin` has no dates: it is a working page on real data.
-- **Approving a draft in the demo takes a hold (0.7 s)**, so a stray click can't do it. Sliding off cancels, a short tap
+- **Approving a draft takes a hold (0.7 s), in the demo and at `/admin`**, so a stray click can't do it. Sliding off cancels, a short tap
   explains itself, and one key press works from the keyboard. The text approved is the text on screen when the press began.
-  Two places use a normal click: "Save & approve", which follows an edit, and the ops lead's page at `/admin`.
+  Only "Save & approve" is a normal click, because it follows an edit.
 
 ## Pieces
 

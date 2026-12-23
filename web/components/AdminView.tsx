@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiError, KIND_LABEL, type OutboxItem, type Proposal } from "@/lib/api";
 import { describe, parse } from "@/lib/schedule";
 import { Spinner } from "./CheckMark";
+import { HoldButton } from "./HoldButton";
 import { LoadError, useLoad } from "./LoadError";
 import { deviceZone, TimezoneField } from "./TimezoneField";
 import { ScheduleField } from "./ScheduleField";
@@ -261,10 +262,16 @@ export function AdminView() {
             ) : (
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere] panel p-4 mt-3">{p.body_current}</p>
             )}
-            <div className="mt-3 flex gap-2">
-              <button className="btn btn-primary" onClick={() => decide(p, "approve")} disabled={busy !== null || (p.id in edits && !edits[p.id].trim())}>
-                {busy === p.id && <Spinner />} {p.id in edits ? "Save & approve" : "Approve"}
-              </button>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {p.id in edits ? (
+                <button className="btn btn-approve max-sm:w-full" onClick={() => decide(p, "approve")} disabled={busy !== null || !edits[p.id].trim()}>
+                  {busy === p.id && <Spinner />} Save &amp; approve
+                </button>
+              ) : (
+                <HoldButton onDone={() => decide(p, "approve")} disabled={busy !== null} testid="admin-approve">
+                  {busy === p.id && <Spinner />} Hold to approve
+                </HoldButton>
+              )}
               {p.id in edits ? (
                 <button className="btn btn-quiet" disabled={busy !== null}
                   onClick={() => setEdits((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== p.id)))}>Cancel edit</button>

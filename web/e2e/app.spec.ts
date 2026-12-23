@@ -670,7 +670,12 @@ test("the admin page follows an approved email until it is sent, without a reloa
   await page.goto("/admin");
   const name = page.getByLabel("Agency name");
   await name.fill("Half-typed");
-  await page.getByRole("button", { name: "Approve" }).click();
+  const approve = page.getByTestId("admin-approve");
+  await approve.click(); // a stray click sends nothing: these are real emails
+  await expect(page.getByText("Hold the button until it fills.")).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(approved).toBe(false);
+  await approve.click(HOLD);
   const unsent = page.getByTestId("unsent");
   await expect(unsent).toContainText("Queued…");
   await expect(unsent).not.toContainText("attempt");
