@@ -74,6 +74,13 @@ def fixture_spec(ws: dict[str, Any]) -> dict[str, Any]:
     return fixtures.load_raw(st.get("fixture", "demo"))
 
 
+def is_demo_sheet(workspace_id: str) -> bool:
+    """The public demo's own tracker: the one `python -m evals.record_demo` recorded."""
+    ws = get(workspace_id) or {}
+    st = ws.get("settings") or {}
+    return ws.get("kind") in ("demo", "slack_demo") and not st.get("spec") and st.get("fixture", "demo") == "demo"
+
+
 def due_anchors(workspace_id: str, due_texts: dict[str, str | None], as_of: date) -> dict[str, date]:
     """Remember when each relative due date ("EOW") was first seen, and return those days.
 
