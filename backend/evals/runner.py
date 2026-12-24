@@ -134,7 +134,7 @@ def run_idempotency(s: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
                 except runs.DecisionError as e:
                     errors.append(e.code)
 
-            ts = [threading.Thread(target=approve, args=(n,)) for n in ("Jordan", "Sam")]
+            ts = [threading.Thread(target=approve, args=(n,)) for n in ("Demo Lead", "Demo Developer")]
             [t.start() for t in ts]
             [t.join() for t in ts]
             if errors != ["conflict"]:

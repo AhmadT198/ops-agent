@@ -120,6 +120,11 @@ def due_display(t: Task) -> str | None:
 ACTIVE = {"in_progress", "waiting", "blocked"}
 
 
+def note_subject(tasks: list[Task]) -> str:
+    """Task names, not IDs: nobody knows by heart what T-106 is."""
+    return one_line(f"Note: {tasks[0].title}" if len(tasks) == 1 else f"Note: {len(tasks)} tasks to check")
+
+
 def unread_due(t: Task) -> bool:
     """Something is written there, and nobody can say which day it means: the task could be late already."""
     return t.status != "done" and t.due is None and not no_date_given(t.due_raw)
@@ -309,7 +314,7 @@ def validate_draft(
         wanted = (args.get("to_name") or "").strip().lower()
         person = next((p for p in ctx.people if p.name.lower() == wanted), None)
         if person is None:  # be lenient on first-name-only, strict on unknown people
-            # "Sam" may mean Sam Okafor. "Sam Patel" never does.
+            # "Writer" may mean Writer One, if there is only one. "Writer Two" never does.
             firsts = [p for p in ctx.people if p.name.lower().split()[:1] == [wanted]] if wanted else []
             person = firsts[0] if len(firsts) == 1 else None
         if person is None or not person.email:
@@ -349,17 +354,18 @@ def validate_draft(
             "promise nothing. You can say what you are doing about it, such as asking the owner for a new date."
         )
     if claims:
-        reason = f"Check before sending: {'; '.join(claims)}. {reason}"
+        # each warning is a line of its own: the approval card sets it apart from the reason
+        reason = f"Check before sending: {' '.join('; '.join(claims).split())}.\n{reason}"
     by_ai = [t for i in task_ids if (t := task_index[i]).due_by_ai and t.due]
     if by_ai:
         read = ", ".join(f"“{t.due_raw}” as {due_display(t)} ({t.id})" for t in by_ai)
-        reason = f"Check the date: AI read {read}. {reason}"
+        reason = f"Check the date: AI read {' '.join(read.split())}.\n{reason}"
     return ProposalDraft(
         kind=kind,  # type: ignore[arg-type]
         task_ids=task_ids,
         to_name=to_name,
         to_email=to_email,
-        subject=one_line(args.get("subject") or ("Note: " + ", ".join(task_ids))),
+        subject=one_line(args.get("subject") or note_subject([task_index[i] for i in task_ids])),
         body=body,
         reason=reason,
     )

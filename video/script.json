@@ -7,7 +7,7 @@
     },
     {
       "id": "sheet",
-      "say": "Here is today's tracker. Dates typed five different ways, owners like 'Marco, freelance', and a client asking where things are."
+      "say": "Here is today's tracker. Dates typed five different ways, owners like 'Demo Photographer, freelance', and a client asking where things are."
     },
     {
       "id": "run",
@@ -23,11 +23,11 @@
     },
     {
       "id": "decide",
-      "say": "I approve it. I approve Marco's follow-up while simulating a worker crash mid-send. And I reject Priya's as too formal. The agent learns from that reason on the next run."
+      "say": "I approve it. I approve Demo Photographer's follow-up while simulating a worker crash mid-send. And I reject Demo Writer's as too formal. The agent learns from that reason on the next run."
     },
     {
       "id": "outbox",
-      "say": "In the outbox, every email has exactly one delivery. Marco's worker crashed right after sending, and the retry found the message instead of sending it twice. Retry again: already sent, skipped safely."
+      "say": "In the outbox, every email has exactly one delivery. Demo Photographer's worker crashed right after sending, and the retry found the message instead of sending it twice. Retry again: already sent, skipped safely."
     },
     {
       "id": "kill",

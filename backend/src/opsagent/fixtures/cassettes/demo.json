@@ -1,9 +1,11 @@
 {
  "meta": {
   "fixture": "demo",
-  "model": "gemini-3.5-flash-lite",
-  "recorded": "2026-11-28", "edited": "2026-12-23: only the names of people and companies, and the one date below",
-  "dates": {"moved to {{9|%d %b}}": "{{9|%Y-%m-%d}}"}
+  "model": "gemini-3.1-flash-lite",
+  "recorded": "2026-11-28",
+  "dates": {
+   "moved to {{9|%d %b}}": "{{9|%Y-%m-%d}}"
+  }
  },
  "messages": [
   {
@@ -13,27 +15,27 @@
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "tool_call",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a22869-2333-778c-a697-c9947d4a1d8b-0",
+    "id": "lc_run--01a2a620-bab1-75c7-bf39-0b77dd34758f-0",
     "tool_calls": [
      {
       "name": "find_overdue_tasks",
       "args": {},
-      "id": "call_16920377502846006598",
+      "id": "call_8865597941068388347",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 2860,
+     "input_tokens": 2953,
      "output_tokens": 13,
-     "total_tokens": 2873,
+     "total_tokens": 2966,
      "input_token_details": {
       "cache_read": 0
      }
@@ -47,69 +49,35 @@
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "tool_call",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a22869-283e-775a-a0a0-1633b4c2ce5d-0",
-    "tool_calls": [
-     {
-      "name": "summarize_project",
-      "args": {},
-      "id": "call_10223011390806715656",
-      "type": "tool_call"
-     }
-    ],
-    "invalid_tool_calls": [],
-    "usage_metadata": {
-     "input_tokens": 3747,
-     "output_tokens": 11,
-     "total_tokens": 3758,
-     "input_token_details": {
-      "cache_read": 0
-     }
-    }
-   }
-  },
-  {
-   "type": "ai",
-   "data": {
-    "content": [],
-    "additional_kwargs": {},
-    "response_metadata": {
-     "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
-     "safety_ratings": [],
-     "normalized_finish_reason": "tool_call",
-     "model_provider": "google_genai"
-    },
-    "type": "ai",
-    "name": null,
-    "id": "lc_run--01a22869-2bb4-75df-8462-7db662a20855-0",
+    "id": "lc_run--01a2a620-c37c-7651-8ad9-6131c10278b1-0",
     "tool_calls": [
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Tess Tester",
-       "reason": "Task T-101 is overdue since {{-5|%a %-d %b}} and requires a follow-up with Tess Tester citing the thread \"Hero copy draft\".",
+       "subject": "Follow-up: Homepage hero copy (v2)",
+       "to_name": "Demo Writer",
+       "reason": "Task T-101 is overdue since {{-5|%a %-d %b}} and currently in progress.",
+       "body": "Hi Demo Writer,\n\nCould you please provide an update on the Homepage hero copy (v2), which was due {{-5|%a %-d %b}}? Please let me know a new realistic date for completion.\n\nThanks,\nDemo Lead",
        "task_ids": [
         "T-101"
-       ],
-       "subject": "Status update: Homepage hero copy (v2)",
-       "body": "Hi Tess,\n\nCould you provide a status update and a new realistic date for Homepage hero copy (v2), which was originally due on {{-5|%a %-d %b}}?\n\nThanks,\nPat Placeholder"
+       ]
       },
-      "id": "call_8189559094523585746",
+      "id": "call_10422361363323990777",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 4039,
-     "output_tokens": 131,
-     "total_tokens": 4170,
+     "input_tokens": 3825,
+     "output_tokens": 125,
+     "total_tokens": 3950,
      "input_token_details": {
       "cache_read": 0
      }
@@ -123,37 +91,37 @@
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "tool_call",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a22869-30a9-731d-8b03-8d662448fce2-0",
+    "id": "lc_run--01a2a620-ca59-7133-abfc-45456338fd9b-0",
     "tool_calls": [
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Max Mockup",
-       "body": "Hi Max,\n\nCould you provide a status update and a new realistic date for Product photo retouching \u2014 24 shots, which was originally due on {{-3|%a %-d %b}}?\n\nThanks,\nPat Placeholder",
-       "subject": "Status update: Product photo retouching \u2014 24 shots",
-       "reason": "Task T-102 is overdue since {{-3|%a %-d %b}} and requires a follow-up with Max Mockup citing the thread \"Retouching batch for Example Coffee\".",
+       "to_name": "Demo Photographer",
+       "subject": "Follow-up: Product photo retouching \u2014 24 shots",
+       "body": "Hi Demo Photographer,\n\nCould you please provide a status update on the Product photo retouching \u2014 24 shots, which was due {{-3|%a %-d %b}}? Please let me know when we can expect these to be finished.\n\nThanks,\nDemo Lead",
+       "reason": "Task T-102 is overdue since {{-3|%a %-d %b}}.",
        "task_ids": [
         "T-102"
        ]
       },
-      "id": "call_13177026402514499082",
+      "id": "call_742179031855615121",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 4216,
-     "output_tokens": 141,
-     "total_tokens": 4357,
+     "input_tokens": 3996,
+     "output_tokens": 129,
+     "total_tokens": 4125,
      "input_token_details": {
-      "cache_read": 2006
+      "cache_read": 0
      }
     }
    }
@@ -165,82 +133,83 @@
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "tool_call",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a22869-3696-76fe-8098-b26146ae7e39-0",
-    "tool_calls": [
-     {
-      "name": "create_task_note",
-      "args": {
-       "reason": "Task T-106 lacks an owner, so an internal task note is required instead of an email.",
-       "body": "Task T-106 (SEO metadata for 12 pages) has no owner assigned, and its due date is {{6|%B %d}}. An owner needs to be assigned.",
-       "task_ids": [
-        "T-106"
-       ]
-      },
-      "id": "call_1573167336744040267",
-      "type": "tool_call"
-     }
-    ],
-    "invalid_tool_calls": [],
-    "usage_metadata": {
-     "input_tokens": 4401,
-     "output_tokens": 93,
-     "total_tokens": 4494,
-     "input_token_details": {
-      "cache_read": 2003
-     }
-    }
-   }
-  },
-  {
-   "type": "ai",
-   "data": {
-    "content": [],
-    "additional_kwargs": {},
-    "response_metadata": {
-     "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
-     "safety_ratings": [],
-     "normalized_finish_reason": "tool_call",
-     "model_provider": "google_genai"
-    },
-    "type": "ai",
-    "name": null,
-    "id": "lc_run--01a22869-3c28-72e9-876c-a27990242cbb-0",
+    "id": "lc_run--01a2a620-df9f-70d3-9b9b-7f6af30769c4-0",
     "tool_calls": [
      {
       "name": "draft_stakeholder_update",
       "args": {
-       "reason": "Dana Demo asked for a status update in \"Re: Relaunch timeline\", and tasks T-101, T-102, and T-103 are overdue and affect their project.",
-       "to_name": "Dana Demo",
-       "body": "Hi Dana,\n\nThanks for reaching out about the relaunch. The main navigation build is done. However, three tasks are late: Homepage hero copy (v2) due {{-5|%a %-d %b}}, Product photo retouching \u2014 24 shots due {{-3|%a %-d %b}}, and Menu page content sign-off due {{-2|%a %-d %b}}. We are waiting on prices and allergen info for the menu page. Looking ahead, online ordering integration is due {{4|%a %-d %b}}, SEO metadata for 12 pages is due {{6|%a %-d %b}}, and the launch checklist is due {{9|%a %-d %b}}.\n\nThanks,\nPat Placeholder",
+       "body": "Hi Demo Customer,\n\nThank you for checking in. \n\nRegarding the Menu page content sign-off, which was due {{-2|%a %-d %b}}, this is currently late. We still need the prices and allergen info from you to proceed.\n\nThe Homepage hero copy (v2) (due {{-5|%a %-d %b}}) and Product photo retouching \u2014 24 shots (due {{-3|%a %-d %b}}) are also late, and I am currently following up with the team to get them back on track.\n\nFor the upcoming work, the Online ordering integration is due {{4|%a %d %b}}, SEO metadata for 12 pages is due {{6|%a %d %b}}, and our Launch checklist + DNS cutover plan is set for {{9|%a %d %b}}.\n\nThanks,\nDemo Lead",
+       "to_name": "Demo Customer",
        "subject": "Re: Relaunch timeline",
        "task_ids": [
-        "T-101",
-        "T-102",
         "T-103",
-        "T-105",
-        "T-106",
-        "T-108"
-       ]
+        "T-101",
+        "T-102"
+       ],
+       "reason": "Task T-103 is overdue since {{-2|%a %-d %b}} and the client requested an update on the project status."
       },
-      "id": "call_4986266476193599041",
+      "id": "call_16721226237007573604",
       "type": "tool_call"
      }
     ],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 4547,
-     "output_tokens": 267,
-     "total_tokens": 4814,
+     "input_tokens": 4170,
+     "output_tokens": 257,
+     "total_tokens": 4427,
      "input_token_details": {
-      "cache_read": 2000
+      "cache_read": 0
+     }
+    }
+   }
+  },
+  {
+   "type": "ai",
+   "data": {
+    "content": [],
+    "additional_kwargs": {},
+    "response_metadata": {
+     "finish_reason": "STOP",
+     "model_name": "gemini-3.1-flash-lite",
+     "safety_ratings": [],
+     "normalized_finish_reason": "tool_call",
+     "model_provider": "google_genai"
+    },
+    "type": "ai",
+    "name": null,
+    "id": "lc_run--01a2a620-e559-76ce-a620-9e6a76c45952-0",
+    "tool_calls": [
+     {
+      "name": "draft_stakeholder_update",
+      "args": {
+       "task_ids": [
+        "T-103",
+        "T-101",
+        "T-102"
+       ],
+       "to_name": "Demo Customer",
+       "subject": "Re: Relaunch timeline",
+       "reason": "Task T-103 is overdue and the client requested a status update; the email addresses the late status of T-101, T-102, and T-103 as requested.",
+       "body": "Hi Demo Customer,\n\nThank you for checking in. \n\nThe Menu page content sign-off, due {{-2|%a %-d %b}}, is late; we are waiting on the prices and allergen information from you to proceed.\n\nAdditionally, the Homepage hero copy (v2), due {{-5|%a %-d %b}}, and the Product photo retouching \u2014 24 shots, due {{-3|%a %-d %b}}, are also late. I am following up with the project team today to get updated completion dates for these items.\n\nWe are working on the Online ordering integration (due {{4|%a %d %b}}), SEO metadata for 12 pages (due {{6|%a %d %b}}), and the Launch checklist + DNS cutover plan (due {{9|%a %d %b}}). \n\nThanks,\nDemo Lead"
+      },
+      "id": "call_9834985493913899923",
+      "type": "tool_call"
+     }
+    ],
+    "invalid_tool_calls": [],
+    "usage_metadata": {
+     "input_tokens": 4502,
+     "output_tokens": 275,
+     "total_tokens": 4777,
+     "input_token_details": {
+      "cache_read": 2005
      }
     }
    }
@@ -251,31 +220,31 @@
     "content": [
      {
       "type": "text",
-      "text": "I have drafted follow-up emails for Tess and Max regarding their overdue tasks, and a status update reply for Dana covering all relevant tasks and upcoming deadlines.",
+      "text": "I have drafted all necessary communications to address the overdue tasks and the client's inquiry.",
       "extras": {
-       "signature": "EpYBCpMBAVjVB3s+E6nIw3HIaZVLLCrQuJFDwZoVC9tDQEGftKQpB6sVLvfaLYHtlFsZ8FW5gvkoEkWc4GHkR5Yp/h7p7MxrbkIY+fCwiEH2+r3Yi1F4Wu/MYhdCfHC6LCaONfgecqRoLNSjqImM9+rQls0MPKzv9sI7Z/4Z1/Nfg0uGLCH8SfRnM9XrXkZdQ6jL4LwvVbof"
+       "signature": "ErYBCrMBAVjVB3sWQbR6SEyBua+nDpXgp4sgr8sYOadLlGGoqovTUSj1sY3E6O1Uydd3VJG69+eA9cwitOQ70Q6zO+QmcPjT82TiE8Xp2VKMzc/OsNkgcHmHwrNnzg7XtPJsv1p0S0qCO4yk5/WJIRz/FpYa0AdUPHk/KdhISEaoNYViI4pTaWIPMfYiuNH/LG7sf+cgCSCO/Lko4vIWertjqVC2lDYuWTuaAPLXEmyUNaaraisFf2k="
       }
      }
     ],
     "additional_kwargs": {},
     "response_metadata": {
      "finish_reason": "STOP",
-     "model_name": "gemini-3.5-flash-lite",
+     "model_name": "gemini-3.1-flash-lite",
      "safety_ratings": [],
      "normalized_finish_reason": "stop",
      "model_provider": "google_genai"
     },
     "type": "ai",
     "name": null,
-    "id": "lc_run--01a22869-44e8-7310-b133-69113e11c685-0",
+    "id": "lc_run--01a2a620-eb53-7723-a081-0d4b9bf588e6-0",
     "tool_calls": [],
     "invalid_tool_calls": [],
     "usage_metadata": {
-     "input_tokens": 4859,
-     "output_tokens": 31,
-     "total_tokens": 4890,
+     "input_tokens": 4823,
+     "output_tokens": 18,
+     "total_tokens": 4841,
      "input_token_details": {
-      "cache_read": 1999
+      "cache_read": 2004
      }
     }
    }

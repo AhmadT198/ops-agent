@@ -1,5 +1,6 @@
 """A model may pick among the dates in a cell, and nothing else. No model needed here: a pretend one answers."""
 
+import time
 from datetime import date
 
 import pytest
@@ -77,14 +78,14 @@ def test_no_answer_leaves_the_date_unread_and_is_not_remembered(models):
 
 
 def test_the_approver_is_told_that_ai_read_the_date():
-    rows = [TrackerRow(row=2, cells={"ID": "T-1", "Task": "Photos", "Owner": "Priya", "Due": "Dec 28, moved to Dec 18", "Status": "waiting"})]
-    people = [Person(name="Priya Raman", email="p@x.example")]
+    rows = [TrackerRow(row=2, cells={"ID": "T-1", "Task": "Photos", "Owner": "Demo Writer", "Due": "Dec 28, moved to Dec 18", "Status": "waiting"})]
+    people = [Person(name="Demo Writer", email="p@x.example")]
     tasks = normalize_rows(rows, people, WED, picked={"Dec 28, moved to Dec 18": date(2026, 12, 18)})
     assert (tasks[0].days_overdue, tasks[0].due_by_ai) == (5, True)
     ctx = Context(workspace_id="w", as_of=WED, rows=rows, threads=[], people=people)
-    d = validate_draft("draft_followup_email", {"to_name": "Priya Raman", "task_ids": ["T-1"], "subject": "Photos",
-                       "body": "Hi Priya, how are the photos going?", "reason": "It is late."}, ctx, tasks)
-    assert d.reason == "Check the date: AI read “Dec 28, moved to Dec 18” as Fri 18 Dec (T-1). It is late."
+    d = validate_draft("draft_followup_email", {"to_name": "Demo Writer", "task_ids": ["T-1"], "subject": "Photos",
+                       "body": "Hi Demo Writer, how are the photos going?", "reason": "It is late."}, ctx, tasks)
+    assert d.reason == "Check the date: AI read “Dec 28, moved to Dec 18” as Fri 18 Dec (T-1).\nIt is late."
 
 
 def _run(ws, monkeypatch, due, on):
@@ -116,9 +117,19 @@ def test_the_demo_row_with_a_moved_date_is_read_in_the_recorded_run(demo_ws):
     run_id = runs.create_run(demo_ws, "web", WED)
     list(runs.stream_run(run_id, "replay", "demo"))
     out = db.fetchone("SELECT output FROM trace_events WHERE run_id=%s AND name='read_tracker'", (run_id,))["output"]
-    assert out["dates"][-1] == {"id": "T-108", "written": "moved to 01 Jan", "due": "2027-01-01", "by": "ai", "check": False}
+    assert out["dates"][-1] == {"id": "T-108", "written": "moved to 01 Jan", "due": "2027-01-01", "by": "ai", "check": False,
+                                "days_late": 0, "no_owner": False, "done": False}
     assert db.fetchone("SELECT count(*) AS n FROM proposals WHERE run_id=%s", (run_id,))["n"] == 3
 
 
 def test_no_note_when_every_date_can_be_read(demo_ws, monkeypatch):
     assert len(_run(demo_ws, monkeypatch, "Jan 1 EOD", on=False)) == 3
+
+
+def test_the_time_limit_is_one_the_model_accepts(monkeypatch):
+    """Google refuses a limit under 10 s outright, so a shorter one switched AI reading off whenever someone was watching."""
+    limits = []
+    monkeypatch.setattr(date_reader.llm, "model_chain", lambda s, spec: limits.append(s.llm_timeout_s) or [])
+    for deadline in (0, time.time() + 45):
+        date_reader._ask(["moved to 02 Jan"], {"moved to 02 Jan": [date(2027, 1, 2)]}, date(2026, 12, 24), deadline, {})
+    assert limits == [25, 10]

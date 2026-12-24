@@ -8,7 +8,7 @@ import { SummaryCard } from "./SummaryCard";
 import { useDrafts } from "./useDrafts";
 
 export function ApprovalsView() {
-  const { items, rows, summary, error, busy, load, onChange, pending: waiting } = useDrafts();
+  const { items, rows, facts, summary, error, busy, load, onChange, pending: waiting } = useDrafts();
   const pending = waiting.length;
 
   return (
@@ -38,7 +38,7 @@ export function ApprovalsView() {
         <SummaryCard s={summary} cta={{ href: `/runs?id=${summary.run_id}`, label: "Open trace" }} />
       )}
       <div className="space-y-6">
-        {items?.map((p) => <ProposalCard key={p.id} p={p} rows={rows} onChange={onChange}
+        {items?.map((p) => <ProposalCard key={p.id} p={p} rows={rows} facts={facts} onChange={onChange}
           onConflict={load} />)}
       </div>
     </div>

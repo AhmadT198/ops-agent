@@ -60,7 +60,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_stakeholder_update",
-      "arguments": "{\"reason\": \"Dana Whitfield asked for a status update in \\\"Re: Relaunch timeline\\\", covering tasks T-1 (Tue 1 Dec) and T-2 (Thu 3 Dec).\", \"to_name\": \"Dana Whitfield\", \"subject\": \"Re: Relaunch timeline\", \"task_ids\": [\"T-1\", \"T-2\"], \"body\": \"Hi Dana,\\n\\nThanks for reaching out about the relaunch timeline ahead of your board meeting. \\n\\nOur team is currently on track with the upcoming work. The Homepage build is scheduled for Tue 1 Dec, and the Menu photos are due on Thu 3 Dec. We will share updates as soon as these items are completed.\\n\\nBest,\\nJordan Lee\"}"
+      "arguments": "{\"reason\": \"Demo Customer asked for a status update in \\\"Re: Relaunch timeline\\\", covering tasks T-1 (Tue 1 Dec) and T-2 (Thu 3 Dec).\", \"to_name\": \"Demo Customer\", \"subject\": \"Re: Relaunch timeline\", \"task_ids\": [\"T-1\", \"T-2\"], \"body\": \"Hi Demo Customer,\\n\\nThanks for reaching out about the relaunch timeline ahead of your board meeting. \\n\\nOur team is currently on track with the upcoming work. The Homepage build is scheduled for Tue 1 Dec, and the Menu photos are due on Thu 3 Dec. We will share updates as soon as these items are completed.\\n\\nBest,\\nDemo Lead\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_14443891376876041131": "EpYBCpMBAVjVB3vYjryZI6maTDeh6Q0K0ACz9CZ79fXkhY3rJ2NblC152UY6SZQ65uvalGw+4eqBw8ekGnw38L8Vo+ORLB1WDesxNenCR7DbbdV+FwgtRVN0ptHGRsQE+wjtBy/qfOATrRCYQQMegEnhhXrDOFzJwBJs0FRIElwGYbgr01wUII9enr+nUgkwXFWvwhFZxhzK"
@@ -80,14 +80,14 @@
      {
       "name": "draft_stakeholder_update",
       "args": {
-       "reason": "Dana Whitfield asked for a status update in \"Re: Relaunch timeline\", covering tasks T-1 (Tue 1 Dec) and T-2 (Thu 3 Dec).",
-       "to_name": "Dana Whitfield",
+       "reason": "Demo Customer asked for a status update in \"Re: Relaunch timeline\", covering tasks T-1 (Tue 1 Dec) and T-2 (Thu 3 Dec).",
+       "to_name": "Demo Customer",
        "subject": "Re: Relaunch timeline",
        "task_ids": [
         "T-1",
         "T-2"
        ],
-       "body": "Hi Dana,\n\nThanks for reaching out about the relaunch timeline ahead of your board meeting. \n\nOur team is currently on track with the upcoming work. The Homepage build is scheduled for Tue 1 Dec, and the Menu photos are due on Thu 3 Dec. We will share updates as soon as these items are completed.\n\nBest,\nJordan Lee"
+       "body": "Hi Demo Customer,\n\nThanks for reaching out about the relaunch timeline ahead of your board meeting. \n\nOur team is currently on track with the upcoming work. The Homepage build is scheduled for Tue 1 Dec, and the Menu photos are due on Thu 3 Dec. We will share updates as soon as these items are completed.\n\nBest,\nDemo Lead"
       },
       "id": "call_14443891376876041131",
       "type": "tool_call"
@@ -110,7 +110,7 @@
     "content": [
      {
       "type": "text",
-      "text": "I have drafted one client-facing update for Dana Whitfield covering the upcoming Homepage build and Menu photos, as there were no overdue tasks.",
+      "text": "I have drafted one client-facing update for Demo Customer covering the upcoming Homepage build and Menu photos, as there were no overdue tasks.",
       "extras": {
        "signature": "EqkBCqYBAVjVB3vxGVDZAX6IjdV+Jd+KPFIK20iTLFx14BbwjXRORb2T4xCAJBzh4sIMDvtKUPOr5xf+vFoUddlq+LzkLZ5Ckj/JLrMj7i70SdBzrWp2JmX+fYJgRQvhknjxitpW7Ck4IXZLVaiIBA/j3d8yxKCA5SEjJml2JzuBvbyVDkstCZO2gFEfOXOnsL187DbXlyQLrloJXsa7ay8TClSpt6omRPjATg=="
       }

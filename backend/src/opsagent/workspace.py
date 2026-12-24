@@ -124,7 +124,7 @@ def load_context(workspace_id: str, as_of: date) -> Context:
         threads = fixtures.render_threads(spec, as_of)
         # from the same file as the tracker: the saved ones may be older than it, and then no owner would match
         folk = sorted(fixtures.people(spec), key=lambda p: p.name)
-        agency, sender = spec.get("agency_name", "Northwind Studio"), spec.get("sender_name", "Jordan Lee")
+        agency, sender = spec.get("agency_name", "Northwind Studio"), spec.get("sender_name", "Demo Lead")
     else:
         from opsagent.connectors import gmail, sheets
 

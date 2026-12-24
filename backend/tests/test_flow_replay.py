@@ -10,23 +10,23 @@ def test_full_flow(demo_ws):
     s = runs.execute_run(run_id, "replay", "demo")
     assert s["status"] == "awaiting_approval" and s["drafted"] == 3
     props = {p["to_name"]: p for p in db.fetchall("SELECT * FROM proposals WHERE run_id=%s", (run_id,))}
-    assert set(props) == {"Tess Tester", "Max Mockup", "Dana Demo"}
+    assert set(props) == {"Demo Writer", "Demo Photographer", "Demo Customer"}
     covered = {t for p in props.values() for t in p["task_ids"]}
     assert {"T-101", "T-102", "T-103"} <= covered
 
     # nothing is sent before a human decides
     assert db.fetchone("SELECT COUNT(*) AS n FROM outbox WHERE workspace_id=%s", (demo_ws,))["n"] == 0
 
-    dana = props["Dana Demo"]
-    runs.decide(dana["id"], "approve", "Pat", "web", body=dana["body_current"] + "\nP.S. Preview on Thursday.")
-    runs.decide(props["Max Mockup"]["id"], "approve", "Pat", "web")
+    customer = props["Demo Customer"]
+    runs.decide(customer["id"], "approve", "Demo Lead", "web", body=customer["body_current"] + "\nP.S. Preview on Thursday.")
+    runs.decide(props["Demo Photographer"]["id"], "approve", "Demo Lead", "web")
     with pytest.raises(runs.DecisionError):
-        runs.decide(props["Max Mockup"]["id"], "reject", "Sam", "slack")
-    runs.decide(props["Tess Tester"]["id"], "reject", "Pat", "web", reason="Too formal, two lines max.")
+        runs.decide(props["Demo Photographer"]["id"], "reject", "Demo Developer", "slack")
+    runs.decide(props["Demo Writer"]["id"], "reject", "Demo Lead", "web", reason="Too formal, two lines max.")
 
     s = runs.summary(run_id)
     assert (s["drafted"], s["approved"], s["rejected"], s["duplicates"], s["status"]) == (3, 2, 1, 0, "complete")
-    sent = db.fetchone("SELECT body FROM outbox o JOIN proposals p ON p.id=o.proposal_id WHERE p.id=%s", (dana["id"],))
+    sent = db.fetchone("SELECT body FROM outbox o JOIN proposals p ON p.id=o.proposal_id WHERE p.id=%s", (customer["id"],))
     assert "Preview on Thursday" in sent["body"]  # the edited version is what was sent
     fb = db.fetchall("SELECT reason FROM feedback WHERE workspace_id=%s", (demo_ws,))
     assert fb[0]["reason"] == "Too formal, two lines max."

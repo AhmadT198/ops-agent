@@ -7,6 +7,9 @@
   --surface: rgb(247 255 253 / 0.86);
   --surface-2: rgb(13 44 46 / 0.07); /* a tint on the glass, not another layer of glass */
   --field: #ffffff;
+  --paper: #ffffff; /* a draft: solid, because its text is what gets approved */
+  --band: #0d3a40; /* the top of a draft, with light text in both themes */
+  --mark: #c6e9e5;
   --over: #f1fbf9;
   --edge: rgb(255 255 255 / 0.7);
   --line: rgb(44 75 77 / 0.26);
@@ -41,6 +44,9 @@
     --surface: rgb(10 34 38 / 0.86);
     --surface-2: rgb(236 248 246 / 0.07);
     --field: #0a2226;
+  --paper: #0a2529;
+  --band: #155059;
+  --mark: #1d4f56;
     --over: #0c272b;
     --edge: rgb(255 255 255 / 0.16);
     --line: rgb(180 208 205 / 0.24);
@@ -113,6 +119,14 @@ h1, h2, h3 { text-wrap: balance; }
     -webkit-backdrop-filter: blur(22px) saturate(1.25);
     backdrop-filter: blur(22px) saturate(1.25);
   }
+  /* a draft: who it is for on a dark band, then the message */
+  .draft { background: var(--paper); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
+  .draft-top { background: var(--band); color: #c9e6e2; }
+  .message { font-size: 1.125rem; line-height: 1.55; max-width: 58ch; }
+  .message > p { white-space: pre-wrap; }
+  .message > p + p { margin-top: 0.85em; }
+  .mark { background: var(--mark); border-radius: 5px; padding: 0.06em 0.3em; margin-inline: -0.08em 0.06em; font-weight: 700; white-space: nowrap; }
+  .mark-late { background: var(--accent-soft); }
   /* the menu: page text scrolls under it, so it is nearly solid */
   .card-over { background: color-mix(in srgb, var(--over) 96%, transparent); }
   .panel {
@@ -201,8 +215,7 @@ h1, h2, h3 { text-wrap: balance; }
     inset-inline: 0;
     height: 90px;
     border-radius: var(--r-card);
-    background: var(--surface);
-    border: 1px solid var(--edge);
+    background: color-mix(in srgb, var(--band) 60%, var(--bg));
   }
 }
 

@@ -12,11 +12,11 @@ from opsagent.tools.agent_tools import ToneError, unsupported_claims, validate_d
 from opsagent.tools.normalize import normalize_rows
 
 TODAY = date(2026, 11, 28)
-PEOPLE = [Person(name="Dana Whitfield", email="d@x.example", role="client"), Person(name="Sam Okafor", email="s@x.example")]
+PEOPLE = [Person(name="Demo Customer", email="d@x.example", role="client"), Person(name="Demo Developer", email="s@x.example")]
 
 
 def claims(body, *rows, ids=("T-1",), kind="stakeholder_update"):
-    rows = rows or ({"ID": "T-1", "Task": "Homepage", "Owner": "Sam", "Due": "2026-11-20", "Status": "in progress"},)
+    rows = rows or ({"ID": "T-1", "Task": "Homepage", "Owner": "Demo Developer", "Due": "2026-11-20", "Status": "in progress"},)
     rs = [TrackerRow(row=i, cells=c) for i, c in enumerate(rows, start=2)]
     ctx = Context(workspace_id="w", as_of=TODAY, rows=rs, threads=[], people=PEOPLE)
     return unsupported_claims(kind, body, list(ids), ctx, normalize_rows(rs, PEOPLE, TODAY))
@@ -26,7 +26,7 @@ def claims(body, *rows, ids=("T-1",), kind="stakeholder_update"):
     "We are making great progress. The homepage, due Fri 20 Nov, is late.",
     "The homepage was due Fri 20 Nov and is wrapping up.",
     "The homepage was due Fri 20 Nov, but we are on track.",
-    "The homepage was due Fri 20 Nov. Sam is finishing it.",
+    "The homepage was due Fri 20 Nov. Demo Developer is finishing it.",
     "The homepage was due Fri 20 Nov and is almost done.",
     "The homepage is late. We will have everything ready for your board meeting.",
     "The homepage is late but it will be ready by Thursday.",
@@ -41,7 +41,7 @@ def test_overselling_is_caught(body):
 
 
 @pytest.mark.parametrize("body", [
-    "The homepage was due Fri 20 Nov and is now late. I'm asking Sam for a new date and will share it as soon as I have it.",
+    "The homepage was due Fri 20 Nov and is now late. I'm asking Demo Developer for a new date and will share it as soon as I have it.",
     "The homepage is 8 days overdue. Could you send the prices? I'll update you once I hear back.",
     "The homepage has slipped past its Fri 20 Nov date. We will confirm a new date with you.",
     "The homepage (originally due Fri 20 Nov) is still in progress.",
@@ -52,12 +52,12 @@ def test_plain_updates_pass(body):
 
 
 def test_what_the_tracker_says_may_be_repeated():
-    row = {"ID": "T-1", "Task": "Homepage", "Owner": "Sam", "Due": "2026-11-20", "Status": "Almost done"}
+    row = {"ID": "T-1", "Task": "Homepage", "Owner": "Demo Developer", "Due": "2026-11-20", "Status": "Almost done"}
     assert claims("The homepage was due Fri 20 Nov and is almost done.", row) == []
 
 
 def test_on_track_is_fine_when_nothing_is_late_but_a_promise_is_not():
-    row = {"ID": "T-1", "Task": "Homepage", "Owner": "Sam", "Due": "2026-12-01", "Status": "in progress"}
+    row = {"ID": "T-1", "Task": "Homepage", "Owner": "Demo Developer", "Due": "2026-12-01", "Status": "in progress"}
     assert claims("The homepage is on track for Tue 1 Dec.", row) == []
     assert claims("The homepage will be ready on Tue 1 Dec.", row)
 
@@ -66,8 +66,8 @@ def test_only_client_updates_are_checked():
     assert claims("Great progress, almost done!", kind="followup_email") == []
 
 
-BAD = "Hi Dana,\n\nWe are making great progress and it is all wrapping up nicely.\n\nBest,\nJordan"
-GOOD = "Hi Dana,\n\nThe hero copy and the photos are late, and the menu page is waiting on your prices. I'm asking for new dates.\n\nJordan"
+BAD = "Hi Demo Customer,\n\nWe are making great progress and it is all wrapping up nicely.\n\nBest,\nDemo Lead"
+GOOD = "Hi Demo Customer,\n\nThe hero copy and the photos are late, and the menu page is waiting on your prices. I'm asking for new dates.\n\nDemo Lead"
 IDS = ["T-101", "T-102", "T-103"]
 
 
@@ -82,7 +82,7 @@ def _run(demo_ws, monkeypatch, bodies):
         calls = [t for t in first.tool_calls if t["name"] == "draft_followup_email"] if n == 0 else []
         if n < len(bodies):
             calls.append({"name": "draft_stakeholder_update", "id": f"u{n}", "args": {
-                "to_name": "Dana Demo", "task_ids": IDS, "subject": "Update", "body": bodies[n], "reason": "Asked."}})
+                "to_name": "Demo Customer", "task_ids": IDS, "subject": "Update", "body": bodies[n], "reason": "Asked."}})
         return AIMessage("" if calls else "Done.", tool_calls=calls), "m"
 
     monkeypatch.setattr(graph, "_next_message", scripted)
@@ -98,14 +98,15 @@ def test_the_model_gets_to_rewrite_an_overselling_update(demo_ws, monkeypatch):
 
 def test_a_model_that_keeps_overselling_cannot_silence_the_reply_but_the_approver_is_warned(demo_ws, monkeypatch):
     (p,) = _run(demo_ws, monkeypatch, [BAD, BAD, BAD])
-    assert p["reason"].startswith("Check before sending:") and '"great progress"' in p["reason"]
+    assert p["reason"].startswith("Check before sending:") and '"great progress"' in p["reason"].split("\n")[0]
+    assert p["reason"].endswith("\nAsked.")  # the warning is a line of its own, so the card can set it apart
 
 
 def test_validate_draft_names_the_problem():
-    rs = [TrackerRow(row=2, cells={"ID": "T-1", "Task": "X", "Owner": "Sam", "Due": "2026-11-20"})]
-    asked = EmailMessage(sender="Dana", sender_email="d@x.example", to=[], sent_at=datetime(2026, 11, 27, tzinfo=UTC), body="Where are we?")
+    rs = [TrackerRow(row=2, cells={"ID": "T-1", "Task": "X", "Owner": "Demo Developer", "Due": "2026-11-20"})]
+    asked = EmailMessage(sender="Demo Customer", sender_email="d@x.example", to=[], sent_at=datetime(2026, 11, 27, tzinfo=UTC), body="Where are we?")
     ctx = Context(workspace_id="w", as_of=TODAY, rows=rs, threads=[EmailThread(id="t", subject="s", messages=[asked])], people=PEOPLE)
-    args = {"task_ids": ["T-1"], "to_name": "Dana Whitfield", "subject": "S", "body": BAD, "reason": "r"}
+    args = {"task_ids": ["T-1"], "to_name": "Demo Customer", "subject": "S", "body": BAD, "reason": "r"}
     with pytest.raises(ToneError, match="doesn't say that T-1 is late"):
         validate_draft("draft_stakeholder_update", args, ctx, normalize_rows(rs, PEOPLE, TODAY))
 
@@ -124,3 +125,11 @@ def test_recorded_dates_become_offsets():
     t = with_offsets("Due Mon 23 Nov, Wed Dec 02, December 4 and 2026-11-26. Not 23 Novembers or x2026-11-26.", TODAY)
     assert t == "Due {{-5|%a %-d %b}}, {{4|%a %b %d}}, {{6|%B %-d}} and {{-2|%Y-%m-%d}}. Not 23 Novembers or x2026-11-26."
     assert cassette.render_dates(t, TODAY).startswith("Due Mon 23 Nov, Wed Dec 02, December 4 and 2026-11-26.")
+
+
+def test_a_long_warning_is_never_cut_and_stays_on_one_line(demo_ws, monkeypatch):
+    claims = [f'it says "claim {i}",\nwhich the tracker doesn\'t' for i in range(12)]
+    monkeypatch.setattr("opsagent.tools.agent_tools.unsupported_claims", lambda *a, **k: claims)
+    (p,) = _run(demo_ws, monkeypatch, [BAD, BAD, BAD])
+    warning, reason = p["reason"].split("\n")
+    assert "claim 0" in warning and "claim 11" in warning and reason == "Asked."

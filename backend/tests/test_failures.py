@@ -137,7 +137,7 @@ def test_the_trace_linked_from_slack_opens_but_other_runs_do_not(web, slack):  #
 
 # ---- Slack cards show exactly what will be sent ----
 
-P = {"id": "p_1", "version": 1, "kind": "followup_email", "to_name": "Priya", "to_email": "p@x.example", "subject": "S",
+P = {"id": "p_1", "version": 1, "kind": "followup_email", "to_name": "Demo Writer", "to_email": "p@x.example", "subject": "S",
      "reason": "r", "task_ids": ["T-1"]}
 
 

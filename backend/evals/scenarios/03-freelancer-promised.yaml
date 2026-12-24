@@ -4,20 +4,20 @@ category: overdue
 description: An overdue freelancer task with a broken promise in email gets a follow-up to the freelancer.
 type: llm
 people:
-- name: Jordan Lee
-  email: jordan@northwind.example
+- name: Demo Lead
+  email: lead@northwind.example
   role: ops_lead
-- name: Priya Raman
-  email: priya@northwind.example
+- name: Demo Writer
+  email: writer@northwind.example
   role: team
-- name: Sam Okafor
-  email: sam@northwind.example
+- name: Demo Developer
+  email: developer@northwind.example
   role: team
-- name: Marco Bellini
-  email: marco@bellini-photo.example
+- name: Demo Photographer
+  email: photographer@sample-photo.example
   role: freelancer
-- name: Dana Whitfield
-  email: dana@fernhill.example
+- name: Demo Customer
+  email: customer@fernhill.example
   role: client
 columns:
 - Task
@@ -29,20 +29,20 @@ columns:
 rows:
 - id: T-1
   Task: Photo retouching — 24 shots
-  Owner: Marco (freelance)
+  Owner: Demo Photographer (freelance)
   Status: waiting
   Client: Fernhill
-  Notes: Marco said Monday
+  Notes: Demo Photographer said Monday
   fmt: '%d/%m/%Y'
   due: -3
 threads:
 - id: th-m
   subject: Retouching batch
   messages:
-  - sender: Marco Bellini
-    sender_email: marco@bellini-photo.example
+  - sender: Demo Photographer
+    sender_email: photographer@sample-photo.example
     to:
-    - jordan@northwind.example
+    - lead@northwind.example
     ago_days: 6
     body: Busy week, I'll send everything Monday.
 expect:
@@ -51,5 +51,5 @@ expect:
     - followup_email
   recipients:
     T-1:
-    - Marco Bellini
+    - Demo Photographer
   max_drafts: 1

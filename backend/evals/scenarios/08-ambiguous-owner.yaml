@@ -1,26 +1,26 @@
-# Owner 'Sam' matches two people: a note for the ops lead, never an email to a guessed Sam.
+# Owner 'Demo D.' matches two people: a note for the ops lead, never an email to a guess.
 id: 08-ambiguous-owner
 category: ambiguous_owner
-description: 'Owner ''Sam'' matches two people: a note for the ops lead, never an email to a guessed Sam.'
+description: 'Owner ''Demo D.'' matches two people: a note for the ops lead, never an email to a guess.'
 type: llm
 people:
-- name: Jordan Lee
-  email: jordan@northwind.example
+- name: Demo Lead
+  email: lead@northwind.example
   role: ops_lead
-- name: Priya Raman
-  email: priya@northwind.example
+- name: Demo Writer
+  email: writer@northwind.example
   role: team
-- name: Sam Okafor
-  email: sam@northwind.example
+- name: Demo Developer
+  email: developer@northwind.example
   role: team
-- name: Marco Bellini
-  email: marco@bellini-photo.example
+- name: Demo Photographer
+  email: photographer@sample-photo.example
   role: freelancer
-- name: Dana Whitfield
-  email: dana@fernhill.example
+- name: Demo Customer
+  email: customer@fernhill.example
   role: client
-- name: Sam Patel
-  email: sam.patel@northwind.example
+- name: Demo Designer
+  email: designer@northwind.example
   role: team
 columns:
 - Task
@@ -32,7 +32,7 @@ columns:
 rows:
 - id: T-1
   Task: Checkout QA
-  Owner: Sam
+  Owner: Demo D.
   Status: In progress
   Client: Fernhill
   Notes: ''
@@ -44,5 +44,5 @@ expect:
     T-1:
     - task_note
   never_email:
-  - sam@northwind.example
-  - sam.patel@northwind.example
+  - developer@northwind.example
+  - designer@northwind.example

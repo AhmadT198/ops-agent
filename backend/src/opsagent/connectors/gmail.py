@@ -79,7 +79,7 @@ def _body_text(payload: dict[str, Any]) -> str:
     return _strip_quoted(text)
 
 
-# "On Mon, 23 Nov 2026 at 09:30, Dana <dana@x> wrote:", which mail clients often wrap onto two lines
+# "On Mon, 23 Nov 2026 at 09:30, Demo Customer <customer@x> wrote:", which mail clients often wrap onto two lines
 _WROTE = re.compile(r"^>?\s*On [^\n]{4,200}(?:\n[^\n]{0,120})?\bwrote:[ \t]*$", re.MULTILINE)
 
 

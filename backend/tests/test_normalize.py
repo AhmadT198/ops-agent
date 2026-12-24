@@ -41,15 +41,16 @@ def test_status(raw, expected):
     assert normalize_status(raw) == expected
 
 
-PEOPLE = [Person(name="Priya Raman", email="p@x.example"), Person(name="Sam Okafor", email="s@x.example"),
-          Person(name="Sam Patel", email="sp@x.example"), Person(name="Dana Whitfield", email="d@x.example", role="client")]
+PEOPLE = [Person(name="Demo Writer", email="p@x.example"), Person(name="Demo Developer", email="s@x.example"),
+          Person(name="Demo Designer", email="sp@x.example"), Person(name="Demo Customer", email="d@x.example", role="client")]
 
 
 @pytest.mark.parametrize(
     "raw,status,names",
-    [("Priya", "resolved", ["Priya Raman"]), ("Client - Dana", "resolved", ["Dana Whitfield"]),
-     ("Sam", "ambiguous", ["Sam Okafor", "Sam Patel"]), ("Sam O.", "resolved", ["Sam Okafor"]),
-     ("Priya / Sam O.", "ambiguous", ["Priya Raman", "Sam Okafor"]), ("", "missing", []), ("Lee", "unknown", [])],
+    [("Demo Writer", "resolved", ["Demo Writer"]), ("Client - Demo Customer", "resolved", ["Demo Customer"]),
+     ("Demo D.", "ambiguous", ["Demo Developer", "Demo Designer"]), ("Demo Dev.", "resolved", ["Demo Developer"]),
+     ("Demo Writer / Demo Dev.", "ambiguous", ["Demo Writer", "Demo Developer"]), ("", "missing", []), ("Demo Stranger", "unknown", []),
+     ("Demo", "ambiguous", ["Demo Writer", "Demo Developer", "Demo Designer", "Demo Customer"])],
 )
 def test_resolve_owner(raw, status, names):
     st, cands = resolve_owner(raw, PEOPLE)
@@ -62,15 +63,15 @@ def test_demo_fixture_has_exactly_three_overdue():
     tasks = normalize_rows(render_rows(spec, TODAY), people(spec), TODAY)
     assert [t.id for t in overdue(tasks)] == ["T-101", "T-102", "T-103"]
     t103 = next(t for t in tasks if t.id == "T-103")
-    assert t103.waiting_on_client and t103.owner == "Dana Demo"
+    assert t103.waiting_on_client and t103.owner == "Demo Customer"
 
 
 def test_gmail_reads_only_threads_with_known_contacts():
     from opsagent.connectors.gmail import contacts_query
 
-    q = contacts_query(["Dana@Client.example", "marco@photo.example", "", "not an email"])
-    assert q == ("newer_than:14d {from:dana@client.example to:dana@client.example cc:dana@client.example "
-                 "from:marco@photo.example to:marco@photo.example cc:marco@photo.example} -in:chats")
+    q = contacts_query(["Customer@Client.example", "photographer@photo.example", "", "not an email"])
+    assert q == ("newer_than:14d {from:customer@client.example to:customer@client.example cc:customer@client.example "
+                 "from:photographer@photo.example to:photographer@photo.example cc:photographer@photo.example} -in:chats")
     assert contacts_query([]) is None  # no contacts: read nothing at all
 
 
@@ -83,17 +84,17 @@ def test_note_that_duplicates_a_followup_is_refused():
     from opsagent.tools.agent_tools import ToolError, validate_draft
     from opsagent.tools.normalize import normalize_rows
 
-    people = [Person(name="Priya Raman", email="priya@x.example", role="team")]
+    people = [Person(name="Demo Writer", email="writer@x.example", role="team")]
     ctx = Context(workspace_id="w", as_of=date(2026, 11, 28), rows=[], threads=[], people=people,
                   feedback=[], agency_name="A", sender_name="J")
-    rows = [TrackerRow(row=2, cells={"ID": "T-2", "Task": "Hero copy", "Owner": "Priya", "Due": "2026-11-20", "Status": "in progress"})]
+    rows = [TrackerRow(row=2, cells={"ID": "T-2", "Task": "Hero copy", "Owner": "Demo Writer", "Due": "2026-11-20", "Status": "in progress"})]
     tasks = normalize_rows(rows, people, date(2026, 11, 28))
-    note = {"task_ids": ["T-2"], "subject": "Note", "body": "T-2 is overdue, please check in with Priya.", "reason": "Overdue."}
+    note = {"task_ids": ["T-2"], "subject": "Note", "body": "T-2 is overdue, please check in with Demo Writer.", "reason": "Overdue."}
     assert validate_draft("create_task_note", note, ctx, tasks).kind == "task_note"  # alone: fine
     with pytest.raises(ToolError, match="already has a follow-up"):
-        validate_draft("create_task_note", note, ctx, tasks, frozenset({("followup_email", "T-2", "Priya Raman")}))
-    fu = {"task_ids": ["T-2"], "to_name": "Priya Raman", "subject": "Hero copy",
-          "body": "Hi Priya, the hero copy was due on 20 Nov. When can we expect it?", "reason": "Overdue."}
+        validate_draft("create_task_note", note, ctx, tasks, frozenset({("followup_email", "T-2", "Demo Writer")}))
+    fu = {"task_ids": ["T-2"], "to_name": "Demo Writer", "subject": "Hero copy",
+          "body": "Hi Demo Writer, the hero copy was due on 20 Nov. When can we expect it?", "reason": "Overdue."}
     assert validate_draft("draft_followup_email", fu, ctx, tasks).kind == "followup_email"
     with pytest.raises(ToolError, match="Already drafted"):  # the model repeating itself
-        validate_draft("draft_followup_email", fu, ctx, tasks, frozenset({("followup_email", "T-2", "Priya Raman")}))
+        validate_draft("draft_followup_email", fu, ctx, tasks, frozenset({("followup_email", "T-2", "Demo Writer")}))

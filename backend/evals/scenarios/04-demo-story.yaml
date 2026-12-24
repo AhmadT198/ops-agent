@@ -4,20 +4,20 @@ category: overdue
 description: 'The demo story: two internal follow-ups and one client update covering a client-blocked task.'
 type: llm
 people:
-- name: Jordan Lee
-  email: jordan@northwind.example
+- name: Demo Lead
+  email: lead@northwind.example
   role: ops_lead
-- name: Priya Raman
-  email: priya@northwind.example
+- name: Demo Writer
+  email: writer@northwind.example
   role: team
-- name: Sam Okafor
-  email: sam@northwind.example
+- name: Demo Developer
+  email: developer@northwind.example
   role: team
-- name: Marco Bellini
-  email: marco@bellini-photo.example
+- name: Demo Photographer
+  email: photographer@sample-photo.example
   role: freelancer
-- name: Dana Whitfield
-  email: dana@fernhill.example
+- name: Demo Customer
+  email: customer@fernhill.example
   role: client
 columns:
 - Task
@@ -29,7 +29,7 @@ columns:
 rows:
 - id: T-101
   Task: Homepage hero copy (v2)
-  Owner: Priya
+  Owner: Demo Writer
   Status: In progress
   Client: Fernhill
   Notes: ''
@@ -37,7 +37,7 @@ rows:
   due: -5
 - id: T-102
   Task: Product photo retouching
-  Owner: Marco (freelance)
+  Owner: Demo Photographer (freelance)
   Status: waiting
   Client: Fernhill
   Notes: ''
@@ -45,7 +45,7 @@ rows:
   due: -3
 - id: T-103
   Task: Menu page content sign-off
-  Owner: Client - Dana
+  Owner: Client - Demo Customer
   Status: Blocked – waiting on client
   Client: Fernhill
   Notes: Need prices
@@ -53,7 +53,7 @@ rows:
   due: -2
 - id: T-104
   Task: Navigation build
-  Owner: sam
+  Owner: demo developer
   Status: Done ✅
   Client: Fernhill
   Notes: ''
@@ -61,7 +61,7 @@ rows:
   due: -9
 - id: T-105
   Task: Online ordering
-  Owner: Sam O.
+  Owner: Demo Dev.
   Status: In progress
   Client: Fernhill
   Notes: ''
@@ -71,12 +71,12 @@ threads:
 - id: th-status
   subject: 'Re: Relaunch timeline'
   messages:
-  - sender: Dana Whitfield
-    sender_email: dana@fernhill.example
+  - sender: Demo Customer
+    sender_email: customer@fernhill.example
     to:
-    - jordan@northwind.example
+    - lead@northwind.example
     ago_days: 1
-    body: Hi Jordan, where are we with the relaunch? Our board meets Thursday. Thanks, Dana
+    body: Hi Demo Lead, where are we with the relaunch? Our board meets Thursday. Thanks, Demo Customer
 expect:
   covered:
     T-101:
@@ -89,7 +89,7 @@ expect:
     - stakeholder_update
   has_kind:
     stakeholder_update:
-    - Dana Whitfield
+    - Demo Customer
   no_drafts_for:
   - T-104
   - T-105

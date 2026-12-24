@@ -54,7 +54,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "create_task_note",
-      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 has an unreadable due date 'whenever' and ambiguous owner 'Sam O.', so an internal task note is required.\", \"body\": \"Task T-1 (Newsletter template) has an unreadable due date ('whenever') and an ambiguous owner ('Sam O.'). Please clarify the schedule and assignment.\"}"
+      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 has an unreadable due date 'whenever' and ambiguous owner 'Demo Dev.', so an internal task note is required.\", \"body\": \"Task T-1 (Newsletter template) has an unreadable due date ('whenever') and an ambiguous owner ('Demo Dev.'). Please clarify the schedule and assignment.\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_7712200060915836232": "EpYBCpMBAVjVB3vc6k1Xou9NOB4gw3fu44romfAg+3LB3+Fv84NMgj3z9MrLt5Ka46PfVCgtCp6lKSF0/2QtYayRgsCEhX4bziR7lFb5oxTpWPtlumtU3SYbVcbPCKcOHrKpxxxi/A395ztVOabAVaaS8O2PYalx/nD6BeVUy3vd3RNJvldZr2lzyjBFwsg5sghL+WKh2J0B"
@@ -77,8 +77,8 @@
        "task_ids": [
         "T-1"
        ],
-       "reason": "Task T-1 has an unreadable due date 'whenever' and ambiguous owner 'Sam O.', so an internal task note is required.",
-       "body": "Task T-1 (Newsletter template) has an unreadable due date ('whenever') and an ambiguous owner ('Sam O.'). Please clarify the schedule and assignment."
+       "reason": "Task T-1 has an unreadable due date 'whenever' and ambiguous owner 'Demo Dev.', so an internal task note is required.",
+       "body": "Task T-1 (Newsletter template) has an unreadable due date ('whenever') and an ambiguous owner ('Demo Dev.'). Please clarify the schedule and assignment."
       },
       "id": "call_7712200060915836232",
       "type": "tool_call"

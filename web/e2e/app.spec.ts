@@ -80,7 +80,7 @@ test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) 
   await expect(page.getByTestId("dup-count")).toHaveText("0");
 
   await page.goto("/runs");
-  await expect(page.getByTestId("trace")).toContainText("Demo visitor approved the client update to Dana Demo");
+  await expect(page.getByTestId("trace")).toContainText("Demo visitor approved the client update to Demo Customer");
   await expect(page.getByTestId("trace")).toContainText("marked sent without resending");
   await expect(page.getByText("replay:demo")).toHaveCount(0);
 });
@@ -159,7 +159,7 @@ test("the whole demo can be done on the home page, one draft at a time", async (
   await expect(sent.getByTestId("recovery")).toHaveCount(1);
   await expect(sent.getByTestId("retry-send")).toHaveCount(0); // that experiment is on the Outbox page
   await sent.getByRole("button", { name: "Read email" }).first().click();
-  await expect(sent.getByText("Dana").last()).toBeVisible();
+  await expect(sent.getByText("Demo Customer").last()).toBeVisible();
   await expect(page.getByRole("link", { name: "Open trace" })).toBeVisible();
 
   await page.getByTestId("run-now").click(); // a second run starts the guide afresh
@@ -535,7 +535,7 @@ test("keyboard focus comes back after editing or rejecting", async ({ page }) =>
   await expect(why).toHaveAttribute("aria-expanded", "false");
 });
 
-for (const width of [360, 768, 1024]) {
+for (const width of [360, 768, 1024, 1440]) {
   test(`the tracker fits at ${width} px, with every column's content visible`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await run(page);
@@ -549,7 +549,7 @@ for (const width of [360, 768, 1024]) {
     expect(spill).toEqual({ scroll: 0, out: 0 });
     if (width < 1024) await page.getByTestId("all-tasks").click();
     const row = sheet.getByRole("row").filter({ hasText: "T-102" });
-    for (const text of ["Product photo retouching", "Max (freelance)", "days late", "waiting", "Max said Monday", "Follow-up → Max"]) {
+    for (const text of ["Product photo retouching", "Demo Photographer (freelance)", "days late", "waiting", "Photographer said Monday", "Follow-up → Demo Photographer"]) {
       await expect(row.getByText(text, { exact: false }).first()).toBeVisible();
     }
   });
@@ -820,12 +820,12 @@ test("nothing can run before the visitor's sandbox exists, however slow the firs
 
 test("the admin page follows an approved email until it is sent, without a reload or losing what's being typed", async ({ page }) => {
   const mail = (state: string) => ({
-    idempotency_key: "k".padEnd(20, "0"), proposal_id: "p1", channel: "gmail", message_id: "<m>", to_email: "a@x.example", to_name: "Dana Demo",
+    idempotency_key: "k".padEnd(20, "0"), proposal_id: "p1", channel: "gmail", message_id: "<m>", to_email: "a@x.example", to_name: "Demo Customer",
     subject: "Where things stand", body: "b", state, attempts: state === "queued" ? 0 : 1, skipped_retries: 0, last_error: null,
     sent_at: state === "sent" ? new Date().toISOString() : null, created_at: new Date().toISOString(), kind: "stakeholder_update",
     run_id: "r1", deliveries: 0, reconciled: false,
   });
-  const draft = { id: "p1", run_id: "r1", kind: "stakeholder_update", task_ids: ["T-1"], to_name: "Dana Demo", to_email: "a@x.example",
+  const draft = { id: "p1", run_id: "r1", kind: "stakeholder_update", task_ids: ["T-1"], to_name: "Demo Customer", to_email: "a@x.example",
     subject: "Where things stand", body_original: "Hi", body_current: "Hi", reason: "Asked.", status: "pending", version: 1, edits: [], decision: null, outbox: null };
   // what the server says each time it is asked; null is a request that fails
   const later: (string | null)[] = ["queued", null, "sending", "sent"];
@@ -1171,11 +1171,36 @@ test("a note about a waiting client, which has no task, can be read and approved
   await page.route("**/api/demo/approvals", async (r) => {
     const items = await (await r.fetch()).json();
     return r.fulfill(json(items.map((p: Record<string, unknown>, i: number) => i ? p : { ...p, kind: "task_note", task_ids: [], to_name: "", to_email: null,
-      subject: "Note: Dana Demo is waiting for a reply", body_current: 'Dana asked:\n\n- "Where are we?"' })));
+      subject: "Note: Demo Customer is waiting for a reply", body_current: 'Demo Customer asked:\n\n- "Where are we?"' })));
   });
   await page.reload();
   const note = page.getByTestId("proposal-task_note");
-  await expect(note).toContainText("Dana Demo is waiting for a reply");
+  await expect(note).toContainText("Demo Customer is waiting for a reply");
   await expect(note.getByRole("button", { name: "Show evidence" })).toHaveCount(0); // there is none to show
   await expect(note.getByTestId("approve")).toBeEnabled();
+});
+
+test("a draft marks its dates and task names, and lists what is wrong", async ({ page }) => {
+  await approvals(page);
+  const message = card(page).getByTestId("message");
+  await expect(message.locator(".mark-late")).toHaveCount(3); // the three missed dates
+  expect(await message.locator(".mark:not(.mark-late)").count()).toBeGreaterThan(0); // dates still to come look different
+  await expect(message.locator("strong").filter({ hasText: "Homepage hero copy (v2)" })).toHaveCount(1);
+  await expect(message.locator("strong").filter({ hasText: "Online ordering integration" })).toHaveCount(1); // not one of the late tasks
+  await expect(card(page).getByTestId("problems").getByRole("listitem")).toHaveText([/Homepage hero copy.*5 days late/, /Product photo retouching.*3 days late/, /Menu page content.*2 days late/]);
+  await card(page).getByRole("button", { name: "Show evidence" }).click();
+  await expect(card(page).getByText("Demo Photographer (freelance)")).toBeVisible();
+});
+
+test("what a person must check stands apart from the reason, and any way of writing a date is marked", async ({ page }) => {
+  await approvals(page);
+  await page.route("**/api/demo/approvals", async (r) => {
+    const items = await (await r.fetch()).json();
+    return r.fulfill(json(items.map((p: Record<string, unknown>, i: number) => i ? p : { ...p,
+      reason: "Check the date: AI read “aiming for 28” as Mon 28 Dec (T-104).\nCheck before sending: it says \"on track\", which the tracker doesn't.\nThe task is late.", body_current: "Due 19 dec, DEC 20 or 2026-12-21.", body_original: "Due 19 dec, DEC 20 or 2026-12-21." })));
+  });
+  await page.reload();
+  await expect(card(page).getByTestId("must-check")).toHaveText([/^\s*Check the date: AI read “aiming for 28”/, /^\s*Check before sending: it says "on track", which the tracker doesn't\.$/]);
+  await expect(card(page).getByText("The task is late.", { exact: true })).toBeVisible();
+  await expect(card(page).getByTestId("message").locator(".mark")).toHaveText(["19 dec", "DEC 20", "2026-12-21"]);
 });

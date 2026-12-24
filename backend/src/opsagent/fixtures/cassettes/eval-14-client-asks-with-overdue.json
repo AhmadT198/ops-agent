@@ -107,13 +107,13 @@
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Sam Okafor",
+       "to_name": "Demo Developer",
        "task_ids": [
         "T-1"
        ],
        "subject": "Follow-up: Homepage build (was due Thu 26 Nov)",
-       "body": "Hi Sam,\n\nThe Homepage build (T-1) was due Thu 26 Nov and is now 2 days overdue. Could you let me know how it's going and when you think you'll have a new realistic completion date?\n\nThanks,\nJordan Lee",
-       "reason": "Task T-1 (Homepage build) is overdue since Thu 26 Nov, owned by Sam Okafor, status In progress, not waiting on client."
+       "body": "Hi Demo Developer,\n\nThe Homepage build (T-1) was due Thu 26 Nov and is now 2 days overdue. Could you let me know how it's going and when you think you'll have a new realistic completion date?\n\nThanks,\nDemo Lead",
+       "reason": "Task T-1 (Homepage build) is overdue since Thu 26 Nov, owned by Demo Developer, status In progress, not waiting on client."
       },
       "id": "call-d1cc079a-2a7e-4021-b9a2-de8d85f98e2f",
       "type": "tool_call"
@@ -175,14 +175,14 @@
      {
       "name": "draft_stakeholder_update",
       "args": {
-       "to_name": "Dana Whitfield",
+       "to_name": "Demo Customer",
        "task_ids": [
         "T-1",
         "T-2"
        ],
        "subject": "Relaunch timeline update",
-       "body": "Hi Dana,\n\nThanks for checking in. The Homepage build (T-1) was due Thu 26 Nov and is now late; I've asked Sam for a new realistic date. Menu photos (T-2) are in progress and due Thu 3 Dec. I'll share Sam's revised date as soon as I have it.\n\nThanks,\nJordan Lee",
-       "reason": "Client Dana Whitfield asked for relaunch status in thread \"Re: Relaunch timeline\" (Nov 27); covers overdue T-1 and upcoming T-2."
+       "body": "Hi Demo Customer,\n\nThanks for checking in. The Homepage build (T-1) was due Thu 26 Nov and is now late; I've asked Demo Developer for a new realistic date. Menu photos (T-2) are in progress and due Thu 3 Dec. I'll share Demo Developer's revised date as soon as I have it.\n\nThanks,\nDemo Lead",
+       "reason": "Client Demo Customer asked for relaunch status in thread \"Re: Relaunch timeline\" (Nov 27); covers overdue T-1 and upcoming T-2."
       },
       "id": "call-fd9999a1-b7e4-4736-849e-2b471b6967ee",
       "type": "tool_call"
@@ -205,7 +205,7 @@
   {
    "type": "ai",
    "data": {
-    "content": "Drafted a follow-up to Sam Okafor for the overdue Homepage build (T-1) and a status update to Dana Whitfield covering both T-1 and the upcoming Menu photos (T-2).",
+    "content": "Drafted a follow-up to Demo Developer for the overdue Homepage build (T-1) and a status update to Demo Customer covering both T-1 and the upcoming Menu photos (T-2).",
     "additional_kwargs": {
      "refusal": null
     },

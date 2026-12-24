@@ -122,7 +122,8 @@ def load_context(state: RunState) -> RunState:
         run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",
         output={"rows": len(ctx.rows), "tasks": len(tasks), "dates": [
             {"id": t.id, "written": t.due_raw, "due": t.due.isoformat() if t.due else None,
-             "by": "ai" if t.due_by_ai else "code" if t.due else None, "check": T.unread_due(t)} for t in tasks
+             "by": "ai" if t.due_by_ai else "code" if t.due else None, "check": T.unread_due(t),
+             "days_late": max(0, t.days_overdue or 0), "no_owner": t.owner_status == "missing", "done": t.status == "done"} for t in tasks
         ]}, duration_ms=int((time.perf_counter() - t0) * 1000),
     )
     emit(
@@ -399,7 +400,7 @@ def coverage_check(state: RunState) -> RunState:
                if tid in unasked else "The agent could not draft a message for it, so please check the owner "
                f"({t.owner_raw or 'missing'}) and decide the next step.")
         d = ProposalDraft(
-            kind="task_note", task_ids=[tid], subject=f"Note: {tid}",
+            kind="task_note", task_ids=[tid], subject=T.note_subject([t]),
             body=f"{t.title} ({tid}) is {t.days_overdue} days overdue (due {t.due}). {why}",
             reason="Safety net: every overdue task must be surfaced to a human.",
         )

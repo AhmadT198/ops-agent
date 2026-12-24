@@ -60,7 +60,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"subject\": \"Status update on Hero copy (due Wed 25 Nov)\", \"task_ids\": [\"T-1\"], \"body\": \"Hi Priya,\\n\\nI am following up on Hero copy, which was due on Wed 25 Nov. Could you please give me a status update on this and let me know when we can realistically expect it to be finished?\\n\\nBest,\\nJordan Lee\", \"to_name\": \"Priya Raman\", \"reason\": \"Drafting a follow-up email to Priya Raman regarding overdue task T-1 (Hero copy, due Wed 25 Nov).\"}"
+      "arguments": "{\"subject\": \"Status update on Hero copy (due Wed 25 Nov)\", \"task_ids\": [\"T-1\"], \"body\": \"Hi Demo Writer,\\n\\nI am following up on Hero copy, which was due on Wed 25 Nov. Could you please give me a status update on this and let me know when we can realistically expect it to be finished?\\n\\nBest,\\nDemo Lead\", \"to_name\": \"Demo Writer\", \"reason\": \"Drafting a follow-up email to Demo Writer regarding overdue task T-1 (Hero copy, due Wed 25 Nov).\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_1872385434046106037": "EpYBCpMBAVjVB3tlKXs5jyxxmwmb9j5GA6KAcrC4TuTMUF9ouQUDu5HLAb/mLPMVg9ynk+0Ez+tfdg0gKx9gkMQi9QklhFuzl0pllw+0RKXon0woH9ZP8Jb8K5GbLyIj2xC6KfMyuvnDA07CJRjA0AbB8Tr0yswrr/ftJ6q9oz46Nq/vGT97pRfF82mr01125CtXaTHMt58p"
@@ -84,9 +84,9 @@
        "task_ids": [
         "T-1"
        ],
-       "body": "Hi Priya,\n\nI am following up on Hero copy, which was due on Wed 25 Nov. Could you please give me a status update on this and let me know when we can realistically expect it to be finished?\n\nBest,\nJordan Lee",
-       "to_name": "Priya Raman",
-       "reason": "Drafting a follow-up email to Priya Raman regarding overdue task T-1 (Hero copy, due Wed 25 Nov)."
+       "body": "Hi Demo Writer,\n\nI am following up on Hero copy, which was due on Wed 25 Nov. Could you please give me a status update on this and let me know when we can realistically expect it to be finished?\n\nBest,\nDemo Lead",
+       "to_name": "Demo Writer",
+       "reason": "Drafting a follow-up email to Demo Writer regarding overdue task T-1 (Hero copy, due Wed 25 Nov)."
       },
       "id": "call_1872385434046106037",
       "type": "tool_call"
@@ -109,7 +109,7 @@
     "content": [
      {
       "type": "text",
-      "text": "I have prepared a follow-up email draft for Priya Raman regarding the overdue task \"Hero copy\".",
+      "text": "I have prepared a follow-up email draft for Demo Writer regarding the overdue task \"Hero copy\".",
       "extras": {
        "signature": "EpYBCpMBAVjVB3v2tQu23MIG1I2YaY3t7auyO07uH/EEHjBS52Fh2tG6j16dVa4bk4Ru4RwixKJ2adaWARztHBH13SiKhhb/yDrj0izOkr9S0Zo6Xqs9ZIuGuvnmx4XUyzzPex8+GOB/ANHqKygn5YieRiCZPt5Rc1xj7SWLH0s3KkPmfO2vupemUD0RpiwA19/bJOE0s8gG"
       }
