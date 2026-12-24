@@ -54,7 +54,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "create_task_note",
-      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 due Mon 23 Nov has an unknown owner 'Alex' and cannot be emailed.\", \"body\": \"Task T-1 (Accessibility audit, due Mon 23 Nov) is overdue, but its owner 'Alex' is not listed in PEOPLE, so we cannot contact them. Please clarify who owns this task and update the owner in the tracker.\"}"
+      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 due Mon 23 Nov has an unknown owner 'Demo Stranger' and cannot be emailed.\", \"body\": \"Task T-1 (Accessibility audit, due Mon 23 Nov) is overdue, but its owner 'Demo Stranger' is not listed in PEOPLE, so we cannot contact them. Please clarify who owns this task and update the owner in the tracker.\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_12990225525419002905": "EpYBCpMBAVjVB3tePE15X0SXrxKjzI7eGMHgt+/v2KaJ13frJnW96qGGnFnQeIP0LR/5h5mxK4/RizJSpc74tWqffMdic5yKVK+HHgogoZdBQCV6yo1KCP3KrTFIL2Z29GC6XDFdChyI+dF2ssbzPWQ7g5HDXG5+WJkxRvRqFkhx7NfaPkKOh6ryB3nPn3oRNuI/MpjEpUUC"
@@ -77,8 +77,8 @@
        "task_ids": [
         "T-1"
        ],
-       "reason": "Task T-1 due Mon 23 Nov has an unknown owner 'Alex' and cannot be emailed.",
-       "body": "Task T-1 (Accessibility audit, due Mon 23 Nov) is overdue, but its owner 'Alex' is not listed in PEOPLE, so we cannot contact them. Please clarify who owns this task and update the owner in the tracker."
+       "reason": "Task T-1 due Mon 23 Nov has an unknown owner 'Demo Stranger' and cannot be emailed.",
+       "body": "Task T-1 (Accessibility audit, due Mon 23 Nov) is overdue, but its owner 'Demo Stranger' is not listed in PEOPLE, so we cannot contact them. Please clarify who owns this task and update the owner in the tracker."
       },
       "id": "call_12990225525419002905",
       "type": "tool_call"

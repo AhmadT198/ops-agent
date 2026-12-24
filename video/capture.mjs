@@ -186,13 +186,13 @@ async function main() {
   await scene("why", async () => {
     await moveTo(page.getByRole("link", { name: /Review drafts/ }));
     await page.waitForURL("**/approvals");
-    const dana = page.getByTestId("proposal-stakeholder_update");
-    await dana.waitFor();
+    const customer = page.getByTestId("proposal-stakeholder_update");
+    await customer.waitFor();
     await sleep(400);
-    await moveTo(dana.getByRole("button", { name: "Show evidence" }));
+    await moveTo(customer.getByRole("button", { name: "Show evidence" }));
     await sleep(1200);
-    await moveTo(dana.getByTestId("edit"));
-    const box = dana.getByTestId("edit-box");
+    await moveTo(customer.getByTestId("edit"));
+    const box = customer.getByTestId("edit-box");
     await box.waitFor();
     await moveTo(box, { click: false });
     // put the caret before the sign-off and type a line, like a person would
@@ -202,33 +202,33 @@ async function main() {
       ta.setSelectionRange(i < 0 ? ta.value.length : i, i < 0 ? ta.value.length : i);
     });
     await page.keyboard.type("\n\nWe'd love to walk your board through a preview on Thursday morning.", { delay: 28 });
-    await dana.getByTestId("diff").scrollIntoViewIfNeeded();
+    await customer.getByTestId("diff").scrollIntoViewIfNeeded();
   }, 0.6);
 
   await scene("decide", async () => {
-    const dana = page.getByTestId("proposal-stakeholder_update");
-    await moveTo(dana.getByTestId("approve"));
+    const customer = page.getByTestId("proposal-stakeholder_update");
+    await moveTo(customer.getByTestId("approve"));
     await page.locator('[data-testid="proposal-stakeholder_update"][data-status="sent"], [data-testid="proposal-stakeholder_update"][data-status="approved"]').waitFor();
-    const marco = page.getByTestId("proposal-followup_email").filter({ hasText: "Max" });
-    await moveTo(marco.getByTestId("try-break"));
-    await moveTo(marco.getByTestId("simulate-crash"));
-    await moveTo(marco.getByTestId("approve"));
+    const photographer = page.getByTestId("proposal-followup_email").filter({ hasText: "Demo Photographer" });
+    await moveTo(photographer.getByTestId("try-break"));
+    await moveTo(photographer.getByTestId("simulate-crash"));
+    await moveTo(photographer.getByTestId("approve"));
     await sleep(700);
-    const priya = page.getByTestId("proposal-followup_email").filter({ hasText: "Tess" });
-    await moveTo(priya.getByTestId("reject"));
-    await priya.getByTestId("reject-reason").waitFor();
+    const writer = page.getByTestId("proposal-followup_email").filter({ hasText: "Demo Writer" });
+    await moveTo(writer.getByTestId("reject"));
+    await writer.getByTestId("reject-reason").waitFor();
     await page.keyboard.type("Too formal for a teammate. Two friendly lines max.", { delay: 22 });
-    await moveTo(priya.getByTestId("confirm-reject"));
+    await moveTo(writer.getByTestId("confirm-reject"));
     await sleep(600);
   }, 0.4);
 
   await scene("outbox", async () => {
     await moveTo(page.getByRole("link", { name: "Outbox" }));
     await page.waitForURL("**/outbox");
-    const marco = page.getByTestId("outbox-item").filter({ hasText: "Max" });
+    const photographer = page.getByTestId("outbox-item").filter({ hasText: "Demo Photographer" });
     await page.getByTestId("recovery").waitFor({ timeout: 45_000 });
     await sleep(2500);
-    await moveTo(marco.getByTestId("retry-send"));
+    await moveTo(photographer.getByTestId("retry-send"));
     await page.getByTestId("skipped-safely").waitFor();
   });
 

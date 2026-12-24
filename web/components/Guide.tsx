@@ -15,7 +15,7 @@ const LINGER_MS = 1300; // long enough to see what your click did before the nex
 /** What comes after a run, on the same page: decide the drafts one at a time, then see what was sent.
  *  Give it the run's id as `key`, so a new run starts it afresh. `arriving`: the run just finished here, so ease it in. */
 export function Guide({ run, arriving }: { run: RunSummary; arriving: boolean }) {
-  const { items, rows, summary, error, busy, load, onChange, pending } = useDrafts();
+  const { items, rows, facts, summary, error, busy, load, onChange, pending } = useDrafts();
   const [just, setJust] = useState<string | null>(null); // the draft decided a moment ago, still on top
   const stack = useRef<HTMLDivElement>(null);
   const after = useRef<HTMLDivElement>(null);
@@ -60,7 +60,7 @@ export function Guide({ run, arriving }: { run: RunSummary; arriving: boolean })
         <Unfold still={!arriving}><div ref={stack} className="stack max-w-3xl mx-auto" data-behind={behind} data-testid="stack">
           {behind > 1 && <i style={{ top: 0, transform: "scale(.93)" }} aria-hidden />}
           {behind > 0 && <i style={{ top: behind > 1 ? 14 : 0, transform: "scale(.965)" }} aria-hidden />}
-          <ProposalCard key={shown.id} p={shown} rows={rows} onConflict={load}
+          <ProposalCard key={shown.id} p={shown} rows={rows} facts={facts} onConflict={load}
             onChange={(np: Proposal) => { if (np.status !== "pending") setJust(np.id); return onChange(np); }} />
         </div></Unfold>
       )}

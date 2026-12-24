@@ -153,10 +153,10 @@ def schedules(demo_ws, monkeypatch):
 
 
 def test_saving_settings_keeps_the_names_and_replaces_the_schedule(lead, schedules, demo_ws):
-    r = lead.post("/api/admin/workspace", json={"agency_name": "Acorn", "sender_name": "Jo", "schedule_cron": "0 9 * * *"})
+    r = lead.post("/api/admin/workspace", json={"agency_name": "Acorn", "sender_name": "Demo Lead", "schedule_cron": "0 9 * * *"})
     assert r.status_code == 200
     st = workspace.get(demo_ws)["settings"]
-    assert (st["agency_name"], st["sender_name"], st["qstash_schedule_id"]) == ("Acorn", "Jo", "new")
+    assert (st["agency_name"], st["sender_name"], st["qstash_schedule_id"]) == ("Acorn", "Demo Lead", "new")
     assert schedules.live == {"new"} and schedules.log == ["create", "delete"]
 
 

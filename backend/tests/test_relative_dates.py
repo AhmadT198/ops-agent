@@ -11,7 +11,7 @@ from opsagent.tools.normalize import due_texts, normalize_rows, overdue, parse_d
 
 WED = date(2026, 11, 25)
 FRI, SAT, SUN = WED + timedelta(2), WED + timedelta(3), WED + timedelta(4)
-PEOPLE = [Person(name="Priya Raman", email="p@x.example")]
+PEOPLE = [Person(name="Demo Writer", email="p@x.example")]
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -49,7 +49,7 @@ def rows(*cells):
 
 
 def row(due, id="T-1", **kw):
-    return {"ID": id, "Task": "Copy", "Owner": "Priya", "Due": due, "Status": "in progress", **kw}
+    return {"ID": id, "Task": "Copy", "Owner": "Demo Writer", "Due": due, "Status": "in progress", **kw}
 
 
 def late(ws, day, *cells):

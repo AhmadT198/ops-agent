@@ -35,7 +35,7 @@ UNREAD = [
     "Dec 18 → Jan 5", "Dec 18 -> Dec 28", "was Dec 18, now Dec 28", "moved to Dec 28", "Dec 18 (moved to Dec 28)", "not Dec 18",
     # not a date
     "5pm", "10:30", "10.30", "v2", "2 weeks", "in 3 days", "46374", "46374.0", "after launch", "ASAP", "asap!!", "overdue",
-    "TBD (Dec?)", "ask Dana", "n/a", "done", "Xmas", "before Christmas", "Phase 2", "12 pages",
+    "TBD (Dec?)", "ask Demo Customer", "n/a", "done", "Xmas", "before Christmas", "Phase 2", "12 pages",
     # a slip, or impossible
     "Dce 18", "Decmber 18", "31/11/2026", "Feb 30", "Dec 18 2062", "Mon Dec 18", "13/13",
 ]
@@ -52,8 +52,8 @@ def test_an_unclear_date_is_never_guessed(raw):
 
 
 def _tasks(*dues, status="in progress", picked=None):
-    rows = [TrackerRow(row=i + 2, cells={"ID": f"T-{i}", "Task": "X", "Owner": "Priya", "Due": d, "Status": status}) for i, d in enumerate(dues)]
-    return normalize_rows(rows, [Person(name="Priya Raman", email="p@x.example")], WED, picked=picked)
+    rows = [TrackerRow(row=i + 2, cells={"ID": f"T-{i}", "Task": "X", "Owner": "Demo Writer", "Due": d, "Status": status}) for i, d in enumerate(dues)]
+    return normalize_rows(rows, [Person(name="Demo Writer", email="p@x.example")], WED, picked=picked)
 
 
 def test_day_or_month_first_is_not_guessed_without_a_sign_of_it():

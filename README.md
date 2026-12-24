@@ -27,7 +27,7 @@ the worker crashes mid-send.
 4. **Open trace:** every tool call with its input and output, every model decision,
    and who approved what. **Approvals**, **Outbox** and **Runs & trace** are also pages of their own.
 
-The people and companies in the demo are made up, and their names say so (Tess Tester, Max Mockup).
+The people and companies in the demo are made up, and their names say so (Demo Writer, Demo Photographer).
 The video was recorded before the current design, so it shows the earlier look and names.
 
 | Approvals with tracked changes | Outbox: exactly once | Trace |
@@ -89,8 +89,8 @@ flowchart LR
   known contacts, follow-ups go only to the task's owner, client updates only to
   clients. Nothing in the agent can send.
 - **Facts are code, judgement is the model.** Messy dates (`25/11/2026`, `Nov 23`, `EOW`,
-  `Dec 28` read in January), statuses (`Done ✅`) and owners (`Max (freelance)`,
-  `Client - Dana`) are normalised deterministically. The model decides who to write to
+  `Dec 28` read in January), statuses (`Done ✅`) and owners (`Demo Photographer (freelance)`,
+  `Client - Demo Customer`) are normalised deterministically. The model decides who to write to
   and what to say.
 - **A date is read or it is flagged, never guessed.** "18", "December", or `5/11` in a sheet that doesn't show which way
   round it writes dates, stay unread. Where a cell mentions several dates ("was Dec 18, now Dec 28") or misspells one, a
@@ -150,12 +150,12 @@ flowchart LR
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
 | A due date is never guessed | `tests/test_messy_dates.py` (about 130 texts), `tests/test_date_reader.py`, and `python -m evals.date_reading` against the live model |
-| Failures are visible and recover | `tests/test_failures.py`, and 119 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 122 browser tests on the real stack |
 
 ```text
 $ make kill-test
 ▶ Running the agent on the demo tracker…
-✓ 3 drafts. Approving the stakeholder_update to Dana Demo
+✓ 3 drafts. Approving the stakeholder_update to Demo Customer
 💥 worker (pid 177069) exited with code 1 after the provider accepted the email
 ↻ worker restarted (pid 177150); waiting for QStash to retry…
 ✓ outbox: sent · deliveries: 1 · attempts: 1 · duplicates: 0

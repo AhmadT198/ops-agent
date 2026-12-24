@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 MAX_TEXTS = 40  # per run; more than that is a sheet to tidy up, not to puzzle out
 MAX_LENGTH = 120
+MIN_TIMEOUT_S = 10
 REMEMBER_S = 30 * 86_400
 UNCLEAR = "unclear"
 # Whoever typed this wasn't sure of the date either. That is for a person, and models judge it differently
@@ -106,7 +107,8 @@ def _ask(
     lines = "\n".join(f"{i}. {t!r} options: {', '.join(d.isoformat() for d in options[t])}" for i, t in enumerate(texts, 1))
     prompt = PROMPT.format(today=as_of.strftime("%A %Y-%m-%d"), lines=lines)
     # Someone may be watching the run, so give up early: an unread date is not a disaster.
-    s = get_settings().model_copy(update={"llm_timeout_s": 6 if deadline else 25, "llm_max_retries": 0})
+    # Google refuses a limit under 10 s.
+    s = get_settings().model_copy(update={"llm_timeout_s": MIN_TIMEOUT_S if deadline else 25, "llm_max_retries": 0})
     for name, model in llm.model_chain(s, s.date_reading_chain)[:2]:
         if deadline and time.time() + 25 > deadline:
             break

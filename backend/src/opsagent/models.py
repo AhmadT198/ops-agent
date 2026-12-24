@@ -81,5 +81,5 @@ class Context(BaseModel):
     people: list[Person]
     feedback: list[str] = Field(default_factory=list)
     agency_name: str = "Northwind Studio"
-    sender_name: str = "Jordan Lee"
+    sender_name: str = "Demo Lead"
     timezone: str = "UTC"  # which day a message was sent on

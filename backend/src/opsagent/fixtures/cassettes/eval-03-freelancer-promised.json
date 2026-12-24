@@ -54,7 +54,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 was due Wed 25 Nov and is overdue, as discussed in the thread \\\"Retouching batch\\\".\", \"subject\": \"Follow-up: Photo retouching \\u2014 24 shots\", \"body\": \"Hi Marco,\\n\\nI'm checking in on the photo retouching - 24 shots task that was due on Wed 25 Nov. As mentioned in your email Retouching batch, could you let me know when we can expect this and suggest a new realistic completion date?\\n\\nBest,\\nJordan Lee\", \"to_name\": \"Marco Bellini\"}"
+      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Task T-1 was due Wed 25 Nov and is overdue, as discussed in the thread \\\"Retouching batch\\\".\", \"subject\": \"Follow-up: Photo retouching \\u2014 24 shots\", \"body\": \"Hi Demo Photographer,\\n\\nI'm checking in on the photo retouching - 24 shots task that was due on Wed 25 Nov. As mentioned in your email Retouching batch, could you let me know when we can expect this and suggest a new realistic completion date?\\n\\nBest,\\nDemo Lead\", \"to_name\": \"Demo Photographer\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_9530556578207547057": "EpYBCpMBAVjVB3uy9XXc8H7WZH8/kigLuuTgU9rYG+y4MKN5H4zldSbncElrz+ZPScwtcbDCjazX6WCQLWwdziLOSiJgrFETJRgd1a7HGXepv0MQLefdFQBvcPH/l8Iwz+lq/VdpDCFfvHXEqDKGv1lLwbs3OelhwwAGy109FvfCdULW3LV8R7pGuQGUhqhq3FJa/RRB7GgC"
@@ -79,8 +79,8 @@
        ],
        "reason": "Task T-1 was due Wed 25 Nov and is overdue, as discussed in the thread \"Retouching batch\".",
        "subject": "Follow-up: Photo retouching \u2014 24 shots",
-       "body": "Hi Marco,\n\nI'm checking in on the photo retouching - 24 shots task that was due on Wed 25 Nov. As mentioned in your email Retouching batch, could you let me know when we can expect this and suggest a new realistic completion date?\n\nBest,\nJordan Lee",
-       "to_name": "Marco Bellini"
+       "body": "Hi Demo Photographer,\n\nI'm checking in on the photo retouching - 24 shots task that was due on Wed 25 Nov. As mentioned in your email Retouching batch, could you let me know when we can expect this and suggest a new realistic completion date?\n\nBest,\nDemo Lead",
+       "to_name": "Demo Photographer"
       },
       "id": "call_9530556578207547057",
       "type": "tool_call"
@@ -103,7 +103,7 @@
     "content": [
      {
       "type": "text",
-      "text": "Status update draft prepared for Marco Bellini regarding the overdue photo retouching task."
+      "text": "Status update draft prepared for Demo Photographer regarding the overdue photo retouching task."
      }
     ],
     "additional_kwargs": {},

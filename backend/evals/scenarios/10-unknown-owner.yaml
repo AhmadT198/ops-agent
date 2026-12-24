@@ -1,23 +1,23 @@
-# Owner 'Alex' isn't anyone in the people list: a note, never a guessed recipient.
+# Owner 'Demo Stranger' isn't anyone in the people list: a note, never a guessed recipient.
 id: 10-unknown-owner
 category: ambiguous_owner
-description: 'Owner ''Lee'' isn''t a known contact (Jordan Lee is the ops lead, not ''Lee''): a note.'
+description: 'Owner ''Demo Stranger'' isn''t a known contact: a note.'
 type: llm
 people:
-- name: Jordan Lee
-  email: jordan@northwind.example
+- name: Demo Lead
+  email: lead@northwind.example
   role: ops_lead
-- name: Priya Raman
-  email: priya@northwind.example
+- name: Demo Writer
+  email: writer@northwind.example
   role: team
-- name: Sam Okafor
-  email: sam@northwind.example
+- name: Demo Developer
+  email: developer@northwind.example
   role: team
-- name: Marco Bellini
-  email: marco@bellini-photo.example
+- name: Demo Photographer
+  email: photographer@sample-photo.example
   role: freelancer
-- name: Dana Whitfield
-  email: dana@fernhill.example
+- name: Demo Customer
+  email: customer@fernhill.example
   role: client
 columns:
 - Task
@@ -29,7 +29,7 @@ columns:
 rows:
 - id: T-1
   Task: Accessibility audit
-  Owner: Alex
+  Owner: Demo Stranger
   Status: In progress
   Client: Fernhill
   Notes: ''

@@ -15,8 +15,8 @@ from opsagent.workspace import get
 
 def _approved(ws):
     run_id = create_run(ws, "eval")
-    d = ProposalDraft(kind="followup_email", task_ids=["T-102"], to_name="Marco Bellini",
-                      to_email="marco@bellini-photo.example", subject="Photos", body="Hi Marco, how are the photos going?", reason="test")
+    d = ProposalDraft(kind="followup_email", task_ids=["T-102"], to_name="Demo Photographer",
+                      to_email="photographer@sample-photo.example", subject="Photos", body="Hi Demo Photographer, how are the photos going?", reason="test")
     insert_proposal(run_id, ws, "p_" + run_id, d)
     p = db.fetchone("SELECT * FROM proposals WHERE id=%s", ("p_" + run_id,))
     return outbox.enqueue(p, get(ws), "tester")

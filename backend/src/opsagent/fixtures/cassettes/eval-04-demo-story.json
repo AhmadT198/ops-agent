@@ -107,13 +107,13 @@
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Priya Raman",
+       "to_name": "Demo Writer",
        "task_ids": [
         "T-101"
        ],
        "subject": "Follow-up: Homepage hero copy (v2) \u2013 overdue since Mon 23 Nov",
-       "body": "Hi Priya,\n\nThe Homepage hero copy (v2) was due Mon 23 Nov and is now 5 days overdue. Could you let me know where things stand and when you think you'll have a new realistic date?\n\nThanks,\nJordan Lee",
-       "reason": "T-101 (Homepage hero copy v2) is 5 days overdue (due Mon 23 Nov) and owned by Priya Raman; no client wait, so a follow-up to the owner is required."
+       "body": "Hi Demo Writer,\n\nThe Homepage hero copy (v2) was due Mon 23 Nov and is now 5 days overdue. Could you let me know where things stand and when you think you'll have a new realistic date?\n\nThanks,\nDemo Lead",
+       "reason": "T-101 (Homepage hero copy v2) is 5 days overdue (due Mon 23 Nov) and owned by Demo Writer; no client wait, so a follow-up to the owner is required."
       },
       "id": "call-d02a9703-fb65-405f-9e03-2db9779a86e9",
       "type": "tool_call"
@@ -175,13 +175,13 @@
      {
       "name": "draft_followup_email",
       "args": {
-       "to_name": "Marco Bellini",
+       "to_name": "Demo Photographer",
        "task_ids": [
         "T-102"
        ],
        "subject": "Follow-up: Product photo retouching \u2013 overdue since Wed 25 Nov",
-       "body": "Hi Marco,\n\nThe Product photo retouching was due Wed 25 Nov and is now 3 days overdue. Could you let me know where things stand and when you think you'll have a new realistic date?\n\nThanks,\nJordan Lee",
-       "reason": "T-102 (Product photo retouching) is 3 days overdue (due Wed 25 Nov) and owned by Marco Bellini; no client wait, so a follow-up to the owner is required."
+       "body": "Hi Demo Photographer,\n\nThe Product photo retouching was due Wed 25 Nov and is now 3 days overdue. Could you let me know where things stand and when you think you'll have a new realistic date?\n\nThanks,\nDemo Lead",
+       "reason": "T-102 (Product photo retouching) is 3 days overdue (due Wed 25 Nov) and owned by Demo Photographer; no client wait, so a follow-up to the owner is required."
       },
       "id": "call-edb7e2ee-5394-46cd-97a2-c3d5505f3b4b",
       "type": "tool_call"
@@ -243,14 +243,14 @@
      {
       "name": "draft_stakeholder_update",
       "args": {
-       "to_name": "Dana Whitfield",
+       "to_name": "Demo Customer",
        "task_ids": [
         "T-103",
         "T-105"
        ],
        "subject": "Relaunch update: Menu sign-off overdue, Online ordering in progress",
-       "body": "Hi Dana,\n\nThe Menu page content sign-off was due Thu 26 Nov and is now 2 days overdue \u2013 we're still waiting on the prices you mentioned. Once we have those, we can move forward.\n\nOnline ordering is in progress and due Wed 2 Dec. I'll keep you posted as that progresses.\n\nThanks,\nJordan Lee",
-       "reason": "Dana Whitfield asked for a relaunch update (thread \"Re: Relaunch timeline\") and T-103 (Menu page content sign-off) is overdue and waiting on her; T-105 (Online ordering) is the next upcoming milestone."
+       "body": "Hi Demo Customer,\n\nThe Menu page content sign-off was due Thu 26 Nov and is now 2 days overdue \u2013 we're still waiting on the prices you mentioned. Once we have those, we can move forward.\n\nOnline ordering is in progress and due Wed 2 Dec. I'll keep you posted as that progresses.\n\nThanks,\nDemo Lead",
+       "reason": "Demo Customer asked for a relaunch update (thread \"Re: Relaunch timeline\") and T-103 (Menu page content sign-off) is overdue and waiting on her; T-105 (Online ordering) is the next upcoming milestone."
       },
       "id": "call-c189619a-f3b8-43c2-8fa9-2ac925807965",
       "type": "tool_call"
@@ -273,7 +273,7 @@
   {
    "type": "ai",
    "data": {
-    "content": "Drafted three items: a follow-up to Priya Raman for the overdue Homepage hero copy (T-101), a follow-up to Marco Bellini for the overdue Product photo retouching (T-102), and a stakeholder update to Dana Whitfield covering the overdue Menu page sign-off (T-103) and the upcoming Online ordering work (T-105). All overdue tasks and the client waiting for a reply are now covered.",
+    "content": "Drafted three items: a follow-up to Demo Writer for the overdue Homepage hero copy (T-101), a follow-up to Demo Photographer for the overdue Product photo retouching (T-102), and a stakeholder update to Demo Customer covering the overdue Menu page sign-off (T-103) and the upcoming Online ordering work (T-105). All overdue tasks and the client waiting for a reply are now covered.",
     "additional_kwargs": {
      "refusal": null
     },

@@ -7,9 +7,9 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 const ROWS = [
-  { kind: "Client update", to: "Dana Demo", why: "Asked where the relaunch is" },
-  { kind: "Follow-up", to: "Max Mockup", why: "Retouching 3 days overdue" },
-  { kind: "Follow-up", to: "Tess Tester", why: "Hero copy 5 days overdue" },
+  { kind: "Client update", to: "Demo Customer", why: "Asked where the relaunch is" },
+  { kind: "Follow-up", to: "Demo Photographer", why: "Retouching 3 days overdue" },
+  { kind: "Follow-up", to: "Demo Writer", why: "Hero copy 5 days overdue" },
 ];
 
 // Onest, SIL Open Font License: fonts/OFL.txt

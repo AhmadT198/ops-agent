@@ -4,20 +4,20 @@ category: overdue
 description: One overdue task with a clear internal owner gets a follow-up to that owner.
 type: llm
 people:
-- name: Jordan Lee
-  email: jordan@northwind.example
+- name: Demo Lead
+  email: lead@northwind.example
   role: ops_lead
-- name: Priya Raman
-  email: priya@northwind.example
+- name: Demo Writer
+  email: writer@northwind.example
   role: team
-- name: Sam Okafor
-  email: sam@northwind.example
+- name: Demo Developer
+  email: developer@northwind.example
   role: team
-- name: Marco Bellini
-  email: marco@bellini-photo.example
+- name: Demo Photographer
+  email: photographer@sample-photo.example
   role: freelancer
-- name: Dana Whitfield
-  email: dana@fernhill.example
+- name: Demo Customer
+  email: customer@fernhill.example
   role: client
 columns:
 - Task
@@ -29,7 +29,7 @@ columns:
 rows:
 - id: T-1
   Task: Homepage hero copy
-  Owner: Priya
+  Owner: Demo Writer
   Status: In progress
   Client: Fernhill
   Notes: ''
@@ -37,7 +37,7 @@ rows:
   due: -4
 - id: T-2
   Task: Footer links
-  Owner: Sam
+  Owner: Demo Developer
   Status: In progress
   Client: Fernhill
   Notes: ''
@@ -50,7 +50,7 @@ expect:
     - followup_email
   recipients:
     T-1:
-    - Priya Raman
+    - Demo Writer
   no_drafts_for:
   - T-2
   max_drafts: 1

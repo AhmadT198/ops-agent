@@ -54,7 +54,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Drafting a follow-up email to Priya Raman regarding her overdue task T-1 (Hero copy, due Wed 25 Nov).\", \"subject\": \"Status update on Hero copy\", \"body\": \"Hi Priya,\\n\\nI am checking in on the Hero copy task which was due on Wed 25 Nov. Could you please give me a status update and let me know when we can expect a new realistic date for completion?\\n\\nThanks,\\nJordan Lee\", \"to_name\": \"Priya Raman\"}"
+      "arguments": "{\"task_ids\": [\"T-1\"], \"reason\": \"Drafting a follow-up email to Demo Writer regarding her overdue task T-1 (Hero copy, due Wed 25 Nov).\", \"subject\": \"Status update on Hero copy\", \"body\": \"Hi Demo Writer,\\n\\nI am checking in on the Hero copy task which was due on Wed 25 Nov. Could you please give me a status update and let me know when we can expect a new realistic date for completion?\\n\\nThanks,\\nDemo Lead\", \"to_name\": \"Demo Writer\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_1389781358548090217": "EpYBCpMBAVjVB3sow7ioZi6wL5y2AzqctnwfLQd7/F0EXCN2ANJmgZC6K9+1QaOXXOXw1znc4i8cvAmOGipd8j3Vwj55/IgK+El8ZkkPGYK03Kd4ZuxR8xxVbG0pmzXR5XC+G7lyLMDkYAUST6j9UBW4B0mq35DK0gXUX9B0003t7jHJ8m6a06xa+cSI63u5zWZS5ev+nA1T"
@@ -77,10 +77,10 @@
        "task_ids": [
         "T-1"
        ],
-       "reason": "Drafting a follow-up email to Priya Raman regarding her overdue task T-1 (Hero copy, due Wed 25 Nov).",
+       "reason": "Drafting a follow-up email to Demo Writer regarding her overdue task T-1 (Hero copy, due Wed 25 Nov).",
        "subject": "Status update on Hero copy",
-       "body": "Hi Priya,\n\nI am checking in on the Hero copy task which was due on Wed 25 Nov. Could you please give me a status update and let me know when we can expect a new realistic date for completion?\n\nThanks,\nJordan Lee",
-       "to_name": "Priya Raman"
+       "body": "Hi Demo Writer,\n\nI am checking in on the Hero copy task which was due on Wed 25 Nov. Could you please give me a status update and let me know when we can expect a new realistic date for completion?\n\nThanks,\nDemo Lead",
+       "to_name": "Demo Writer"
       },
       "id": "call_1389781358548090217",
       "type": "tool_call"
@@ -104,7 +104,7 @@
     "additional_kwargs": {
      "function_call": {
       "name": "draft_followup_email",
-      "arguments": "{\"subject\": \"Status update on Retouching\", \"body\": \"Hi Marco,\\n\\nI am following up on the Retouching task which was due on Thu 26 Nov. Could you please provide a status update and suggest a new realistic date to wrap this up?\\n\\nThanks,\\nJordan Lee\", \"task_ids\": [\"T-2\"], \"to_name\": \"Marco Bellini\", \"reason\": \"Drafting a follow-up email to Marco Bellini regarding his overdue task T-2 (Retouching, due Thu 26 Nov).\"}"
+      "arguments": "{\"subject\": \"Status update on Retouching\", \"body\": \"Hi Demo Photographer,\\n\\nI am following up on the Retouching task which was due on Thu 26 Nov. Could you please provide a status update and suggest a new realistic date to wrap this up?\\n\\nThanks,\\nDemo Lead\", \"task_ids\": [\"T-2\"], \"to_name\": \"Demo Photographer\", \"reason\": \"Drafting a follow-up email to Demo Photographer regarding his overdue task T-2 (Retouching, due Thu 26 Nov).\"}"
      },
      "__gemini_function_call_thought_signatures__": {
       "call_5090694239246598442": "EpYBCpMBAVjVB3vIMx72XfKwBQ6VnsMIz1DwJyF+FIqlMxRl21wy8TJsorUKLxy5JRcxWuDWp7X/cg7zocp1lsCbPQHYTuW/RfC5xN0d4y6yoK2WZW5I5TyvP/xdrPpWmcRzlqEzSyeNPFWAX3lwCXlJRxa6fQkVTTmkNLDXedt4yW/wYe9Kj6BoQtG74WMQsHF+5hcCnTAm"
@@ -125,12 +125,12 @@
       "name": "draft_followup_email",
       "args": {
        "subject": "Status update on Retouching",
-       "body": "Hi Marco,\n\nI am following up on the Retouching task which was due on Thu 26 Nov. Could you please provide a status update and suggest a new realistic date to wrap this up?\n\nThanks,\nJordan Lee",
+       "body": "Hi Demo Photographer,\n\nI am following up on the Retouching task which was due on Thu 26 Nov. Could you please provide a status update and suggest a new realistic date to wrap this up?\n\nThanks,\nDemo Lead",
        "task_ids": [
         "T-2"
        ],
-       "to_name": "Marco Bellini",
-       "reason": "Drafting a follow-up email to Marco Bellini regarding his overdue task T-2 (Retouching, due Thu 26 Nov)."
+       "to_name": "Demo Photographer",
+       "reason": "Drafting a follow-up email to Demo Photographer regarding his overdue task T-2 (Retouching, due Thu 26 Nov)."
       },
       "id": "call_5090694239246598442",
       "type": "tool_call"

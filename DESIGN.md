@@ -36,4 +36,5 @@ glass panes in front.
 | Type | Onest, self-hosted (`web/app/fonts/`, SIL Open Font License) |
 | Corners | tags 7 px, buttons and fields 13 px, inner panels 16 px, panes 26 px |
 | Icons | Lucide (`web/components/Icon.tsx`, notice in `web/THIRD_PARTY_NOTICES.md`) |
+| Draft card | `ProposalCard.tsx`: a dark band says who it is for, then the message on solid white. `Marked.tsx` bolds task names and marks dates, coral for a missed one and teal for the rest. Only on screen: the email stays plain text |
 | Home page | `TodayView.tsx` (run), then `Guide.tsx` (decide one draft at a time, then "Sent") |

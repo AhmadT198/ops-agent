@@ -25,11 +25,11 @@ def part(mime, text):
 
 
 @pytest.mark.parametrize("payload,expected", [
-    (part("text/plain", "Hello\n\nOn Mon, Dana wrote:\n> old"), "Hello"),
-    (part("text/html", "<style>p{}</style><p>Where are we?</p><div>Dana</div>"), "Where are we?\n\nDana"),
+    (part("text/plain", "Hello\n\nOn Mon, Demo Customer wrote:\n> old"), "Hello"),
+    (part("text/html", "<style>p{}</style><p>Where are we?</p><div>Demo Customer</div>"), "Where are we?\n\nDemo Customer"),
     ({"mimeType": "multipart/alternative", "parts": [part("text/plain", " "), part("text/html", "<p>Real text</p>")]}, "Real text"),
     (part("text/html", "<p>New</p><blockquote><p>Old</p><blockquote>Older</blockquote></blockquote><p>Below</p>"), "New\n\nBelow"),
-    (part("text/plain", "On Mon, 23 Nov 2026 at 09:30, Jordan <j@x.example>\nwrote:\n> When?\n\nBy Friday, I promise."), "By Friday, I promise."),
+    (part("text/plain", "On Mon, 23 Nov 2026 at 09:30, Demo Lead <j@x.example>\nwrote:\n> When?\n\nBy Friday, I promise."), "By Friday, I promise."),
     (part("text/plain", "Sure.\n-----Original Message-----\nFrom: x\nold text"), "Sure."),
     (part("text/plain", "On Friday we launch.\nOn it!"), "On Friday we launch.\nOn it!"),
     ({"mimeType": "multipart/mixed", "parts": []}, ""),

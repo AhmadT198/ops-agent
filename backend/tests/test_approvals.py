@@ -285,7 +285,7 @@ def real_run(monkeypatch):
             said.append(k["text"])
 
         def users_info(self, user):
-            return {"user": {"name": "x", "profile": {"display_name": "Jordan"}}}
+            return {"user": {"name": "x", "profile": {"display_name": "Demo Lead"}}}
 
         def chat_update(self, **k):
             pass
@@ -311,7 +311,7 @@ def test_seeing_a_real_card_is_not_permission_to_approve_it(real_run):
 def test_real_card_with_an_unmapped_assignee_is_denied(real_run):
     run_id, _, _ = real_run
     p = drafts(run_id)[0]
-    db.execute("UPDATE proposals SET assignee='Sam Sample' WHERE id=%s", (p["id"],))
+    db.execute("UPDATE proposals SET assignee='Demo Developer' WHERE id=%s", (p["id"],))
     assert slack_app.can_decide(draft(p["id"]), "U_ANYONE")[0] is False
 
 
@@ -319,13 +319,13 @@ def test_ops_lead_and_mapped_assignee_can_decide_a_real_card(real_run):
     run_id, ws, _ = real_run
     a, b = drafts(run_id)[:2]
     db.execute("UPDATE people SET slack_user_id='U_LEAD' WHERE workspace_id=%s AND role='ops_lead'", (ws,))
-    db.execute("UPDATE people SET slack_user_id='U_SAM' WHERE workspace_id=%s AND name='Sam Sample'", (ws,))
-    db.execute("UPDATE proposals SET assignee='Sam Sample' WHERE id=%s", (b["id"],))
+    db.execute("UPDATE people SET slack_user_id='U_SAM' WHERE workspace_id=%s AND name='Demo Developer'", (ws,))
+    db.execute("UPDATE proposals SET assignee='Demo Developer' WHERE id=%s", (b["id"],))
     assert slack_app.can_decide(a, "U_LEAD")[0] and slack_app.can_decide(draft(b["id"]), "U_SAM")[0]
     assert not slack_app.can_decide(a, "U_SAM")[0]
     slack_app.job_decision(a["id"], "approve", "U_LEAD", version=1)
     d = db.fetchone("SELECT actor FROM decisions WHERE proposal_id=%s", (a["id"],))
-    assert d["actor"] == "Jordan (Slack U_LEAD)"
+    assert d["actor"] == "Demo Lead (Slack U_LEAD)"
 
 
 def test_an_ops_lead_of_another_workspace_is_not_one_here(real_run, demo_ws):

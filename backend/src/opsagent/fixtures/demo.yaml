@@ -2,47 +2,47 @@
 # Due dates are offsets from "today" so the demo always has the same story:
 # exactly 3 overdue tasks (T-101, T-102, T-103), and a client asking for status.
 agency_name: Sample Studio
-sender_name: Pat Placeholder
+sender_name: Demo Lead
 project: "Example Coffee: website relaunch"
 
 people:
-  - {name: Pat Placeholder, email: pat@sample-studio.example, role: ops_lead}
-  - {name: Tess Tester, email: tess@sample-studio.example, role: team}
-  - {name: Sam Sample, email: sam@sample-studio.example, role: team}
-  - {name: Max Mockup, email: max@mockup-photo.example, role: freelancer}
-  - {name: Dana Demo, email: dana@example-coffee.example, role: client}
+  - {name: Demo Lead, email: lead@sample-studio.example, role: ops_lead}
+  - {name: Demo Writer, email: writer@sample-studio.example, role: team}
+  - {name: Demo Developer, email: developer@sample-studio.example, role: team}
+  - {name: Demo Photographer, email: photographer@mockup-photo.example, role: freelancer}
+  - {name: Demo Customer, email: customer@example-coffee.example, role: client}
 
 columns: [Task, Owner, Due, Status, Client, Notes]
 
 # fmt: how the date is written in the sheet (people are inconsistent). Keep every format readable
 # on any day of the year: "%d/%m/%Y" would be ambiguous whenever the day is 12 or lower.
 rows:
-  - {id: T-101, Task: "Homepage hero copy (v2)", Owner: "Tess", due: -5, fmt: "%b %d", Status: "In progress", Client: Example Coffee, Notes: "Waiting on final tagline from brand doc"}
-  - {id: T-102, Task: "Product photo retouching — 24 shots", Owner: "Max (freelance)", due: -3, fmt: "%d-%b-%Y", Status: "waiting", Client: Example Coffee, Notes: "Max said Monday"}
-  - {id: T-103, Task: "Menu page content sign-off", Owner: "Client - Dana", due: -2, fmt: "%Y-%m-%d", Status: "Blocked – waiting on client", Client: Example Coffee, Notes: "Need prices + allergen info"}
-  - {id: T-104, Task: "Main navigation build", Owner: "sam", due: -9, fmt: "%m/%d", Status: "Done ✅", Client: Example Coffee, Notes: ""}
-  - {id: T-105, Task: "Online ordering integration", Owner: "Sam S.", due: 4, fmt: "%a %b %d", Status: "in progress", Client: Example Coffee, Notes: "Sandbox keys received"}
+  - {id: T-101, Task: "Homepage hero copy (v2)", Owner: "Demo Writer", due: -5, fmt: "%b %d", Status: "In progress", Client: Example Coffee, Notes: "Waiting on final tagline from brand doc"}
+  - {id: T-102, Task: "Product photo retouching — 24 shots", Owner: "Demo Photographer (freelance)", due: -3, fmt: "%d-%b-%Y", Status: "waiting", Client: Example Coffee, Notes: "Photographer said Monday"}
+  - {id: T-103, Task: "Menu page content sign-off", Owner: "Client - Demo Customer", due: -2, fmt: "%Y-%m-%d", Status: "Blocked – waiting on client", Client: Example Coffee, Notes: "Need prices + allergen info"}
+  - {id: T-104, Task: "Main navigation build", Owner: "demo developer", due: -9, fmt: "%m/%d", Status: "Done ✅", Client: Example Coffee, Notes: ""}
+  - {id: T-105, Task: "Online ordering integration", Owner: "Demo Dev.", due: 4, fmt: "%a %b %d", Status: "in progress", Client: Example Coffee, Notes: "Sandbox keys received"}
   - {id: T-106, Task: "SEO metadata for 12 pages", Owner: "", due: 6, fmt: "%B %d", Status: "todo", Client: Example Coffee, Notes: "who's on this?"}
-  - {id: T-107, Task: "Analytics + consent banner", Owner: "Tess", due: null, fmt: "", Status: "not started", Client: Example Coffee, Notes: "date TBD"}
-  - {id: T-108, Task: "Launch checklist + DNS cutover plan", Owner: "Pat", due: 9, fmt: "moved to %d %b", Status: "todo", Client: Example Coffee, Notes: ""}
+  - {id: T-107, Task: "Analytics + consent banner", Owner: "Demo Writer", due: null, fmt: "", Status: "not started", Client: Example Coffee, Notes: "date TBD"}
+  - {id: T-108, Task: "Launch checklist + DNS cutover plan", Owner: "Demo Lead", due: 9, fmt: "moved to %d %b", Status: "todo", Client: Example Coffee, Notes: ""}
 
 threads:
   - id: th-client-status
     subject: "Re: Relaunch timeline"
     messages:
-      - {sender: Pat Placeholder, sender_email: pat@sample-studio.example, to: [dana@example-coffee.example], ago_days: 9,
-         body: "Hi Dana, quick update: navigation is built and we're on track for the menu page and photos next week. Pat"}
-      - {sender: Dana Demo, sender_email: dana@example-coffee.example, to: [pat@sample-studio.example], ago_days: 1,
-         body: "Hi Pat, where are we with the relaunch? Our board meets Thursday and I'd love to show the new homepage and photos. Is the launch date still realistic? Thanks, Dana"}
+      - {sender: Demo Lead, sender_email: lead@sample-studio.example, to: [customer@example-coffee.example], ago_days: 9,
+         body: "Hi Demo Customer, quick update: navigation is built and we're on track for the menu page and photos next week. Demo Lead"}
+      - {sender: Demo Customer, sender_email: customer@example-coffee.example, to: [lead@sample-studio.example], ago_days: 1,
+         body: "Hi Demo Lead, where are we with the relaunch? Our board meets Thursday and I'd love to show the new homepage and photos. Is the launch date still realistic? Thanks, Demo Customer"}
   - id: th-photos
     subject: "Retouching batch for Example Coffee"
     messages:
-      - {sender: Pat Placeholder, sender_email: pat@sample-studio.example, to: [max@mockup-photo.example], ago_days: 8,
-         body: "Hi Max, 24 shots are in the shared folder. Could you have the retouched set back by the due date on the tracker?"}
-      - {sender: Max Mockup, sender_email: max@mockup-photo.example, to: [pat@sample-studio.example], ago_days: 6,
+      - {sender: Demo Lead, sender_email: lead@sample-studio.example, to: [photographer@mockup-photo.example], ago_days: 8,
+         body: "Hi Demo Photographer, 24 shots are in the shared folder. Could you have the retouched set back by the due date on the tracker?"}
+      - {sender: Demo Photographer, sender_email: photographer@mockup-photo.example, to: [lead@sample-studio.example], ago_days: 6,
          body: "Got them. Busy week but I'll send everything Monday."}
   - id: th-copy
     subject: "Hero copy draft"
     messages:
-      - {sender: Tess Tester, sender_email: tess@sample-studio.example, to: [pat@sample-studio.example], ago_days: 7,
+      - {sender: Demo Writer, sender_email: writer@sample-studio.example, to: [lead@sample-studio.example], ago_days: 7,
          body: "Hero copy is about 80% there. Blocked on the final tagline — I'll chase brand. Should be done by Friday."}

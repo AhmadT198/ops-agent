@@ -375,7 +375,7 @@ export function TodayView() {
                       </td>
                     ))}
                     {annotated && (
-                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top xl:whitespace-nowrap ${!drafted[r.ID] || !allTasks ? "max-lg:hidden" : ""}`}>
+                      <td role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top ${!drafted[r.ID] || !allTasks ? "max-lg:hidden" : ""}`}>
                         <span className="lg:hidden w-16 shrink-0 text-accent-text" aria-hidden>Drafted</span>
                         <div>
                         {(drafted[r.ID] ?? []).map((d) => <div key={d}>{d}</div>)}

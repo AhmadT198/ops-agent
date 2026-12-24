@@ -33,6 +33,12 @@ export interface Edit {
   created_at: string;
 }
 
+/** What the run made of one tracker row (the `read_tracker` step of its trace) */
+export type TaskFact = {
+  id: string; due: string | null; by: "code" | "ai" | null; check: boolean;
+  days_late?: number; no_owner?: boolean; done?: boolean; // missing in runs made before these were kept
+};
+
 export interface Proposal {
   id: string;
   run_id: string;

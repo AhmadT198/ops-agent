@@ -2,11 +2,12 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { api, ApiError, KIND_LABEL, type Proposal } from "@/lib/api";
+import { api, ApiError, KIND_LABEL, type Proposal, type TaskFact } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { DiffView } from "./DiffView";
 import { HoldButton } from "./HoldButton";
 import { Icon } from "./Icon";
+import { Marked } from "./Marked";
 import { useToast } from "./Toast";
 
 type Mode = "view" | "edit" | "reject";
@@ -14,11 +15,30 @@ type Mode = "view" | "edit" | "reject";
 const MAX_BODY = 4000;
 const MAX_REASON = 500;
 
+/** What is wrong with a task, or when it is due. The first thing that applies. */
+function state(f: TaskFact | undefined): { text: string; tone: "late" | "check" | "" } {
+  if (!f) return { text: "", tone: "" };
+  if (f.done) return { text: "Done", tone: "" };
+  if (f.days_late) return { text: `${f.days_late} day${f.days_late === 1 ? "" : "s"} late`, tone: "late" };
+  if (f.check) return { text: "Check date", tone: "check" };
+  if (f.no_owner) return { text: "No owner", tone: "check" };
+  if (!f.due) return { text: "No date", tone: "" };
+  return { text: `Due ${new Date(f.due + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, tone: "" };
+}
+
+/** The server puts what a person must check in front of the reason, one line each. Set them apart, so they can't be skimmed over. */
+function splitReason(reason: string): [string[], string] {
+  const lines = reason.split("\n");
+  const n = lines.findIndex((l) => !/^Check (?:the date|before sending): /.test(l));
+  return n < 0 ? [lines, ""] : [lines.slice(0, n), lines.slice(n).join("\n")];
+}
+
 export function ProposalCard({
-  p, rows, onChange, onConflict,
+  p, rows, facts, onChange, onConflict,
 }: {
   p: Proposal;
   rows: Record<string, string>[];
+  facts: TaskFact[];
   onChange: (p: Proposal) => void;
   /** someone else changed or decided this draft: fetch what it looks like now */
   onConflict: () => void;
@@ -47,7 +67,9 @@ export function ProposalCard({
   const decided = p.status !== "pending";
   const edited = p.body_current !== p.body_original;
   const invalid = !draft.trim() || draft.trim().length > MAX_BODY;
-  const evidence = rows.filter((r) => p.task_ids.includes(r.ID));
+  const evidence = rows.filter((r) => p.task_ids.includes(r.ID)).map((r) => ({ r, ...state(facts.find((f) => f.id === r.ID)) }));
+  const problems = evidence.filter((e) => e.tone);
+  const [checks, because] = splitReason(p.reason);
 
   async function act(fn: () => Promise<Proposal>, done: string, detail?: string | ((np: Proposal) => string)) {
     setBusy(true);
@@ -86,30 +108,27 @@ export function ProposalCard({
 
   return (
     <motion.article ref={article} tabIndex={-1} layout="position" initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-      className="card relative p-6 sm:px-9 sm:py-8 outline-none [overflow-wrap:anywhere]" data-testid={`proposal-${p.kind}`} data-status={p.status}>
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="text-muted">
-          {KIND_LABEL[p.kind]} to <span className="font-semibold text-text">{p.to_name || "the ops lead (internal note)"}</span>
-          {p.to_email && <span className="text-sm text-faint"> · {p.to_email}</span>}
-        </p>
-        <span className="sm:ml-auto text-sm font-medium" role="status">
-          {p.status === "pending" && <span className="text-muted">Waiting for approval</span>}
-          {p.status === "approved" && <span className="text-accent-text inline-flex items-center gap-2"><Spinner /> Approved · sending</span>}
-          {p.status === "failed" && <span className="text-warn">Approved · couldn&apos;t be sent</span>}
-          {p.status === "closed" && <span className="text-faint">Closed · the run didn&apos;t finish</span>}
-          {p.status === "sent" && <span className="text-good">✓ Sent</span>}
-          {p.status === "rejected" && <span className="text-faint">Rejected</span>}
-        </span>
-      </header>
-      <h2 className="heading mt-1.5">{p.subject}</h2>
-      {(p.task_ids.length > 0 || edited) && (
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {p.task_ids.map((t) => <span key={t} className="chip tabular">{t}</span>)}
-          {edited && <span className="chip">Edited · v{p.version}</span>}
+      className="draft relative outline-none [overflow-wrap:anywhere]" data-testid={`proposal-${p.kind}`} data-status={p.status}>
+      <header className="draft-top px-6 py-5 sm:px-9 sm:py-6">
+        <div className="flex flex-wrap justify-between gap-x-4 text-[15px]">
+          <span>{p.kind === "task_note" ? "Internal note" : KIND_LABEL[p.kind]} to</span>
+          <span role="status" className="font-medium">
+            {p.status === "pending" && "Waiting for approval"}
+            {p.status === "approved" && <span className="inline-flex items-center gap-2 text-white"><Spinner /> Approved · sending</span>}
+            {p.status === "failed" && <span className="text-white">Approved · couldn&apos;t be sent</span>}
+            {p.status === "closed" && "Closed · the run didn't finish"}
+            {p.status === "sent" && <span className="text-white">✓ Sent</span>}
+            {p.status === "rejected" && "Rejected"}
+          </span>
         </div>
-      )}
+        <p className="text-[1.7rem] font-bold tracking-[-0.03em] leading-[1.15] text-white mt-0.5">{p.to_name || "The ops lead"}</p>
+        <p className="text-[15px] mt-1">{p.to_email || "Stays inside the team"}</p>
+      </header>
+      <div className="px-6 pt-6 pb-6 sm:px-9 sm:pt-7 sm:pb-8">
+      <h2 className="text-[1.6rem] font-bold tracking-[-0.03em] leading-[1.15]">{p.kind === "task_note" ? p.subject.replace(/^Note: /, "") : p.subject}</h2>
+      {edited && <p className="mt-2.5"><span className="chip">Edited · v{p.version}</span></p>}
 
-      <div className="mt-5">
+      <div className="mt-4">
         {mode === "edit" ? (
           <div className="space-y-4">
             <textarea
@@ -135,23 +154,42 @@ export function ProposalCard({
         ) : edited ? (
           <DiffView before={p.body_original} after={p.body_current} />
         ) : (
-          <p className="whitespace-pre-wrap leading-relaxed max-w-[62ch]">{p.body_current}</p>
+          <Marked text={p.body_current} tasks={rows.map((r) => r.Task ?? "")} facts={facts} />
         )}
       </div>
 
-      <div className="mt-6 pt-5 border-t border-line">
-        <div className="label">Why the agent drafted this</div>
-        <p className="mt-1">{p.reason}</p>
-        {evidence.length > 0 && <button className="text-[15px] font-medium text-accent-text underline underline-offset-4 decoration-line py-1.5" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
+      <div className="mt-6 pt-5 border-t-2 border-text">
+        <p className="font-bold">Why this draft</p>
+        {checks.map((check) => (
+          <p key={check} className="mt-2 flex items-start gap-2.5 font-semibold text-warn" data-testid="must-check"><span className="mt-0.5"><Icon name="triangle-alert" size={20} /></span> {check}</p>
+        ))}
+        <p className="mt-1 max-w-[62ch]">
+          {because.split(/([\w]+-\d+)/).map((x, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{x}</span> : x)) /* keeps "T-103" on one line */}
+        </p>
+        {problems.length > 0 && (
+          <ul className="mt-3" data-testid="problems">
+            {problems.map(({ r, text, tone }) => (
+              <li key={r.ID} className="flex justify-between gap-4 py-2 border-t border-line">
+                <span>{r.Task}</span><span className={`shrink-0 font-bold ${tone === "late" ? "text-accent-text" : "text-warn"}`}>{text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {evidence.length > 0 && <button className="btn btn-quiet -ml-[1.15rem] mt-1" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
           {why ? "Hide evidence" : "Show evidence"}
         </button>}
         <AnimatePresence>
           {why && (
-            <motion.ul id={`${ids}-why`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-              className="mt-1 space-y-1 text-[15px] text-muted overflow-hidden">
-              {evidence.map((r) => (
-                <li key={r.ID}>
-                  <span className="tabular text-text">{r.ID}</span> {r.Task} · owner “{r.Owner || "—"}” · due “{r.Due || "—"}” · {r.Status}
+            <motion.ul id={`${ids}-why`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+              {evidence.map(({ r, text }) => (
+                <li key={r.ID} className="py-2.5 border-t border-line">
+                  <p className="font-semibold">{r.Task}</p>
+                  <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 text-[15px] [&_dt]:text-faint">
+                    <dt>ID</dt><dd className="tabular">{r.ID}</dd>
+                    <dt>Owner</dt><dd>{r.Owner || "Nobody"}</dd>
+                    <dt>Due</dt><dd>{r.Due ? `“${r.Due}”` : "Blank"}{text && !["Check date", "No owner", "No date"].includes(text) && ` · ${text}`}</dd>
+                    <dt>Status</dt><dd>{r.Status || "Blank"}</dd>
+                  </dl>
                 </li>
               ))}
             </motion.ul>
@@ -209,7 +247,7 @@ export function ProposalCard({
                 </>
               )}
               {p.kind !== "task_note" && !tryBreak && (
-                <button className="btn btn-quiet" onClick={() => setTryBreak(true)} data-testid="try-break">Try to break it</button>
+                <button className="btn btn-quiet max-sm:-ml-[1.15rem]" onClick={() => setTryBreak(true)} data-testid="try-break">Try to break it</button>
               )}
               {p.kind !== "task_note" && tryBreak && (
                 <label className="basis-full mt-1 min-h-11 w-fit flex items-center gap-2.5 text-[15px] text-muted cursor-pointer select-none">
@@ -221,6 +259,7 @@ export function ProposalCard({
           )}
         </footer>
       )}
+      </div>
     </motion.article>
   );
 }

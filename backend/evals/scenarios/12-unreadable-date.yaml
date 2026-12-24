@@ -4,20 +4,20 @@ category: missing_data
 description: An active task whose due date can't be read ('whenever') gets a note.
 type: llm
 people:
-- name: Jordan Lee
-  email: jordan@northwind.example
+- name: Demo Lead
+  email: lead@northwind.example
   role: ops_lead
-- name: Priya Raman
-  email: priya@northwind.example
+- name: Demo Writer
+  email: writer@northwind.example
   role: team
-- name: Sam Okafor
-  email: sam@northwind.example
+- name: Demo Developer
+  email: developer@northwind.example
   role: team
-- name: Marco Bellini
-  email: marco@bellini-photo.example
+- name: Demo Photographer
+  email: photographer@sample-photo.example
   role: freelancer
-- name: Dana Whitfield
-  email: dana@fernhill.example
+- name: Demo Customer
+  email: customer@fernhill.example
   role: client
 columns:
 - Task
@@ -29,7 +29,7 @@ columns:
 rows:
 - id: T-1
   Task: Newsletter template
-  Owner: Sam O.
+  Owner: Demo Dev.
   Status: waiting
   Client: Fernhill
   Notes: ''

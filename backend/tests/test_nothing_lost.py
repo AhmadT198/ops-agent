@@ -21,17 +21,17 @@ from tests.test_slack import slack  # noqa: F401
 # ---- a client's question ----
 
 PEOPLE = [
-    {"name": "Dana Whitfield", "email": "dana@x.example", "role": "client"},
-    {"name": "Ravi Nair", "email": "ravi@y.example", "role": "client"},
-    {"name": "Sam Okafor", "email": "sam@z.example", "role": "team"},
-    {"name": "Jo Lee", "email": "jo@z.example", "role": "ops_lead"},
+    {"name": "Demo Customer", "email": "customer@x.example", "role": "client"},
+    {"name": "Demo Buyer", "email": "buyer@y.example", "role": "client"},
+    {"name": "Demo Developer", "email": "developer@z.example", "role": "team"},
+    {"name": "Demo Lead", "email": "lead@z.example", "role": "ops_lead"},
 ]
-LATE = {"id": "T-1", "Task": "Copy", "Owner": "Sam", "due": -4, "fmt": "%Y-%m-%d", "Status": "in progress"}
+LATE = {"id": "T-1", "Task": "Copy", "Owner": "Demo Developer", "due": -4, "fmt": "%Y-%m-%d", "Status": "in progress"}
 
 
 def thread(who, body, ago=1, subject="Relaunch"):
     return {"id": f"t-{who}-{ago}-{subject}", "subject": subject, "messages": [
-        {"sender": who, "sender_email": f"{who}@{'x' if who == 'dana' else 'y'}.example", "to": ["jo@z.example"], "ago_days": ago, "body": body}]}
+        {"sender": who, "sender_email": f"{who}@{'x' if who == 'customer' else 'y'}.example", "to": ["lead@z.example"], "ago_days": ago, "body": body}]}
 
 
 @pytest.fixture
@@ -68,55 +68,56 @@ def agent(monkeypatch):
 
 
 def test_a_question_the_model_will_not_answer_reaches_a_person_even_with_nothing_overdue(agent):
-    s, (note,) = agent([thread("dana", "Where are we\nwith the launch?")])
+    s, (note,) = agent([thread("customer", "Where are we\nwith the launch?")])
     assert len(agent.nudges) == graph.MAX_NUDGES
     assert s["status"] == "awaiting_approval" and note["kind"] == "task_note" and note["task_ids"] == []
-    assert "Dana Whitfield" in note["subject"] and '"Where are we with the launch?" (Relaunch, yesterday)' in note["body_current"]
+    assert "Demo Customer" in note["subject"] and '"Where are we with the launch?" (Relaunch, yesterday)' in note["body_current"]
     assert note["to_email"] is None  # it goes to the ops lead, never to the client
 
 
 def test_every_waiting_client_gets_a_note_with_all_their_questions(agent):
-    _, notes = agent([thread("dana", "Where are we?"), thread("dana", "And the photos?", 3, "Photos"), thread("ravi", "Any news?", 0)])
-    assert ["Dana" in n["subject"] for n in notes] == [True, False] and len(notes) == 2
+    _, notes = agent([thread("customer", "Where are we?"), thread("customer", "And the photos?", 3, "Photos"), thread("buyer", "Any news?", 0)])
+    assert ["Demo Customer" in n["subject"] for n in notes] == [False, True]
+    notes.reverse()
     assert "Where are we?" in notes[0]["body_current"] and '"And the photos?" (Photos, 3 days ago)' in notes[0]["body_current"]
     assert "today" in notes[1]["body_current"] and "Where are we?" not in notes[1]["body_current"]
 
 
 def test_an_answered_client_gets_no_note(agent):
-    _, props = agent([thread("dana", "Where are we?")], [("draft_stakeholder_update", "Dana Whitfield"), ("draft_followup_email", "Sam Okafor")], rows=[LATE])
+    _, props = agent([thread("customer", "Where are we?")], [("draft_stakeholder_update", "Demo Customer"), ("draft_followup_email", "Demo Developer")], rows=[LATE])
     assert sorted(p["kind"] for p in props) == ["followup_email", "stakeholder_update"] and agent.nudges == []
 
 
 def test_answering_one_client_does_not_hide_the_other(agent):
-    _, props = agent([thread("dana", "Where are we?"), thread("ravi", "Any news?")],
-                     [("draft_stakeholder_update", "Dana Whitfield"), ("draft_followup_email", "Sam Okafor")], rows=[LATE])
-    assert [p["subject"] for p in props if p["kind"] == "task_note"] == ["Note: Ravi Nair is waiting for a reply"]
+    _, props = agent([thread("customer", "Where are we?"), thread("buyer", "Any news?")],
+                     [("draft_stakeholder_update", "Demo Customer"), ("draft_followup_email", "Demo Developer")], rows=[LATE])
+    assert [p["subject"] for p in props if p["kind"] == "task_note"] == ["Note: Demo Buyer is waiting for a reply"]
 
 
 def test_a_waiting_client_and_an_uncovered_task_both_get_a_note(agent):
-    _, props = agent([thread("dana", "Where are we?")], rows=[LATE])
-    assert [p["subject"] for p in props] == ["Note: Dana Whitfield is waiting for a reply", "Note: T-1"]
+    _, props = agent([thread("customer", "Where are we?")], rows=[LATE])
+    assert [p["subject"] for p in props] == ["Note: Copy", "Note: Demo Customer is waiting for a reply"]
 
 
 def test_models_going_away_mid_run_still_leaves_the_note(agent):
-    _, props = agent([thread("dana", "Where are we?")], [("draft_followup_email", "Sam Okafor")], rows=[LATE], fail=True)
+    _, props = agent([thread("customer", "Where are we?")], [("draft_followup_email", "Demo Developer")], rows=[LATE], fail=True)
     assert sorted(p["kind"] for p in props) == ["followup_email", "task_note"]
 
 
-@pytest.mark.parametrize("threads", [[], [thread("dana", "Thanks, all good.")], [thread("dana", "Where are we?", 15)]])
+@pytest.mark.parametrize("threads", [[], [thread("customer", "Thanks, all good.")], [thread("customer", "Where are we?", 15)]])
 def test_no_question_no_note(agent, threads):
     s, props = agent(threads)
     assert props == [] and s["status"] == "complete" and agent.nudges == []
 
 
 def test_a_note_about_a_client_can_be_approved_and_reaches_the_ops_lead(agent):
-    _, (note,) = agent([thread("dana", "Where are we?")])
-    runs.decide(note["id"], "approve", "Jo", "web", version=1)
+    _, (note,) = agent([thread("customer", "Where are we?")])
+    runs.decide(note["id"], "approve", "Demo Lead", "web", version=1)
     assert db.fetchone("SELECT status FROM proposals WHERE id=%s", (note["id"],))["status"] == "sent"
 
 
 def test_a_long_question_is_cut_visibly_and_stays_one_line(agent):
-    _, (note,) = agent([thread("dana", "Where are we? " + "word\n" * 300)])
+    _, (note,) = agent([thread("customer", "Where are we? " + "word\n" * 300)])
     line = note["body_current"].split("\n")[-1]
     assert "…" in line and len(line) < 360 and len(note["body_current"]) < 4000
 
@@ -150,7 +151,7 @@ def stuck(run, monkeypatch, decision="approve", hours=30, **kw):
     p = db.fetchone("SELECT * FROM proposals WHERE run_id=%s AND kind='stakeholder_update'", (run,))
     with monkeypatch.context() as m:
         m.setattr(runs, "resume_decided", lambda *a: (_ for _ in ()).throw(RuntimeError("down")))
-        runs.decide(p["id"], decision, "Jordan", "web", version=p["version"], **kw)
+        runs.decide(p["id"], decision, "Demo Lead", "web", version=p["version"], **kw)
     age(p["id"], hours)
     return p
 
@@ -182,7 +183,7 @@ def test_who_approved_it_first_stays_on_record(run, demo_ws, monkeypatch):
     p = stuck(run, monkeypatch)
     sweeper.sweep(demo_ws)
     a = db.fetchone("SELECT * FROM audit_log WHERE proposal_id=%s AND action='decision_expired'", (p["id"],))
-    assert (a["actor"], a["detail"]["actor"], a["detail"]["version"]) == ("sweeper", "Jordan", 1)
+    assert (a["actor"], a["detail"]["actor"], a["detail"]["version"]) == ("sweeper", "Demo Lead", 1)
     assert db.fetchone("SELECT 1 FROM trace_events WHERE run_id=%s AND label LIKE '%%Back to a person%%'", (run,))
 
 
@@ -197,7 +198,7 @@ def test_it_can_then_be_approved_again_and_goes_out_once(run, demo_ws, lead, mon
 def test_it_can_then_be_rejected(run, demo_ws, monkeypatch):
     p = stuck(run, monkeypatch)
     sweeper.sweep(demo_ws)
-    runs.decide(p["id"], "reject", "Jordan", "web", version=2, reason="Too late now")
+    runs.decide(p["id"], "reject", "Demo Lead", "web", version=2, reason="Too late now")
     assert now(p["id"])["status"] == "rejected" and mail(p["id"]) == []
 
 
@@ -209,9 +210,9 @@ def test_a_page_or_click_from_before_cannot_approve_it_unseen(run, demo_ws, lead
 
 
 def test_an_edit_made_with_the_approval_is_kept(run, demo_ws, monkeypatch):
-    p = stuck(run, monkeypatch, body="Hi Dana, this is my own wording.")
+    p = stuck(run, monkeypatch, body="Hi Demo Customer, this is my own wording.")
     sweeper.sweep(demo_ws)
-    assert now(p["id"])["body_current"] == "Hi Dana, this is my own wording." and now(p["id"])["version"] == 3
+    assert now(p["id"])["body_current"] == "Hi Demo Customer, this is my own wording." and now(p["id"])["version"] == 3
 
 
 def test_expiring_twice_does_not_pile_up_reasons(run, demo_ws, monkeypatch):
@@ -237,7 +238,7 @@ def test_an_expired_rejection_stays_rejected(run, demo_ws, monkeypatch):
 def test_an_email_already_queued_is_never_put_up_for_approval_again(run, demo_ws, monkeypatch):
     p = stuck(run, monkeypatch)
     d = db.fetchone("SELECT * FROM decisions WHERE proposal_id=%s", (p["id"],))
-    outbox.enqueue(now(p["id"]), workspace.get(demo_ws), "Jordan", d["version"], d["body"])  # the worker died right after this
+    outbox.enqueue(now(p["id"]), workspace.get(demo_ws), "Demo Lead", d["version"], d["body"])  # the worker died right after this
     sweeper.sweep(demo_ws)
     assert now(p["id"])["status"] != "pending" and now(p["id"])["version"] == 1 and len(mail(p["id"])) == 1
 

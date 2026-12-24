@@ -23,7 +23,7 @@ from opsagent.config import get_settings
 from opsagent.connectors import fixtures
 from opsagent.tools.normalize import normalize_rows
 
-FORMATS = ["%A %-d %B", "%A, %-d %B", "%a %-d %b", "%a, %-d %b", "%a %b %d", "%a %b %-d", "%A, %B %-d", "%A %B %-d", "%-d %B", "%B %-d",
+FORMATS = ["%A %-d %B", "%A, %-d %B", "%a %-d %b", "%a, %-d %b", "%A %d %B", "%A, %d %B", "%a %d %b", "%a, %d %b", "%a %b %d", "%a %b %-d", "%A, %B %-d", "%A %B %-d", "%-d %B", "%B %-d",
            "%B %d", "%-d %b", "%d %b", "%b %-d", "%b %d", "%Y-%m-%d"]
 
 
@@ -59,6 +59,8 @@ def main() -> int:
         kinds = sorted(p["kind"] for p in props)
         if kinds != ["followup_email", "followup_email", "stakeholder_update"]:
             fails.append(f"expected 2 follow-ups and 1 client update, got {kinds}")
+        late = [(as_of + timedelta(days=n)).strftime("%a %-d %b") for n in (-5, -3, -2)]
+        fails += [f"the client update leaves out {d}" for p in props if p["kind"] == "stakeholder_update" for d in late if d not in p["body_current"]]
         for p in props:
             print(f"\n== {p['kind']} to {p['to_name']}: {p['subject']}\n{p['body_current']}\n[{p['reason']}]")
         print(f"\nmodel {s['model']}, {s['input_tokens'] + s['output_tokens']} tokens, ${s['paid_cost_usd']:.4f} at paid rates")
