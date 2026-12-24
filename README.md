@@ -150,7 +150,7 @@ flowchart LR
 | Trace shows every tool call and who approved it | `/runs?id=…`, and `tests/test_flow_replay.py` |
 | What was approved is what is sent | `tests/test_approvals.py`, including races and crashes half-way |
 | A due date is never guessed | `tests/test_messy_dates.py` (about 130 texts), `tests/test_date_reader.py`, and `python -m evals.date_reading` against the live model |
-| Failures are visible and recover | `tests/test_failures.py`, and 115 browser tests on the real stack |
+| Failures are visible and recover | `tests/test_failures.py`, and 119 browser tests on the real stack |
 
 ```text
 $ make kill-test

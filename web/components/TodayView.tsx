@@ -1,17 +1,19 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, KIND_LABEL, startRun, type DemoState, type RunSummary, type TraceEvent } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, ApiError, KIND_LABEL, startRun, type DemoState, type RunSummary, type StreamEvent, type TraceEvent } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
 import { SummaryCard } from "./SummaryCard";
+import { Glide } from "./glide";
 import { Guide } from "./Guide";
 import { Icon } from "./Icon";
 import { PauseDates, useTidyDates } from "./DateBackground";
 import { useToast } from "./Toast";
 import { HumanCheck } from "./HumanCheck";
 import { turnstileEnabled, type HumanProblem } from "./Turnstile";
+import { SOFT, Unfold } from "./Unfold";
 
 type Step = { key: string; label: string; done: boolean; kind: string };
 
@@ -47,6 +49,43 @@ function datesFrom(events: TraceEvent[]): Map<string, DateRead> {
 const plainDate = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 const PHONE_COLUMNS = ["Task", "Owner", "Due"]; // until "Show all tasks"
+
+function addStep(xs: Step[], e: TraceEvent): Step[] {
+  // a tool result replaces its "…ing" line, so the list reads like a calm log
+  const last = xs[xs.length - 1];
+  if (e.kind === "tool_end" && last && last.kind === "tool_start" && !last.done) {
+    return [...xs.slice(0, -1), { ...last, label: e.label, done: true, kind: e.kind }];
+  }
+  const next = xs.map((s) => (s.done ? s : { ...s, done: true }));
+  return [...next, { key: `${xs.length}`, label: e.label, done: e.kind !== "tool_start", kind: e.kind }];
+}
+
+/** Has the run that took over only repeated what the list already says? (Its last line may still be under way.) */
+function repeats(xs: Step[], before: Step[]) {
+  return xs.length <= before.length && xs.every((s, i) => s.label === before[i].label || (!s.done && i === xs.length - 1));
+}
+
+/** The pace of the list. A recorded run, or a fast model, reports many steps in the same instant.
+ *  Each line has finished arriving before the next one starts, so nothing overlaps or hurries. */
+const LINE_MS = 780;
+const LAST_MS = 1000; // the finished list, before it folds away
+const FOLD_MS = 1300;
+const ARRIVE = { height: { duration: 0.65, ease: SOFT }, opacity: { duration: 0.45, delay: 0.32, ease: "easeInOut" } } as const;
+
+/** What changes in place fades from the old to the new. */
+function Fade({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
+  return (
+    <span className="grid">
+      <AnimatePresence initial={false}>
+        <motion.span key={id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45, ease: "easeInOut" }}
+          className={className} style={{ gridArea: "1 / 1" }}>{children}</motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+const wait = (ms: number) =>
+  document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, ms));
 
 export function TodayView() {
   const [state, setState] = useState<DemoState | null>(null);
@@ -95,93 +134,51 @@ export function TodayView() {
     }
   });
 
-  const onTrace = (e: TraceEvent) => {
-    if (!e.label) return;
-    setSteps((xs) => {
-      // a tool result replaces its "…ing" line, so the list reads like a calm log
-      const last = xs[xs.length - 1];
-      if (e.kind === "tool_end" && last && last.kind === "tool_start" && !last.done) {
-        return [...xs.slice(0, -1), { ...last, label: e.label, done: true, kind: e.kind }];
-      }
-      const next = xs.map((s) => (s.done ? s : { ...s, done: true }));
-      return [...next, { key: `${e.seq}`, label: e.label, done: e.kind !== "tool_start", kind: e.kind }];
-    });
-    if (e.name === "find_overdue_tasks" && e.kind === "tool_end") {
-      setOverdue(overdueFrom([e]));
-    }
-  };
-
-  // The drafts come up below the fold, so bring them into view: only after a run started here, not on every visit.
-  // The list of steps folds away first. Scrolling while it does would land too far down.
+  // While the agent works, its newest step stays on screen. Then the steps fold away as the page moves on to the drafts:
+  // only after a run started here, not on every visit.
   const guide = useRef<HTMLDivElement>(null);
-  const landing = useRef(false);
-  const [arrived, setArrived] = useState(0);
-  const land = useCallback(() => {
-    if (!landing.current) return;
-    landing.current = false;
-    guide.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, []);
-  useEffect(() => {
-    if (!arrived) return;
-    landing.current = true;
-    const t = setTimeout(land, 1200); // in case there was no list to fold
-    return () => clearTimeout(t);
-  }, [arrived, land]);
-  useTidyDates(!running && !!summary);
-
-  // While the agent works, keep its newest step on screen. Someone who scrolls away from it is left alone,
-  // until they scroll back to it.
   const list = useRef<HTMLOListElement>(null);
-  const following = useRef(true);
-  useEffect(() => {
-    if (!running) return;
-    following.current = true;
-    let byHand = 0;
-    let up = false;
-    let finger = 0;
-    const hand = (e: Event) => {
-      byHand = performance.now();
-      if (e instanceof WheelEvent) up = e.deltaY < 0;
-      else if (e instanceof KeyboardEvent) up = ["ArrowUp", "PageUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey);
-      else if (e.type === "touchmove") {
-        const y = (e as TouchEvent).touches[0].clientY;
-        up = y > finger; // the page moves up as the finger moves down
-        finger = y;
-      } else {
-        up = false;
-        finger = (e as PointerEvent).clientY;
-      }
-      if (up && following.current) {
-        following.current = false; // at once: a step arriving now must not pull the page back
-        scrollTo({ top: scrollY, behavior: "instant" }); // and a glide under way stops here
-      }
-    };
-    const scrolled = () => {
-      const newest = list.current?.lastElementChild?.getBoundingClientRect();
-      // a flick keeps scrolling for a moment after the finger is gone
-      if (newest && performance.now() - byHand < 1000) following.current = !up && newest.top >= 0 && newest.bottom <= innerHeight;
-    };
-    const by = ["wheel", "touchmove", "keydown", "pointerdown"];
-    by.forEach((e) => addEventListener(e, hand, { passive: true }));
-    addEventListener("scroll", scrolled, { passive: true });
-    return () => {
-      by.forEach((e) => removeEventListener(e, hand));
-      removeEventListener("scroll", scrolled);
-    };
-  }, [running]);
-  useEffect(() => {
-    const newest = list.current?.lastElementChild;
-    if (!running || !following.current || !newest) return;
-    const below = newest.getBoundingClientRect().bottom + 96 - innerHeight; // room for the next step or two
-    if (below > 0) scrollBy({ top: below, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [steps, running]);
+  const [glide] = useState(() => new Glide());
+  useEffect(() => glide.listen(), [glide]);
+  useTidyDates(!running && !!summary);
 
   async function run(recorded = false) {
     setRunning(true);
     setNotice(null);
     let started = false;
     let ended = false;
+    let drafts = false;
+    let shown = Promise.resolve(); // everything that arrived so far has been shown
+    const waiting: StreamEvent[] = []; // arrived, not shown yet
+    let lines: Step[] = [];
+    let before: Step[] | null = null; // what a live run had shown when the recorded one took over
+    glide.follow(() => list.current?.lastElementChild);
     try {
+      const show = async (e: StreamEvent) => {
+        waiting.shift();
+        if (e.type === "trace") {
+          if (!e.label) return;
+          lines = addStep(lines, e);
+          if (e.name === "find_overdue_tasks" && e.kind === "tool_end") setOverdue(overdueFrom([e]));
+          if (before && repeats(lines, before)) return; // it is on screen already
+          const next = waiting[0];
+          // its result is already here: show that line once, finished, instead of changing it a moment later
+          if (e.kind === "tool_start" && next?.type === "trace" && next.kind === "tool_end" && next.label) return;
+          before = null;
+          setSteps(lines);
+          await wait(LINE_MS);
+        } else if (e.type === "done") {
+          setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
+          await wait(LAST_MS);
+          setSummary(e);
+          annotate(e.run_id).catch(() => {});
+        } else if (e.type === "notice") {
+          // the recorded run takes over and starts from the beginning: carry on from the lines they share
+          setNotice(e.message);
+          before = lines;
+          lines = [];
+        } else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
+      };
       await startRun(recorded ? null : token, (e) => {
         if (!started) {
           // clear the last run only once this one really starts: it may be refused
@@ -192,21 +189,10 @@ export function TodayView() {
           setDrafted({});
         }
         if (e.type === "done" || e.type === "error") ended = true;
-        if (e.type === "trace") onTrace(e);
-        else if (e.type === "done") {
-          setSummary(e);
-          if (finished(e)) setArrived((n) => n + 1);
-          annotate(e.run_id).catch(() => {});
-        }
-        else if (e.type === "notice") {
-          // a fallback to the recorded run starts its steps over
-          setNotice(e.message);
-          setSteps([]);
-          setOverdue(new Map()); setDates(new Map());
-          setDrafted({});
-        }
-        else if (e.type === "error") toast({ title: "The run failed", detail: e.message, tone: "warn" });
-      }, recorded);
+        if (e.type === "done" && finished(e)) drafts = true;
+        waiting.push(e);
+        shown = shown.then(() => show(e));
+      }, recorded).finally(() => shown);
       setSteps((xs) => xs.map((s) => ({ ...s, done: true })));
       if (!recorded) setHumanOk(true); // a recorded run proves nothing about the visitor
       if (!ended) throw new ApiError("The connection was lost before the run finished. Run it again.", 0);
@@ -219,6 +205,8 @@ export function TodayView() {
       if (e.status !== 429) newCheck();
     } finally {
       setRunning(false);
+      if (drafts) glide.land(() => guide.current);
+      else glide.stop();
     }
   }
 
@@ -293,25 +281,36 @@ export function TodayView() {
         </div>
         <HumanCheck key={check} passed={!unverified} skip={humanOk} problem={problem} yourTurn={yourTurn} onYourTurn={setYourTurn} onToken={onToken} onProblem={setProblem}
           onRetry={newCheck} onRecorded={() => run(true)} busy={running || noSandbox} />
-        <AnimatePresence onExitComplete={land}>
+        <AnimatePresence initial={false}>
           {steps.length > 0 && (running || showSteps || !summary) && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden" data-testid="progress">
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.65, ease: SOFT }}
+              // after a run it folds slowly, because the page is moving on to the drafts at the same time
+              exit={{ opacity: 0, height: 0, transition: { duration: running ? FOLD_MS / 1000 : 0.65, ease: SOFT } }} className="overflow-hidden" data-testid="progress">
               <h2 className="label mt-7 mb-2.5">{running ? "What the agent is doing" : "What the agent did"}</h2>
-              <ol ref={list} className="space-y-1.5">
-                {steps.map((s) => (
-                  <motion.li key={s.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="flex items-start gap-3">
-                    <span className={`w-4 h-6 grid place-items-center shrink-0 ${s.done ? "text-good" : ""}`}>{s.done ? <Icon name="check" size={16} /> : <Spinner />}</span>
-                    <span className={s.done ? "text-text" : "text-muted"}>{s.label}</span>
+              <ol ref={list}>
+                <AnimatePresence initial={false}>
+                {steps.map((s, i) => (
+                  <motion.li key={s.key} initial={running && i > 0 && { opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+                    transition={ARRIVE} className="overflow-hidden">
+                    <div className="flex items-start gap-3 pb-1.5">
+                      <Fade id={`${s.done}`} className={`w-4 h-6 grid place-items-center shrink-0 ${s.done ? "text-good" : ""}`}>
+                        {s.done ? <Icon name="check" size={16} /> : <Spinner />}
+                      </Fade>
+                      <Fade id={s.label} className={s.done ? "text-text" : "text-muted"}>{s.label}</Fade>
+                    </div>
                   </motion.li>
                 ))}
+                </AnimatePresence>
               </ol>
             </motion.div>
           )}
         </AnimatePresence>
         {summary && !running && steps.length > 0 && (
-          <button className="btn btn-quiet -ml-4 mt-3" onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
-            {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
-          </button>
+          <Unfold inside>
+            <button className="btn btn-quiet -ml-4 mt-3" onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
+              {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
+            </button>
+          </Unfold>
         )}
       </section>
 
@@ -323,13 +322,13 @@ export function TodayView() {
           outbox and trace are still fully live.
         </div>
       )}
-      {notice && <div className="card px-6 py-4 text-muted" role="status">{notice}</div>}
+      {notice && <Unfold><div className="card px-6 py-4 text-muted" role="status">{notice}</div></Unfold>}
 
       {state?.latest_run?.status === "failed" && !summary && !running && steps.length === 0 && (
         <SummaryCard s={state.latest_run} cta={{ href: `/runs?id=${state.latest_run.run_id}`, label: "Open trace" }} />
       )}
       {summary && !running && (
-        <div ref={guide} className="scroll-mt-4"><Guide key={summary.run_id} run={summary} /></div>
+        <div ref={guide}><Guide key={summary.run_id} run={summary} arriving={steps.length > 0} /></div>
       )}
 
       {state && (
@@ -353,7 +352,7 @@ export function TodayView() {
               </thead>
               <tbody role="rowgroup" className="block lg:table-row-group">
                 {state.sheet.rows.map((r, i) => (
-                  <tr key={r.ID} role="row" className={`${allTasks || brief(r.ID, i) ? "block" : "hidden"} lg:table-row px-3 py-3 lg:p-0 border-b border-line last:border-0 transition-colors ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
+                  <tr key={r.ID} role="row" className={`${allTasks || brief(r.ID, i) ? "block" : "hidden"} lg:table-row px-3 py-3 lg:p-0 border-b border-line last:border-0 transition-colors duration-700 ${overdue.has(r.ID) ? "bg-accent-soft" : ""}`}>
                     {state.sheet.columns.map((c) => (
                       <td key={c} role="cell" className={`flex lg:table-cell gap-3 py-0.5 lg:px-3 lg:py-3 align-top ${!r[c] || !(allTasks || PHONE_COLUMNS.includes(c)) ? "max-lg:hidden" : ""} ${c === "Task" ? "font-medium" : "text-muted"} ${c === "ID" ? "tabular whitespace-nowrap" : ""}`}>
                         <span className="lg:hidden w-16 shrink-0 text-faint font-normal" aria-hidden>{c}</span>

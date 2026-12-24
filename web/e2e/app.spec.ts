@@ -7,10 +7,13 @@ const card = (page: Page, kind = "stakeholder_update") => page.getByTestId(`prop
 /** Approving is press-and-hold: the button fills in 0.7 s. */
 const HOLD = { delay: 900 };
 
-async function run(page: Page) {
+/** With reduced motion the steps show as they arrive. `paced` watches them one at a time, as most visitors do (about 11 s). */
+async function run(page: Page, paced = false) {
+  if (!paced) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.getByTestId("run-now").click();
   await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
+  if (!paced) await page.emulateMedia({ reducedMotion: null });
 }
 
 async function approvals(page: Page) {
@@ -46,7 +49,7 @@ test.beforeEach(({ page }) => cloudflare(page, "pass"));
 // ---- the demo, end to end, against the real API ----
 
 test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) => {
-  await run(page);
+  await run(page, true);
   await expect(page.getByTestId("sheet").getByText("days late")).toHaveCount(3); // the code marked the overdue rows
   await page.goto("/approvals");
   await card(page).getByTestId("edit").click();
@@ -192,8 +195,8 @@ test("approving takes a full press: a tap or sliding off sends nothing, and the 
 for (const [name, width, height] of [["a computer", 1440, 900], ["a phone", 390, 844]] as const) {
   test(`after a run on ${name} the page stops where the drafts begin`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await run(page);
-    await page.waitForTimeout(2500); // the steps fold away, then it scrolls
+    await run(page, true);
+    await page.waitForTimeout(3500); // the steps fold away while it scrolls
     const [menu, top] = await page.evaluate(() => [
       document.querySelector("header nav")!.getBoundingClientRect().bottom,
       document.querySelector('[data-testid="summary-card"]')!.getBoundingClientRect().top,
@@ -202,6 +205,76 @@ for (const [name, width, height] of [["a computer", 1440, 900], ["a phone", 390,
     expect(top).toBeLessThan(menu + 60);
   });
 }
+
+test("steps that arrive all at once are shown one at a time, and the page glides", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto("/");
+  await expect(page.getByTestId("run-now")).toBeEnabled();
+  await page.evaluate(() => {
+    const seen: number[][] = ((window as unknown as { seen: number[][] }).seen = []);
+    const look = () => {
+      seen.push([performance.now(), document.querySelectorAll('[data-testid="progress"] li').length, scrollY]);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByTestId("run-now").click();
+  await expect(page.getByTestId("stack")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(3000);
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[][] }).seen);
+  const added = seen.filter((x, i) => i && x[1] > seen[i - 1][1]);
+  expect(added.length).toBeGreaterThan(8);
+  for (let i = 1; i < seen.length; i++) expect(seen[i][1] - seen[i - 1][1]).toBeLessThanOrEqual(1); // never two in one go
+  for (let i = 1; i < added.length; i++) expect(added[i][0] - added[i - 1][0]).toBeGreaterThan(200);
+  const moves = seen.slice(1).map((x, i) => Math.abs(x[2] - seen[i][2])).filter((d) => d > 0);
+  expect(moves.length).toBeGreaterThan(20); // many small moves,
+  expect(Math.max(...moves)).toBeLessThan(250); // not one leap
+});
+
+/** A live run that fails after some steps, and the recorded run that takes over. */
+async function takeover(page: Page, live: string[], recorded: string[]) {
+  const trace = (label: string, seq: number) => ({ type: "trace", seq, kind: "tool_end", name: "x", label });
+  const body = [...live.map((l, i) => trace(l, i + 1)), { type: "notice", message: "This is a recorded run." }, ...recorded.map((l, i) => trace(l, i + 101))]
+    .map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+  await page.route("**/api/demo/runs", (r) => r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "text/event-stream", body }) : r.continue());
+  await page.goto("/");
+  await expect(page.getByTestId("run-now")).toBeEnabled();
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { lists: string[] }).lists = []);
+    const look = () => {
+      const now = [...document.querySelectorAll('[data-testid="progress"] li')].map((x) => x.textContent).join("|");
+      if (seen.at(-1) !== now) seen.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByTestId("run-now").click();
+  await expect(page.getByText("The connection was lost before the run finished")).toBeVisible({ timeout: 15_000 }); // all of it was shown
+  return page.evaluate(() => (window as unknown as { lists: string[] }).lists);
+}
+
+test("when the recorded run takes over, the list carries on instead of starting again", async ({ page }) => {
+  const lists = await takeover(page, ["A", "B", "C"], ["A", "B", "C", "D", "E"]);
+  expect(lists).toEqual(["", "A", "A|B", "A|B|C", "A|B|C|D", "A|B|C|D|E"]);
+  await expect(page.getByText("This is a recorded run.")).toBeVisible();
+});
+
+test("steps only the failed live run took don't stay in the recorded run's list", async ({ page }) => {
+  await takeover(page, ["A", "B", "live only", "live too"], ["A", "B", "C"]);
+  await expect(page.getByTestId("progress").locator("li")).toHaveText(["A", "B", "C"]);
+});
+
+test("scrolling while the page moves on to the drafts stops it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await run(page, true);
+  await page.mouse.move(700, 300);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(1500); // whatever the fold still does to the page
+  const at = await page.evaluate(() => scrollY);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+  expect(await page.getByTestId("summary-card").evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(160);
+});
 
 /** A run whose steps arrive one at a time, as a live one's do. */
 async function slowRun(page: Page, steps: number, gap = 350) {
