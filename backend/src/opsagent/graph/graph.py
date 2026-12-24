@@ -31,7 +31,7 @@ from opsagent.tools import agent_tools as T
 from opsagent.tools import date_reader
 from opsagent.tools.normalize import check_columns, due_texts, infer_date_order, normalize_rows, overdue
 from opsagent.trace.recorder import emit, tool_span
-from opsagent.workspace import due_anchors
+from opsagent.workspace import due_anchors, is_demo_sheet
 from opsagent.workspace import get as get_workspace
 from opsagent.workspace import load_context as load_ws_context
 
@@ -116,7 +116,11 @@ def load_context(state: RunState) -> RunState:
         if state.get("llm_mode", "live") == "replay":
             picked = date_reader.recorded(unclear, as_of, order, state["cassette"])
         else:
-            picked, usage = date_reader.pick_dates(unclear, as_of, order, state.get("deadline", 0))
+            # The demo's dates move every day, so its answers are recorded: a busy free model can't leave them unread.
+            use = state.get("llm_mode", "live") == "live" and is_demo_sheet(state["workspace_id"])
+            known = date_reader.recorded(unclear, as_of, order, "demo") if use else {}
+            picked, usage = date_reader.pick_dates([t for t in unclear if t not in known], as_of, order, state.get("deadline", 0))
+            picked |= known
         tasks = normalize_rows(ctx.rows, ctx.people, as_of, anchors=anchors, picked=picked)
     emit(
         run_id, "tool_end", "read_tracker", f"Read {len(ctx.rows)} tracker rows",

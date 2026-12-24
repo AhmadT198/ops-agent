@@ -1,8 +1,8 @@
 """Due dates that code can't settle on, such as "was Dec 18, now Dec 28".
 
 A model may pick which of the dates written in the text is the deadline. It can't bring in a date of
-its own: anything else it says counts as "unclear", and then a person is told. If no model answers,
-the dates simply stay unread. AI_DATE_READING=false switches this off.
+its own: anything else it says counts as "unclear", and then a person is told. Answers are kept, so the
+same text is not asked twice. If no model answers, the dates simply stay unread. AI_DATE_READING=false switches this off.
 `python -m evals.date_reading` measures it.
 """
 
@@ -85,7 +85,7 @@ def pick_dates(
     options = askable(texts, as_of, date_order)
     answers: dict[str, str] = {}
     for t, found in options.items():
-        if known := kv.redis().get(_key(t, found)):  # the same text keeps the same answer
+        if known := kv.redis().getex(_key(t, found), ex=REMEMBER_S):  # kept for as long as the text is in use
             answers[t] = str(known)
     ask = [t for t in options if t not in answers]
     if ask:
@@ -109,7 +109,8 @@ def _ask(
     # Someone may be watching the run, so give up early: an unread date is not a disaster.
     # Google refuses a limit under 10 s.
     s = get_settings().model_copy(update={"llm_timeout_s": MIN_TIMEOUT_S if deadline else 25, "llm_max_retries": 0})
-    for name, model in llm.model_chain(s, s.date_reading_chain)[:2]:
+    # Two tries: the next model, or the same one again if it is the only one. Free ones often fail once.
+    for name, model in (llm.model_chain(s, s.date_reading_chain) * 2)[:2]:
         if deadline and time.time() + 25 > deadline:
             break
         try:

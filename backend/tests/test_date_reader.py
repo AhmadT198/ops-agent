@@ -1,7 +1,7 @@
 """A model may pick among the dates in a cell, and nothing else. No model needed here: a pretend one answers."""
 
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -38,7 +38,7 @@ def models(monkeypatch):
     chain = []
     monkeypatch.setattr(llm, "model_chain", lambda s=None, spec="": [(f"m{i}", m) for i, m in enumerate(chain)])
     kept = {}
-    fake = type("R", (), {"get": lambda _, k: kept.get(k), "set": lambda _, k, v, ex=None: kept.__setitem__(k, v)})()
+    fake = type("R", (), {"getex": lambda _, k, ex=None: kept.get(k), "set": lambda _, k, v, ex=None: kept.__setitem__(k, v)})()
     monkeypatch.setattr(kv, "redis", lambda: fake)
     return chain
 
@@ -133,3 +133,39 @@ def test_the_time_limit_is_one_the_model_accepts(monkeypatch):
     for deadline in (0, time.time() + 45):
         date_reader._ask(["moved to 02 Jan"], {"moved to 02 Jan": [date(2027, 1, 2)]}, date(2026, 12, 24), deadline, {})
     assert limits == [25, 10]
+
+
+def test_a_model_that_fails_once_is_asked_again(models, monkeypatch):
+    flaky = Pretend("2026-12-28", error=TimeoutError())
+    ask = flaky.invoke
+
+    def invoke(prompt):
+        try:
+            return ask(prompt)
+        finally:
+            flaky.error = None
+
+    flaky.invoke = invoke
+    models.append(flaky)
+    assert date_reader.pick_dates([MOVED], WED)[0] == {MOVED: date(2026, 12, 28)}
+    assert len(flaky.asked) == 2
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 24), date(2027, 2, 20), date(2028, 2, 20)])
+def test_a_live_demo_run_reads_the_moved_date_even_when_no_model_answers(demo_ws, monkeypatch, today):
+    broken = Pretend(error=TimeoutError())
+    monkeypatch.setattr(llm, "model_chain", lambda s=None, spec="": [("m", broken)])
+    run_id = runs.create_run(demo_ws, "web", today)
+    list(runs.stream_run(run_id, "live"))
+    out = db.fetchone("SELECT output FROM trace_events WHERE run_id=%s AND name='read_tracker'", (run_id,))["output"]
+    due = today + timedelta(days=9)
+    row = out["dates"][-1]
+    assert (row["written"], row["due"], row["by"], row["check"]) == (f"moved to {due:%d %b}", due.isoformat(), "ai", False)
+
+
+def test_the_recorded_answer_fits_every_day_of_the_year():
+    for n in range(366 + 365):
+        today = date(2027, 1, 1) + timedelta(days=n)
+        due = today + timedelta(days=9)
+        text = f"moved to {due:%d %b}"
+        assert date_reader.recorded([text], today, "", "demo") == {text: due}, today
