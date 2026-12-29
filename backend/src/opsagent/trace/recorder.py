@@ -77,7 +77,7 @@ def tool_span(run_id: str, name: str, label: str, input: Any) -> Iterator[dict[s
     try:
         yield span
     except Exception as e:
-        if type(e).__name__ != "ToolError":  # validation errors are recorded by the caller
+        if "ToolError" not in {c.__name__ for c in type(e).__mro__}:  # validation errors are recorded by the caller
             emit(run_id, "error", name, f"{name} failed: {e}", output={"error": str(e)})
         raise
     finally:

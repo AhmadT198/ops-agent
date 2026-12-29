@@ -79,6 +79,10 @@ class ToolError(Exception):
 class ToneError(ToolError):
     """The draft claims something the data doesn't show. The model gets a chance to rewrite it."""
 
+    def __init__(self, message: str, why: str = "") -> None:
+        super().__init__(message)
+        self.why = why  # for people: the message itself is written for the model
+
 
 # Words that tell a client something about the work. They're fine when the tracker says so too.
 _CLAIM = re.compile(
@@ -351,7 +355,8 @@ def validate_draft(
     if claims and not allow_claims:
         raise ToneError(
             f"Rewrite this update: {'; '.join(claims)}. Say plainly what is late, only describe work as the tracker does, and "
-            "promise nothing. You can say what you are doing about it, such as asking the owner for a new date."
+            "promise nothing. You can say what you are doing about it, such as asking the owner for a new date.",
+            why="; ".join(claims),
         )
     if claims:
         # each warning is a line of its own: the approval card sets it apart from the reason

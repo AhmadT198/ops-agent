@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { glide } from "./glide";
 import { LoadError } from "./LoadError";
 import { ProposalCard } from "./ProposalCard";
+import { NextStep } from "./NextStep";
 import { PageHead } from "./PageHead";
 import { SummaryCard } from "./SummaryCard";
 import { useDrafts } from "./useDrafts";
@@ -10,6 +13,19 @@ import { useDrafts } from "./useDrafts";
 export function ApprovalsView() {
   const { items, rows, facts, summary, error, busy, load, onChange, pending: waiting } = useDrafts();
   const pending = waiting.length;
+  const done = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [just, setJust] = useState<string | null>(null); // decided a moment ago: go on to the next one that waits
+  const next = items?.slice(items.findIndex((p) => p.id === just)).find((p) => p.status === "pending")?.id ?? waiting[0]?.id;
+  useEffect(() => {
+    if (!just) return;
+    const t = setTimeout(() => {
+      setJust(null);
+      if (next) glide.land(() => list.current?.querySelector(`[data-draft="${next}"]`));
+      else glide.land(() => done.current, "top"); // all decided: what came of it, and where to go now
+    }, 1000); // long enough to see that it worked
+    return () => clearTimeout(t);
+  }, [just, next]);
 
   return (
     <div className="space-y-6">
@@ -35,11 +51,18 @@ export function ApprovalsView() {
         <Link className="btn btn-primary" href="/">Go to today&apos;s run</Link>
       )}
       {summary && summary.status === "complete" && (
-        <SummaryCard s={summary} cta={{ href: `/runs?id=${summary.run_id}`, label: "Open trace" }} />
+        <div ref={done} className="space-y-6">
+          <SummaryCard s={summary} />
+          <NextStep step={items?.some((p) => p.decision?.decision === "approve") ? "outbox" : "trace"} runId={summary.run_id} />
+        </div>
       )}
-      <div className="space-y-6">
-        {items?.map((p) => <ProposalCard key={p.id} p={p} rows={rows} facts={facts} onChange={onChange}
-          onConflict={load} />)}
+      <div ref={list} className="space-y-6">
+        {items?.map((p) => (
+          <div key={p.id} data-draft={p.id}>
+            <ProposalCard p={p} rows={rows} facts={facts} onConflict={load}
+              onChange={(np) => { if (np.status !== "pending") { glide.expect(); setJust(np.id); } return onChange(np); }} />
+          </div>
+        ))}
       </div>
     </div>
   );

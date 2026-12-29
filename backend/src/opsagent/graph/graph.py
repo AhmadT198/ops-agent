@@ -330,7 +330,8 @@ def tools(state: RunState) -> RunState:
                 raise T.ToolError(f"Unknown tool {name}")
             out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name))
         except T.ToolError as e:
-            emit(run_id, "error", name, "Rejected draft: " + re.sub(r"[\[\]']", "", str(e)), output={"error": str(e)})
+            told = f"{e.why}. The agent is rewriting it" if isinstance(e, T.ToneError) else re.sub(r"[\[\]']", "", str(e))
+            emit(run_id, "error", name, f"Rejected draft: {told}", output={"error": str(e)})
             out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error"))
     return {"messages": out_msgs, "proposal_ids": new_ids}
 

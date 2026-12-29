@@ -2,13 +2,13 @@ import Link from "next/link";
 import { PageHead } from "@/components/PageHead";
 import { pageMeta } from "@/lib/meta";
 
-export const metadata = pageMeta("2-minute demo video",
+export const metadata = pageMeta("90-second demo video",
   "A run from start to finish: messy tracker in, three drafts out, a crash mid-send, and no duplicate email.");
 
 export default function VideoPage() {
   return (
     <div className="space-y-6">
-      <PageHead title="The 2-minute tour">
+      <PageHead title="The 90-second tour">
         A run from start to finish: messy tracker in, three drafts out, a crash mid-send with no duplicate email, and the
         trace of who approved what.
       </PageHead>

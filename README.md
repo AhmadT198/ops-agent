@@ -9,9 +9,9 @@ anything without a human click**, and an approved email goes out exactly once, e
 the worker crashes mid-send.
 
 **[Try the live demo](https://ops-agent-two.vercel.app)** (no login, about a minute) ·
-**[Watch the 2-minute video](https://ops-agent-two.vercel.app/video)**
+**[Watch the 90-second video](https://ops-agent-two.vercel.app/video)**
 
-[![The 2-minute tour](web/public/video-poster.jpg)](https://ops-agent-two.vercel.app/video)
+[![The 90-second tour](web/public/video-poster.jpg)](https://ops-agent-two.vercel.app/video)
 
 ## Try it in a minute
 
@@ -22,13 +22,12 @@ the worker crashes mid-send.
    **Reject** one with a reason. Approving sends an email, so the button has to be held for a moment;
    from the keyboard, one press is enough.
    Press *Try to break it* before approving to crash the app right after it sends.
-3. **Sent:** what went out, and to whom. On the **Outbox** page, press **Try sending it again**: nothing is sent twice.
-   The run ends on **3 drafted · 2 approved · 1 rejected**, and the cost.
-4. **Open trace:** every tool call with its input and output, every model decision,
+3. **Sent:** the run ends on **3 drafted · 2 approved · 1 rejected**, the cost, and what went out to whom.
+   A **Next** step then leads to the **Outbox**: press **Try sending it again**, and nothing is sent twice.
+4. **See every step:** the trace shows every tool call with its input and output, every model decision,
    and who approved what. **Approvals**, **Outbox** and **Runs & trace** are also pages of their own.
 
 The people and companies in the demo are made up, and their names say so (Demo Writer, Demo Photographer).
-The video was recorded before the current design, so it shows the earlier look and names.
 
 | Approvals with tracked changes | Outbox: exactly once | Trace |
 |---|---|---|

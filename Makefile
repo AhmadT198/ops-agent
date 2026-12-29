@@ -23,7 +23,6 @@ evals:       ## 25 scenarios against the live model
 evals-replay:
 	cd backend && uv run python -m evals.runner --mode replay
 
-video:       ## narrate -> record one take -> mix + captions -> video/out/ops-agent-demo.mp4
-	uv run --with piper-tts python video/narrate.py
+video:       ## record one take -> edit -> video/out/ops-agent-demo.mp4 (voice first: see video/voice.py)
 	node video/capture.mjs
 	python3 video/build.py
