@@ -35,8 +35,6 @@ cryptography==50.0.2
     # via
     #   google-auth
     #   opsagent
-dateparser==1.5.1
-    # via opsagent
 distro==1.9.0
     # via
     #   google-genai
@@ -213,14 +211,10 @@ pydantic-settings==2.16.3
     # via opsagent
 pyjwt==2.15.1
     # via qstash
-python-dateutil==4.0.0
-    # via dateparser
 python-dotenv==1.2.4
     # via
     #   pydantic-settings
     #   uvicorn
-pytz==2026.6
-    # via dateparser
 pyyaml==6.0.4
     # via
     #   langchain-core
@@ -231,9 +225,7 @@ qstash==3.5.0
 redis==8.2.0
     # via opsagent
 regex==2026.11.25
-    # via
-    #   dateparser
-    #   tiktoken
+    # via tiktoken
 requests==2.34.2
     # via
     #   google-auth
@@ -299,11 +291,8 @@ typing-inspection==0.4.5
     #   pydantic-settings
 tzdata==2026.6
     # via
+    #   opsagent
     #   psycopg
-    #   python-dateutil
-    #   tzlocal
-tzlocal==5.4.5
-    # via dateparser
 upstash-redis==1.10.0
     # via opsagent
 urllib3==2.8.0
@@ -332,4 +321,3 @@ xxhash==4.1.0
     #   langsmith
 zstandard==0.25.0
     # via langsmith
-.

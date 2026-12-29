@@ -133,3 +133,11 @@ def test_a_long_warning_is_never_cut_and_stays_on_one_line(demo_ws, monkeypatch)
     (p,) = _run(demo_ws, monkeypatch, [BAD, BAD, BAD])
     warning, reason = p["reason"].split("\n")
     assert "claim 0" in warning and "claim 11" in warning and reason == "Asked."
+
+
+def test_a_rewrite_is_one_plain_line_in_the_run(demo_ws, monkeypatch):
+    (p,) = _run(demo_ws, monkeypatch, [BAD, GOOD])
+    rows = db.fetchall("SELECT label, output FROM trace_events WHERE run_id=%s AND kind='error'", (p["run_id"],))
+    assert len(rows) == 1 and rows[0]["label"].startswith('Rejected draft: it says "great progress", which the tracker doesn\'t; ')
+    assert rows[0]["label"].endswith("are late. The agent is rewriting it")
+    assert "Say plainly what is late" in rows[0]["output"]["error"]  # what the model was told is kept

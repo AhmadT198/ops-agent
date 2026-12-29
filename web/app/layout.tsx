@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { DateBackground } from "@/components/DateBackground";
+import { Gliding } from "@/components/Gliding";
+import { MenuEdge } from "@/components/MenuEdge";
 import { ModeNote, Nav } from "@/components/Nav";
 import { ToastProvider } from "@/components/Toast";
 
@@ -36,12 +38,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <a href="#main" className="btn btn-primary sr-only focus:not-sr-only focus:!fixed focus:top-3 focus:left-3 focus:z-50 focus:!px-5">Skip to content</a>
         <DateBackground />
+        <Gliding />
+        <MenuEdge />
         <ToastProvider>
           <Nav />
           <main id="main" tabIndex={-1} className="outline-none flex-1 w-full max-w-[1080px] mx-auto px-3.5 sm:px-6 pb-16 pt-5">{children}</main>
           <footer className="card mx-3.5 sm:mx-auto mb-6 px-6 py-4 text-center text-sm text-faint space-y-1.5">
             <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 whitespace-nowrap">
-              <a className="text-muted hover:text-text underline decoration-line underline-offset-4" href="/video">Watch the 2-minute video</a>
+              <a className="text-muted hover:text-text underline decoration-line underline-offset-4" href="/video">Watch the 90-second video</a>
               <a className="text-muted hover:text-text underline decoration-line underline-offset-4" href={REPO}>Code on GitHub</a>
               <a className="text-muted hover:text-text underline decoration-line underline-offset-4" href="https://github.com/AhmadT198">Built by Ahmad Tamer</a>
             </p>

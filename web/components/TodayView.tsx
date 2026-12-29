@@ -1,12 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, KIND_LABEL, startRun, type DemoState, type RunSummary, type StreamEvent, type TraceEvent } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
 import { SummaryCard } from "./SummaryCard";
-import { Glide } from "./glide";
+import { glide } from "./glide";
 import { Guide } from "./Guide";
 import { Icon } from "./Icon";
 import { PauseDates, useTidyDates } from "./DateBackground";
@@ -138,8 +138,9 @@ export function TodayView() {
   // only after a run started here, not on every visit.
   const guide = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  const [glide] = useState(() => new Glide());
-  useEffect(() => glide.listen(), [glide]);
+  const progress = useRef<HTMLDivElement>(null);
+  const threads = useRef<HTMLDivElement>(null);
+  const allTasksBtn = useRef<HTMLButtonElement>(null);
   useTidyDates(!running && !!summary);
 
   async function run(recorded = false) {
@@ -205,7 +206,7 @@ export function TodayView() {
       if (e.status !== 429) newCheck();
     } finally {
       setRunning(false);
-      if (drafts) glide.land(() => guide.current);
+      if (drafts) glide.land(() => guide.current, "top"); // and on to the first draft, once it is there
       else glide.stop();
     }
   }
@@ -283,7 +284,7 @@ export function TodayView() {
           onRetry={newCheck} onRecorded={() => run(true)} busy={running || noSandbox} />
         <AnimatePresence initial={false}>
           {steps.length > 0 && (running || showSteps || !summary) && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.65, ease: SOFT }}
+            <motion.div ref={progress} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.65, ease: SOFT }}
               // after a run it folds slowly, because the page is moving on to the drafts at the same time
               exit={{ opacity: 0, height: 0, transition: { duration: running ? FOLD_MS / 1000 : 0.65, ease: SOFT } }} className="overflow-hidden" data-testid="progress">
               <h2 className="label mt-7 mb-2.5">{running ? "What the agent is doing" : "What the agent did"}</h2>
@@ -307,7 +308,7 @@ export function TodayView() {
         </AnimatePresence>
         {summary && !running && steps.length > 0 && (
           <Unfold inside>
-            <button className="btn btn-quiet -ml-4 mt-3" onClick={() => setShowSteps((v) => !v)} aria-expanded={showSteps}>
+            <button className="btn btn-quiet -ml-4 mt-3" onClick={(e) => { if (showSteps) glide.close(e.currentTarget); else glide.open(e.currentTarget, () => progress.current); setShowSteps(!showSteps); }} aria-expanded={showSteps}>
               {showSteps ? "Hide" : "Show"} the {steps.length} steps the agent took
             </button>
           </Unfold>
@@ -388,15 +389,15 @@ export function TodayView() {
               </tbody>
             </table>
           </div>
-          <button className="btn btn-quiet mt-3 lg:hidden" onClick={() => setAllTasks((v) => !v)} aria-expanded={allTasks} data-testid="all-tasks">
+          <button className="btn btn-quiet mt-3 lg:hidden" ref={allTasksBtn} onClick={() => { if (allTasks) glide.reveal(() => allTasksBtn.current); setAllTasks(!allTasks); }} aria-expanded={allTasks} data-testid="all-tasks">
             {allTasks ? "Show fewer tasks" : `Show all ${state.sheet.rows.length} tasks`}
           </button>
-          <button className="btn btn-quiet mt-3 max-w-full whitespace-normal" onClick={() => setShowThreads((v) => !v)} aria-expanded={showThreads}>
+          <button className="btn btn-quiet mt-3 max-w-full whitespace-normal" onClick={(e) => { if (showThreads) glide.close(e.currentTarget); else glide.open(e.currentTarget, () => threads.current); setShowThreads(!showThreads); }} aria-expanded={showThreads}>
             {showThreads ? "Hide" : "Show"} {state.sheet.threads.length} email threads the agent reads
           </button>
           <AnimatePresence>
             {showThreads && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-3 gap-4 mt-3 px-3">
+              <motion.div ref={threads} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid sm:grid-cols-3 gap-4 mt-3 px-3">
                 {state.sheet.threads.map((t) => (
                   <div key={t.id} className="panel p-5">
                     <div className="font-semibold">{t.subject}</div>

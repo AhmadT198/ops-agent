@@ -2,22 +2,27 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ApiError, modelLabel, money, type RunSummary, type TraceEvent } from "@/lib/api";
 import { LoadError, useLoad } from "./LoadError";
+import { Icon, type IconName } from "./Icon";
+import { NextStep } from "./NextStep";
 import { SummaryCard } from "./SummaryCard";
+import { glide } from "./glide";
 
-const KIND_STYLE: Record<string, { dot: string; label: string }> = {
-  step: { dot: "bg-faint", label: "Step" },
-  tool_start: { dot: "bg-faint", label: "Tool call" },
-  tool_end: { dot: "bg-accent", label: "Tool result" },
-  llm: { dot: "bg-text", label: "Model" },
-  interrupt: { dot: "bg-warn", label: "Paused for a human" },
-  decision: { dot: "bg-good", label: "Human decision" },
-  send: { dot: "bg-good", label: "Sent" },
-  skip: { dot: "bg-good", label: "Skipped safely" },
-  error: { dot: "bg-warn", label: "Problem" },
+/** Every kind of step has its own colour (globals.css), icon and name, so a run can be read at a glance. */
+const KIND: Record<string, { color: string; icon: IconName; label: string }> = {
+  step: { color: "var(--k-step)", icon: "list-checks", label: "Step" },
+  tool_start: { color: "var(--k-tool)", icon: "wrench", label: "Tool" },
+  tool_end: { color: "var(--k-tool)", icon: "wrench", label: "Tool" },
+  llm: { color: "var(--k-model)", icon: "sparkles", label: "AI model" },
+  interrupt: { color: "var(--k-pause)", icon: "hourglass", label: "Waits for a person" },
+  decision: { color: "var(--k-human)", icon: "user-check", label: "Person" },
+  send: { color: "var(--k-sent)", icon: "send", label: "Sent" },
+  skip: { color: "var(--k-skip)", icon: "shield-check", label: "Repeat blocked" },
+  error: { color: "var(--k-problem)", icon: "triangle-alert", label: "Problem" },
 };
+const DECISION_ICON: Record<string, IconName> = { reject: "user-x", edit: "user-pen" };
 
 function clip(t: string, n: number): string {
   if (t.length <= n) return t;
@@ -28,7 +33,7 @@ function clip(t: string, n: number): string {
 function kindLabel(e: TraceEvent): string {
   if (e.kind === "error" && e.label.includes("trying the next model")) return "Fallback";
   if (e.kind === "error" && e.label.startsWith("Rejected draft")) return "Guardrail";
-  return (KIND_STYLE[e.kind] ?? KIND_STYLE.step).label;
+  return (KIND[e.kind] ?? KIND.step).label;
 }
 
 function describe(e: TraceEvent): string {
@@ -41,6 +46,23 @@ function describe(e: TraceEvent): string {
   return e.name;
 }
 
+/** A tool is recorded twice: what it was given when it starts, what it returned when it ends. Show one row with both. */
+function withInputs(events: TraceEvent[]): TraceEvent[] {
+  const given = new Map<string, unknown>(); // tool name -> the input of its call that hasn't finished
+  const rows: TraceEvent[] = [];
+  for (const e of events) {
+    if (e.kind === "tool_start") {
+      if (e.name && e.input && Object.keys(e.input as object).length) given.set(e.name, e.input);
+      continue;
+    }
+    if (e.name && given.has(e.name) && (e.kind === "tool_end" || e.kind === "error")) {
+      rows.push({ ...e, input: e.input ?? given.get(e.name) } as TraceEvent);
+      given.delete(e.name);
+    } else rows.push(e);
+  }
+  return rows;
+}
+
 export function RunsView() {
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [id, setId] = useState<string | null>(null);
@@ -48,6 +70,7 @@ export function RunsView() {
   const [open, setOpen] = useState<number | null>(null);
 
   const [problem, setProblem] = useState<string | null>(null);
+  const detail = useRef<HTMLElement>(null);
 
   const { error, busy, load } = useLoad(async () => {
     const q = new URLSearchParams(window.location.search).get("id");
@@ -85,8 +108,9 @@ export function RunsView() {
     return () => clearTimeout(t);
   }, [trace, id, fetchTrace]);
 
-  // hide tool_start rows whose tool_end follows; keeps the timeline calm
-  const events = (trace?.events ?? []).filter((e) => e.kind !== "tool_start");
+  // hide tool_start rows whose tool_end follows, which keeps the timeline calm. The latest comes first.
+  const events = withInputs(trace?.events ?? []).reverse();
+  const recorded = events.some((e) => e.kind === "llm" && e.name.startsWith("replay"));
 
   return (
     <div className="grid lg:grid-cols-[270px_1fr] gap-6 items-start">
@@ -106,6 +130,7 @@ export function RunsView() {
                 onClick={() => {
                   setOpen(null);
                   setId(r.run_id);
+                  glide.reveal(() => detail.current); // on a phone it is below this list
                 }}
                 aria-current={id === r.run_id ? "true" : undefined}
                 className={`w-full text-left px-3 py-2 rounded-control text-[15px] transition-colors ${id === r.run_id ? "bg-surface-2" : "hover:bg-surface-2"}`}
@@ -118,7 +143,7 @@ export function RunsView() {
         </ul>
       </aside>
 
-      <section className="space-y-6 min-w-0">
+      <section ref={detail} className="space-y-6 min-w-0">
         {problem && (
           <div className="card p-6" role="alert" data-testid="trace-problem">
             <p className="text-muted">{problem}</p>
@@ -132,34 +157,49 @@ export function RunsView() {
           <div className="card p-6 sm:p-8">
             <h2 className="heading">Trace</h2>
             <p className="text-muted mt-1">
-              Every tool call, model decision and human approval in order. Click a row for its input and output.
+              Every tool call, model decision and human approval, latest first. Click a row for its input and output.
               {" "}{trace.summary.llm_calls} model calls · {money(trace.summary.paid_cost_usd)} at paid rates.
             </p>
-            <ol className="mt-6 relative border-l border-line ml-1.5" data-testid="trace">
+            {recorded && (
+              <p className="text-muted mt-2" data-testid="recorded-note">
+                This is a recorded run: the AI&apos;s answers were saved earlier, so the agent&apos;s steps all finished within a moment of each other. In a live run each answer takes a few seconds.
+              </p>
+            )}
+            <ol className="mt-6 relative" data-testid="trace">
               {events.map((e) => {
-                const st = KIND_STYLE[e.kind] ?? KIND_STYLE.step;
+                const st = KIND[e.kind] ?? KIND.step;
+                const human = e.kind === "decision";
                 const hasDetail = e.input != null || e.output != null;
                 return (
-                  <li key={e.seq} className="ml-6 pb-5 relative" data-kind={e.kind}>
-                    <span className={`absolute -left-[31px] top-1.5 w-2.5 h-2.5 rounded-full ${st.dot}`} />
-                    <button className="text-left w-full" onClick={() => hasDetail && setOpen(open === e.seq ? null : e.seq)}
+                  <li key={e.seq} data-kind={e.kind}
+                    className="relative pl-12 pb-5 last:pb-0 before:absolute before:left-[15px] before:top-9 before:bottom-1 before:w-0.5 before:rounded-full before:bg-line last:before:hidden">
+                    <span className="absolute left-0 top-0.5 size-8 grid place-items-center rounded-full" data-testid="mark"
+                      style={{ background: st.color, color: "var(--k-icon)" }}><Icon name={(human && DECISION_ICON[e.name]) || st.icon} size={16} /></span>
+                    <button className={`text-left w-full ${human ? "rounded-control px-4 py-2.5 -mt-1.5" : ""}`}
+                      style={human ? { background: `color-mix(in srgb, ${st.color} 13%, transparent)` } : undefined}
+                      onClick={(ev) => {
+                      const row = ev.currentTarget.closest("li");
+                      if (open === e.seq) glide.close(ev.currentTarget);
+                      else glide.open(ev.currentTarget, () => row);
+                      setOpen(open === e.seq ? null : e.seq);
+                    }}
                       aria-expanded={hasDetail ? open === e.seq : undefined} disabled={!hasDetail}>
                       <div className="text-sm text-faint">
-                        {kindLabel(e)}
+                        <span className="font-bold" style={{ color: st.color }}>{kindLabel(e)}</span>
                         {e.kind !== "step" && e.name && <> · <span className="font-mono">{modelLabel(e.name)}</span></>}
                         {e.actor && <> · {e.actor}</>}
-                        {e.duration_ms != null && <> · {e.duration_ms} ms</>}
+                        {e.duration_ms != null && !(e.kind === "llm" && e.name.startsWith("replay")) && <> · {e.duration_ms} ms</>}
                         {" · "}{new Date(e.created_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })}
                       </div>
-                      <div className={`[overflow-wrap:anywhere] ${e.kind === "decision" ? "font-medium" : ""}`}>{describe(e)}</div>
+                      <div className={`[overflow-wrap:anywhere] ${human ? "font-semibold" : ""}`}>{describe(e)}</div>
                     </button>
                     <AnimatePresence>
                       {open === e.seq && (
                         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                           className="overflow-hidden">
                           <div className="mt-3 grid md:grid-cols-2 gap-3">
-                            {e.input != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
-                            {e.output != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
+                            {e.input != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
+                            {e.output != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
                           </div>
                         </motion.div>
                       )}
@@ -170,6 +210,7 @@ export function RunsView() {
             </ol>
           </div>
         )}
+        {trace?.summary.status === "complete" && <NextStep step="end" />}
       </section>
     </div>
   );

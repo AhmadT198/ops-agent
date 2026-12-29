@@ -9,6 +9,11 @@ import { HoldButton } from "./HoldButton";
 import { Icon } from "./Icon";
 import { Marked } from "./Marked";
 import { useToast } from "./Toast";
+import { glide } from "./glide";
+import { SOFT } from "./Unfold";
+
+/** Take the keyboard without the browser jumping there: the page glides instead. */
+const focusStill = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
 type Mode = "view" | "edit" | "reject";
 
@@ -55,20 +60,30 @@ export function ProposalCard({
   const editBtn = useRef<HTMLButtonElement>(null);
   const rejectBtn = useRef<HTMLButtonElement>(null);
   const article = useRef<HTMLElement>(null);
+  const text = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const reasonBox = useRef<HTMLInputElement>(null);
+  const buttons = useRef<HTMLElement>(null);
+  const whyBox = useRef<HTMLDivElement>(null);
   const prev = useRef<Mode>("view");
   // keyboard focus follows the mode: the control that had it disappears on every switch
+  // and the page glides to what changed, where the browser's own focus would jump
   useEffect(() => {
-    if (prev.current !== "view" && mode === "view") {
-      const back = prev.current === "edit" ? editBtn.current : rejectBtn.current;
-      (back ?? article.current)?.focus({ preventScroll: true });
-    }
+    const was = prev.current;
     prev.current = mode;
+    if (was === mode) return;
+    if (mode === "edit") box.current?.focus({ preventScroll: true });
+    else if (mode === "reject") reasonBox.current?.focus({ preventScroll: true });
+    else ((was === "edit" ? editBtn.current : rejectBtn.current) ?? article.current)?.focus({ preventScroll: true });
+    if (!buttons.current) return; // decided: the page moves on by itself
+    if (mode === "edit") glide.reveal(() => text.current, () => buttons.current);
+    else if (was === "edit") glide.finish(() => text.current, () => buttons.current); // saved: approving it comes next
+    else glide.reveal(() => buttons.current);
   }, [mode]);
   const decided = p.status !== "pending";
   const edited = p.body_current !== p.body_original;
   const invalid = !draft.trim() || draft.trim().length > MAX_BODY;
   const evidence = rows.filter((r) => p.task_ids.includes(r.ID)).map((r) => ({ r, ...state(facts.find((f) => f.id === r.ID)) }));
-  const problems = evidence.filter((e) => e.tone);
   const [checks, because] = splitReason(p.reason);
 
   async function act(fn: () => Promise<Proposal>, done: string, detail?: string | ((np: Proposal) => string)) {
@@ -90,6 +105,17 @@ export function ProposalCard({
     }
   }
 
+  function toggleWhy() {
+    if (why) {
+      glide.expect(); // closed: back to the whole draft
+      glide.land(() => article.current?.parentElement);
+    } else {
+      // the reason together with the buttons, or at least the one to approve, so nobody has to scroll to decide
+      glide.reveal(() => whyBox.current, () => buttons.current, () => buttons.current?.querySelector("button"));
+    }
+    setWhy(!why);
+  }
+
   const approve = () =>
     act(
       () => api.decide(p.id, { decision: "approve", version: p.version, body: mode === "edit" ? draft : undefined, simulate_crash: crash }),
@@ -109,7 +135,7 @@ export function ProposalCard({
   return (
     <motion.article ref={article} tabIndex={-1} layout="position" initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
       className="draft relative outline-none [overflow-wrap:anywhere]" data-testid={`proposal-${p.kind}`} data-status={p.status}>
-      <header className="draft-top px-6 py-5 sm:px-9 sm:py-6">
+      <header className="draft-top px-6 py-4 sm:px-9">
         <div className="flex flex-wrap justify-between gap-x-4 text-[15px]">
           <span>{p.kind === "task_note" ? "Internal note" : KIND_LABEL[p.kind]} to</span>
           <span role="status" className="font-medium">
@@ -121,23 +147,25 @@ export function ProposalCard({
             {p.status === "rejected" && "Rejected"}
           </span>
         </div>
-        <p className="text-[1.7rem] font-bold tracking-[-0.03em] leading-[1.15] text-white mt-0.5">{p.to_name || "The ops lead"}</p>
-        <p className="text-[15px] mt-1">{p.to_email || "Stays inside the team"}</p>
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+          <p className="text-[1.7rem] font-bold tracking-[-0.03em] leading-[1.15] text-white">{p.to_name || "The ops lead"}</p>
+          <p className="text-[15px]">{p.to_email || "Stays inside the team"}</p>
+        </div>
       </header>
-      <div className="px-6 pt-6 pb-6 sm:px-9 sm:pt-7 sm:pb-8">
+      <div className="px-6 pt-5 pb-6 sm:px-9">
       <h2 className="text-[1.6rem] font-bold tracking-[-0.03em] leading-[1.15]">{p.kind === "task_note" ? p.subject.replace(/^Note: /, "") : p.subject}</h2>
       {edited && <p className="mt-2.5"><span className="chip">Edited · v{p.version}</span></p>}
 
-      <div className="mt-4">
+      <div ref={text} className="mt-4">
         {mode === "edit" ? (
           <div className="space-y-4">
             <textarea
+              ref={box}
               className="field min-h-64 !p-4 leading-relaxed block"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               aria-label="Edit draft"
               aria-describedby={`${ids}-count`}
-              autoFocus
               data-testid="edit-box"
             />
             <p id={`${ids}-count`} className={`text-sm tabular ${draft.trim().length > MAX_BODY ? "text-warn" : "text-faint"}`}>
@@ -158,44 +186,48 @@ export function ProposalCard({
         )}
       </div>
 
-      <div className="mt-6 pt-5 border-t-2 border-text">
-        <p className="font-bold">Why this draft</p>
-        {checks.map((check) => (
-          <p key={check} className="mt-2 flex items-start gap-2.5 font-semibold text-warn" data-testid="must-check"><span className="mt-0.5"><Icon name="triangle-alert" size={20} /></span> {check}</p>
-        ))}
-        <p className="mt-1 max-w-[62ch]">
-          {because.split(/([\w]+-\d+)/).map((x, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{x}</span> : x)) /* keeps "T-103" on one line */}
-        </p>
-        {problems.length > 0 && (
-          <ul className="mt-3" data-testid="problems">
-            {problems.map(({ r, text, tone }) => (
-              <li key={r.ID} className="flex justify-between gap-4 py-2 border-t border-line">
-                <span>{r.Task}</span><span className={`shrink-0 font-bold ${tone === "late" ? "text-accent-text" : "text-warn"}`}>{text}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {evidence.length > 0 && <button className="btn btn-quiet -ml-[1.15rem] mt-1" onClick={() => setWhy((v) => !v)} aria-expanded={why} aria-controls={`${ids}-why`}>
-          {why ? "Hide evidence" : "Show evidence"}
-        </button>}
-        <AnimatePresence>
-          {why && (
-            <motion.ul id={`${ids}-why`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-              {evidence.map(({ r, text }) => (
-                <li key={r.ID} className="py-2.5 border-t border-line">
-                  <p className="font-semibold">{r.Task}</p>
-                  <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 text-[15px] [&_dt]:text-faint">
-                    <dt>ID</dt><dd className="tabular">{r.ID}</dd>
-                    <dt>Owner</dt><dd>{r.Owner || "Nobody"}</dd>
-                    <dt>Due</dt><dd>{r.Due ? `“${r.Due}”` : "Blank"}{text && !["Check date", "No owner", "No date"].includes(text) && ` · ${text}`}</dd>
-                    <dt>Status</dt><dd>{r.Status || "Blank"}</dd>
-                  </dl>
-                </li>
-              ))}
-            </motion.ul>
-          )}
-        </AnimatePresence>
-      </div>
+      {/* what a person must check is never behind a click */}
+      {checks.length > 0 && (
+        <div className="mt-6 space-y-2">
+          {checks.map((check) => (
+            <p key={check} className="flex items-start gap-2.5 font-semibold text-warn" data-testid="must-check"><span className="mt-0.5"><Icon name="triangle-alert" size={20} /></span> {check}</p>
+          ))}
+        </div>
+      )}
+      {(because || evidence.length > 0) && (
+        <div ref={whyBox} className="mt-4 border-y border-line" data-testid="why">
+          <button className="w-full min-h-[52px] flex items-center justify-between gap-4 text-left font-bold" aria-expanded={why} aria-controls={`${ids}-why`}
+            onClick={toggleWhy}>
+            Why this draft
+            <span className={`text-muted transition-transform duration-300 ${why ? "rotate-180" : ""}`}><Icon name="chevron-down" size={22} /></span>
+          </button>
+          <AnimatePresence initial={false}>
+            {why && (
+              <motion.div id={`${ids}-why`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.45, ease: SOFT }} className="overflow-hidden">
+                <p className="max-w-[62ch] pb-3">
+                  {because.split(/([\w]+-\d+)/).map((x, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{x}</span> : x)) /* keeps "T-103" on one line */}
+                </p>
+                {evidence.length > 0 && (
+                  <ul className="pb-1" data-testid="evidence">
+                    {evidence.map(({ r, text, tone }) => (
+                      <li key={r.ID} className="py-2 border-t border-line">
+                        <p className="flex justify-between gap-4">
+                          <span className="font-semibold">{r.Task}</span>
+                          <span className={`shrink-0 ${tone === "late" ? "font-bold text-accent-text" : tone ? "font-bold text-warn" : "text-muted"}`}>{text}</span>
+                        </p>
+                        <p className="mt-0.5 text-[15px] text-muted">
+                          <span className="whitespace-nowrap">{r.ID}</span> · {r.Owner || "Nobody"} · {r.Due ? `tracker says “${r.Due}”` : "no due date"} · {r.Status || "no status"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
 
       {p.decision && (
         <p className="mt-4 text-[15px] text-muted">
@@ -205,15 +237,15 @@ export function ProposalCard({
       )}
 
       {!decided && (
-        <footer className="mt-6 flex flex-wrap items-center gap-2.5">
+        <footer ref={buttons} className="mt-5 flex flex-wrap items-center gap-2.5">
           {mode === "reject" ? (
             <form className="contents" onSubmit={(e) => { e.preventDefault(); if (!busy) reject(); }}>
               <input
+                ref={reasonBox}
                 className="field flex-1 min-w-56"
                 placeholder="Why? (optional, the agent learns from this)"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                autoFocus
                 maxLength={MAX_REASON}
                 aria-label="Reason for rejecting (optional)"
                 onKeyDown={(e) => e.key === "Escape" && setMode("view")}
@@ -247,11 +279,11 @@ export function ProposalCard({
                 </>
               )}
               {p.kind !== "task_note" && !tryBreak && (
-                <button className="btn btn-quiet max-sm:-ml-[1.15rem]" onClick={() => setTryBreak(true)} data-testid="try-break">Try to break it</button>
+                <button className="btn btn-quiet max-sm:-ml-[1.15rem]" onClick={() => { glide.reveal(() => buttons.current); setTryBreak(true); }} data-testid="try-break">Try to break it</button>
               )}
               {p.kind !== "task_note" && tryBreak && (
                 <label className="basis-full mt-1 min-h-11 w-fit flex items-center gap-2.5 text-[15px] text-muted cursor-pointer select-none">
-                  <input type="checkbox" checked={crash} onChange={(e) => setCrash(e.target.checked)} autoFocus className="w-5 h-5 shrink-0 accent-[var(--held)]" data-testid="simulate-crash" />
+                  <input type="checkbox" checked={crash} onChange={(e) => setCrash(e.target.checked)} ref={focusStill} className="w-5 h-5 shrink-0 accent-[var(--held)]" data-testid="simulate-crash" />
                   Crash the app right after it sends this email
                 </label>
               )}

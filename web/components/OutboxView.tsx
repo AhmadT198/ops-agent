@@ -2,12 +2,14 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, KIND_LABEL, type OutboxItem } from "@/lib/api";
 import { Spinner } from "./CheckMark";
 import { LoadError, useLoad } from "./LoadError";
+import { NextStep } from "./NextStep";
 import { PageHead } from "./PageHead";
 import { useToast } from "./Toast";
+import { glide } from "./glide";
 
 /** Anything unusual about this email, in words. `attempts` counts hand-overs to the mail provider, not retries. */
 function outcome(o: OutboxItem) {
@@ -42,18 +44,19 @@ export function useOutbox() {
 }
 
 /** The emails, as rows for a pane. `simple` is for the home page: what went to whom, and a retry only for one that failed. */
-export function OutboxList({ items, load, simple }: { items: OutboxItem[]; load: () => Promise<unknown>; simple?: boolean }) {
+export function OutboxList({ items, load, simple, onSkipped }: { items: OutboxItem[]; load: () => Promise<unknown>; simple?: boolean; onSkipped?: (row: Element | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<string | null>(null);
   const toast = useToast();
 
-  async function retry(o: OutboxItem) {
+  async function retry(o: OutboxItem, row: Element | null) {
     setBusy(o.idempotency_key);
     try {
       const r = await api.retry(o.idempotency_key);
       if (r.status === "already_sent") {
         setSkipped(o.idempotency_key);
+        onSkipped?.(row);
         setTimeout(() => setSkipped(null), 6000);
       } else toast({ title: r.message, tone: "neutral" });
       await load();
@@ -90,11 +93,16 @@ export function OutboxList({ items, load, simple }: { items: OutboxItem[]; load:
               </div>
             </div>
             {(!simple || o.state === "failed") && (
-              <button className="btn btn-ghost" onClick={() => retry(o)} disabled={busy === o.idempotency_key} data-testid="retry-send">
+              <button className="btn btn-ghost" onClick={(e) => retry(o, e.currentTarget.closest("li"))} disabled={busy === o.idempotency_key} data-testid="retry-send">
                 {busy === o.idempotency_key && <Spinner />} {o.state === "sent" ? "Try sending it again" : "Retry send"}
               </button>
             )}
-            <button className={`btn btn-quiet ${simple && o.state === "failed" ? "" : "max-sm:-ml-[1.15rem]"}`} onClick={() => setOpen(open === o.idempotency_key ? null : o.idempotency_key)} aria-expanded={open === o.idempotency_key}>
+            <button className={`btn btn-quiet ${simple && o.state === "failed" ? "" : "max-sm:-ml-[1.15rem]"}`} onClick={(e) => {
+              const row = e.currentTarget.closest("li");
+              if (open === o.idempotency_key) glide.close(e.currentTarget);
+              else glide.open(e.currentTarget, () => row);
+              setOpen(open === o.idempotency_key ? null : o.idempotency_key);
+            }} aria-expanded={open === o.idempotency_key}>
               {open === o.idempotency_key ? "Hide" : o.kind === "task_note" ? "Read note" : "Read email"}
             </button>
             </div>
@@ -130,6 +138,8 @@ export function OutboxList({ items, load, simple }: { items: OutboxItem[]; load:
 
 export function OutboxView() {
   const { data, error, busy, load } = useOutbox();
+  const next = useRef<HTMLDivElement>(null);
+  const latest = data?.items.reduce<OutboxItem | null>((a, o) => (a && a.created_at > o.created_at ? a : o), null);
   return (
     <div className="space-y-6">
       <PageHead title="Outbox" aside={data && (
@@ -146,7 +156,9 @@ export function OutboxView() {
           Nothing approved yet. <Link href="/approvals" className="text-accent-text underline underline-offset-4">Review drafts</Link>
         </div>
       )}
-      {!!data?.items.length && <div className="card"><OutboxList items={data.items} load={load} /></div>}
+      {!!data?.items.length && <div className="card"><OutboxList items={data.items} load={load}
+        onSkipped={(row) => glide.reveal(() => row, () => next.current)} /></div>}
+      {latest && <div ref={next}><NextStep step="trace" runId={latest.run_id} /></div>}
     </div>
   );
 }

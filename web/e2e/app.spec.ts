@@ -82,6 +82,11 @@ test("run, edit, approve with a crash, reject, outbox, trace", async ({ page }) 
   await page.goto("/runs");
   await expect(page.getByTestId("trace")).toContainText("Demo visitor approved the client update to Demo Customer");
   await expect(page.getByTestId("trace")).toContainText("marked sent without resending");
+  // a tool's row opens to what the agent gave it and what came back
+  const drafted = page.getByTestId("trace").locator('li[data-kind="tool_end"]').filter({ hasText: "Drafted follow-up for Demo Writer" });
+  await drafted.getByRole("button").click();
+  await expect(drafted.locator("pre").filter({ hasText: /^input/ })).toContainText("Hi Demo Writer");
+  await expect(drafted.locator("pre").filter({ hasText: /^output/ })).toContainText("pending human approval");
   await expect(page.getByText("replay:demo")).toHaveCount(0);
 });
 
@@ -160,10 +165,24 @@ test("the whole demo can be done on the home page, one draft at a time", async (
   await expect(sent.getByTestId("retry-send")).toHaveCount(0); // that experiment is on the Outbox page
   await sent.getByRole("button", { name: "Read email" }).first().click();
   await expect(sent.getByText("Demo Customer").last()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open trace" })).toBeVisible();
+
+  // and it leads on, to the end
+  const next = page.getByTestId("next-step").filter({ visible: true });
+  await next.getByRole("link", { name: "Go to the Outbox" }).click();
+  await expect(page).toHaveURL(/\/outbox$/);
+  await page.getByTestId("retry-send").filter({ visible: true }).first().click();
+  await expect(page.getByTestId("skipped-safely")).toBeVisible();
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.getByRole("link", { name: "See every step" }).click();
+  await expect(page).toHaveURL(/\/runs\?id=/);
+  await expect(page.getByTestId("trace")).toBeVisible();
+  await expect(next).toContainText("That's the whole demo");
+  await next.getByRole("link", { name: "Back to the start" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("run-now")).toBeEnabled();
 
   await page.getByTestId("run-now").click(); // a second run starts the guide afresh
-  await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
+  await expect(page.getByTestId("summary-card").filter({ visible: true })).toContainText("Drafts are ready for review", { timeout: 30_000 });
   await expect(draft).toHaveAttribute("data-status", "pending");
   await expect(sent).toHaveCount(0);
 });
@@ -192,19 +211,342 @@ test("approving takes a full press: a tap or sliding off sends nothing, and the 
   await expect(stack.locator("article")).toBeFocused(); // and the keyboard came along
 });
 
-for (const [name, width, height] of [["a computer", 1440, 900], ["a phone", 390, 844]] as const) {
-  test(`after a run on ${name} the page stops where the drafts begin`, async ({ page }) => {
+/** Panels the menu covers in part. A small one has to be gone by then; a tall one dissolves right at the menu's edge. */
+const cutByMenu = (page: Page) => page.evaluate(() => {
+  const menu = document.querySelector("header nav")!.getBoundingClientRect().bottom;
+  return [...document.querySelectorAll("main .card, main .stack")].filter((el) => {
+    const { top, bottom, height } = el.getBoundingClientRect();
+    if (!height || bottom <= 0 || top >= menu) return false;
+    const css = getComputedStyle(el), shown = Number(css.getPropertyValue("--show") || 1);
+    if (shown < 0.02) return false;
+    const seen = (bottom - menu) / height;
+    return css.maskImage === "none" || (height < 260 ? seen < 0.8 : bottom - menu < 72);
+  }).map((el) => el.textContent!.slice(0, 40));
+});
+/** Where the draft sits: `middle` is how far its centre is from the centre of the space below the menu. */
+const place = (page: Page) => page.evaluate(() => {
+  const menu = document.querySelector("header nav")!.getBoundingClientRect().bottom;
+  const box = document.querySelector('[data-testid="stack"]')!.getBoundingClientRect();
+  const space = innerHeight - menu;
+  const card = document.querySelector('[data-testid="stack"] article')!.getBoundingClientRect();
+  const above = document.querySelector('[data-testid="summary-card"]')!.getBoundingClientRect();
+  const both = box.bottom - above.top < space - 28; // then the two are centred together
+  const top = both ? above.top : box.top;
+  return { fits: box.height < space - 12, middle: Math.abs((top + box.bottom) / 2 - menu - space / 2), top: card.top - menu, };
+});
+async function wellPlaced(page: Page) {
+  await expect(async () => {
+    const a = await place(page);
+    await page.waitForTimeout(150);
+    const b = await place(page);
+    expect(Math.abs(a.top - b.top)).toBeLessThan(1); // standing still
+    expect(await cutByMenu(page)).toEqual([]);
+    if (b.fits) expect(b.middle).toBeLessThan(12);
+    else {
+      expect(b.top).toBeGreaterThanOrEqual(0); // not under the menu
+      expect(b.top).toBeLessThan(45);
+    }
+    return b;
+  }).toPass({ timeout: 12_000 });
+  return place(page);
+}
+/** Press something where it is. Playwright's own click scrolls to it first, which would hide a page that doesn't. */
+async function pressInPlace(page: Page, what: ReturnType<Page["locator"]>, hold = 0) {
+  const b = (await what.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(hold);
+  await page.mouse.up();
+}
+/** Like a person: turn the wheel until it is 90 px above the bottom of the screen. */
+async function wheelTo(page: Page, what: ReturnType<Page["locator"]>) {
+  await page.mouse.move(20, 300);
+  await page.mouse.wheel(0, await what.evaluate((el) => el.getBoundingClientRect().bottom - innerHeight + 90));
+  await page.waitForTimeout(200);
+}
+
+for (const [name, width, height] of [["a large screen", 1920, 1080], ["a laptop", 1440, 800], ["a phone", 390, 844]] as const) {
+  test(`on ${name} every draft comes to the middle of the screen, or right under the menu if it is taller`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await run(page, true);
-    await page.waitForTimeout(3500); // the steps fold away while it scrolls
-    const [menu, top] = await page.evaluate(() => [
-      document.querySelector("header nav")!.getBoundingClientRect().bottom,
-      document.querySelector('[data-testid="summary-card"]')!.getBoundingClientRect().top,
-    ]);
-    expect(top).toBeGreaterThanOrEqual(menu); // not under the menu
-    expect(top).toBeLessThan(menu + 60);
+    const stack = page.getByTestId("stack");
+    const first = await wellPlaced(page);
+    if (height === 1080) expect(first.fits).toBe(true);
+    for (const left of [2, 1]) {
+      await wheelTo(page, stack.getByTestId("approve"));
+      await pressInPlace(page, stack.getByTestId("approve"), 900);
+      await expect(page.getByTestId("summary-card")).toContainText(`${left} of 3 drafts still to decide`);
+      await expect(stack.locator("article")).toHaveAttribute("data-status", "pending");
+      await wellPlaced(page);
+    }
+    await wheelTo(page, stack.getByTestId("approve"));
+    const above = () => page.getByTestId("summary-card").evaluate((el) => (el as HTMLElement).offsetHeight);
+    const was = await above();
+    await pressInPlace(page, stack.getByTestId("approve"), 900);
+    await expect(stack.locator("article")).not.toHaveAttribute("data-status", "pending");
+    expect(await above()).toBeLessThanOrEqual(was); // it must not grow and push the draft away
+    await expect(stack).toHaveCount(0);
+    await expect(page.getByTestId("summary-card")).toBeInViewport({ ratio: 1 }); // then what came of it
+    await expect(page.getByTestId("next-step").getByRole("link")).toBeInViewport({ ratio: 1 }); // and where to go now
   });
 }
+
+for (const [name, width, height] of [["a laptop", 1440, 800], ["a phone", 390, 664]] as const) {
+  test(`on ${name} the menu never covers half a panel, wherever the page is scrolled to`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await run(page);
+    await page.getByTestId("stack").getByTestId("approve").click(HOLD); // so that every panel is there
+    await expect(page.getByTestId("sent").getByTestId("outbox-item")).toHaveCount(1);
+    await page.waitForTimeout(3000);
+    for (const path of ["/", "/outbox", "/runs"]) {
+      if (path !== "/") await page.goto(path);
+      await expect(page.locator("main .card").nth(1)).toBeVisible();
+      await page.waitForTimeout(400);
+      const end = await page.evaluate(() => Math.min(2600, document.documentElement.scrollHeight - innerHeight));
+      for (let y = 0; y <= end; y += 67) {
+        await page.evaluate((y) => scrollTo(0, y), y);
+        await expect.poll(() => cutByMenu(page), { message: `${path} at ${y}`, intervals: [50, 100, 200], timeout: 2000 }).toEqual([]);
+      }
+      await page.evaluate(() => scrollTo(0, 0));
+      await expect(page.locator("main .card[data-under]")).toHaveCount(0); // and all of them are back at the top
+    }
+  });
+}
+
+test("each kind of trace step has its own colour and icon, and a person's decision stands out", async ({ page }) => {
+  await run(page);
+  await page.getByTestId("stack").getByTestId("approve").click(HOLD);
+  await expect(page.getByTestId("sent").locator('[data-state="sent"]')).toHaveCount(1, { timeout: 30_000 });
+  await page.goto("/runs");
+  await expect(page.getByTestId("trace").locator('li[data-kind="decision"]')).toHaveCount(1);
+  const looks = await page.getByTestId("trace").locator("li").evaluateAll((rows) => rows.map((r) => {
+    const mark = r.querySelector('[data-testid="mark"]')!;
+    return [(r as HTMLElement).dataset.kind!, getComputedStyle(mark).backgroundColor, mark.innerHTML];
+  }));
+  const kinds = [...new Set(looks.map((l) => l[0]))];
+  expect(kinds.length).toBeGreaterThanOrEqual(6);
+  for (const part of [1, 2]) expect(new Set(kinds.map((k) => looks.find((l) => l[0] === k)![part])).size).toBe(kinds.length);
+});
+
+test("with every draft rejected, the next step skips the empty Outbox", async ({ page }) => {
+  await run(page);
+  const stack = page.getByTestId("stack");
+  for (let i = 0; i < 3; i++) {
+    await expect(stack.locator("article")).toHaveAttribute("data-status", "pending");
+    await stack.getByTestId("reject").click();
+    await stack.getByTestId("confirm-reject").click();
+    await expect(stack.locator('article[data-status="rejected"]')).toBeVisible();
+    await expect(stack.locator('article[data-status="rejected"]')).toHaveCount(0);
+  }
+  await expect(page.getByTestId("next-step").getByRole("link")).toHaveText(/See every step/);
+  await page.goto("/approvals"); // the same when the drafts are decided there
+  await expect(page.getByTestId("next-step").getByRole("link")).toHaveText(/See every step/);
+});
+
+test("someone who scrolls away after deciding isn't pulled to the next draft, and a visit alone moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await run(page);
+  await page.reload();
+  await expect(page.getByTestId("stack")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  const stack = page.getByTestId("stack");
+  await wheelTo(page, stack.getByTestId("approve"));
+  await pressInPlace(page, stack.getByTestId("approve"), 900);
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("summary-card")).toContainText("2 of 3 drafts still to decide");
+  await expect(stack.locator("article")).toHaveAttribute("data-status", "pending");
+  await page.waitForTimeout(1500);
+  expect((await place(page)).top).toBeLessThan(-200);
+});
+
+test("something folding away above while the page grows below doesn't stop it on its way to the draft", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.getByTestId("run-now")).toBeEnabled();
+  // the browser shifts the page to make up for it, while its height stays the same: that isn't a person dragging the scrollbar
+  await page.evaluate(() => {
+    const [above, below] = [0, 1].map(() => Object.assign(document.createElement("div"), { style: "flex:none;height:0" }));
+    above.style.height = "150px";
+    document.body.prepend(above);
+    document.body.append(below);
+    let n = 0;
+    const fold = () => {
+      if (document.querySelector('[data-testid="stack"]')) n++;
+      above.style.height = `${150 - Math.min(n, 50) * 3}px`;
+      below.style.height = `${Math.min(n, 50) * 3}px`;
+      if (n < 50) requestAnimationFrame(fold);
+    };
+    fold();
+  });
+  await page.getByTestId("run-now").click();
+  await expect(page.getByTestId("stack")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("stack").getByTestId("approve")).toBeInViewport({ ratio: 1, timeout: 6000 });
+});
+
+test("in a low window, where the steps start below the screen, the page still follows them and goes on to the draft", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto("/");
+  await expect(page.getByTestId("run-now")).toBeEnabled();
+  await pressInPlace(page, page.getByTestId("run-now"));
+  await expect(page.getByTestId("stack")).toBeVisible({ timeout: 60_000 });
+  await wellPlaced(page);
+});
+
+for (const [name, width, height] of [["a laptop", 1440, 900], ["a phone", 390, 844]] as const) {
+  test(`on ${name}, saving an edit with the reason open leaves the approve button on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await run(page);
+    const card = page.getByTestId("stack").locator("article");
+    await card.getByRole("button", { name: "Why this draft" }).click();
+    await card.getByTestId("edit").click();
+    await card.getByTestId("edit-box").fill("Hi Demo Customer,\n\n" + "One more line about the plan for Monday.\n\n".repeat(8) + "Thanks,\nDemo Lead");
+    await wheelTo(page, card.getByRole("button", { name: "Save draft" }));
+    await pressInPlace(page, card.getByRole("button", { name: "Save draft" }));
+    await expect(card.getByTestId("edit")).toBeVisible();
+    await page.waitForTimeout(2500);
+    await expect(card.getByTestId("approve")).toBeInViewport({ ratio: 1, timeout: 1000 });
+  });
+}
+
+test("dragging the scrollbar stops the page's own movement too", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await run(page);
+  const stack = page.getByTestId("stack");
+  await wheelTo(page, stack.getByTestId("approve"));
+  await pressInPlace(page, stack.getByTestId("approve"), 900);
+  await page.waitForTimeout(400); // on its way back to the top of the draft
+  // a drag moves the page a little on every frame, and the page gets no wheel, touch or key event
+  const end = await page.evaluate(() => new Promise<number>((done) => {
+    let y = scrollY, n = 0;
+    const drag = () => { scrollTo(0, (y += 12)); if (++n < 50) requestAnimationFrame(drag); else done(scrollY); };
+    drag();
+  }));
+  await page.waitForTimeout(3500);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - end)).toBeLessThan(150); // the drafts above may change height
+});
+
+for (const [name, width, height] of [["a laptop", 1440, 800], ["a phone", 390, 664]] as const) {
+  test(`on ${name} what opens comes into view, smoothly`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await run(page);
+    const stack = page.getByTestId("stack");
+    const why = stack.getByRole("button", { name: "Why this draft" });
+    await expect(why).toHaveAttribute("aria-expanded", "false");
+    await expect(stack.getByTestId("evidence")).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    await wheelTo(page, why);
+    await page.evaluate(() => {
+      const ys: number[] = ((window as unknown as { ys: number[] }).ys = []);
+      const look = () => { ys.push(scrollY); requestAnimationFrame(look); };
+      look();
+    });
+    await pressInPlace(page, why);
+    await expect(why).toBeInViewport({ ratio: 1 });
+    await expect(stack.getByTestId("evidence")).toBeInViewport({ ratio: 0.99 });
+    await page.waitForTimeout(1200);
+    const steps = await page.evaluate(() => (window as unknown as { ys: number[] }).ys.map((y, i, a) => Math.abs(y - (a[i - 1] ?? y))));
+    expect(Math.max(...steps)).toBeLessThan(90);
+    expect(steps.filter((d) => d > 0).length).toBeGreaterThan(10);
+    await expect(stack.getByTestId("approve")).toBeInViewport({ ratio: 1 }); // read why, then decide, without scrolling
+    await expect(why).toBeInViewport({ ratio: 1 });
+    await pressInPlace(page, why); // closing it goes back to the draft
+    await expect(stack.getByTestId("evidence")).toHaveCount(0);
+    await wellPlaced(page);
+
+    await wheelTo(page, stack.getByTestId("edit"));
+    await pressInPlace(page, stack.getByTestId("edit"));
+    await expect(stack.getByTestId("edit-box")).toBeFocused();
+    await page.waitForTimeout(1500);
+    const top = await stack.getByTestId("edit-box").evaluate((el) => el.getBoundingClientRect().top);
+    expect(top).toBeGreaterThan(68);
+    expect(top).toBeLessThan(height / 2);
+  });
+}
+
+test("emails, trace rows, threads, steps and runs come into view when opened", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await run(page);
+  const stack = page.getByTestId("stack");
+  await stack.getByTestId("approve").click(HOLD);
+  await expect(page.getByTestId("sent").getByTestId("outbox-item")).toHaveCount(1);
+  await page.waitForTimeout(3500);
+  const opens = async (button: ReturnType<Page["locator"]>, seen: ReturnType<Page["locator"]>, ratio = 0.99) => {
+    await wheelTo(page, button);
+    await pressInPlace(page, button);
+    await expect(seen).toBeInViewport({ ratio });
+    await page.waitForTimeout(1200);
+    await expect(seen).toBeInViewport({ ratio }); // and it stays
+  };
+  await opens(page.getByRole("button", { name: /^Show \d+ email threads/ }), page.locator(".panel").first(), 0.5);
+  await opens(page.getByRole("button", { name: /^Show the \d+ steps/ }), page.getByTestId("progress").locator("li").first());
+  await page.goto("/outbox");
+  const mail = page.getByTestId("outbox-item").first();
+  await expect(mail).toBeVisible();
+  await opens(mail.getByRole("button", { name: "Read email" }), mail.locator("p.panel"), 0.3); // taller than a phone, so its start
+  expect(await mail.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(60);
+  await page.goto("/runs");
+  const row = page.getByTestId("trace").locator('li[data-kind="tool_end"]').nth(3);
+  await expect(row).toBeVisible();
+  await opens(row.getByRole("button"), row.locator("pre").first(), 0.6);
+  await page.evaluate(() => scrollTo(0, 0));
+  await pressInPlace(page, page.locator("aside li button").first());
+  await expect(page.getByTestId("summary-card")).toBeInViewport({ ratio: 0.9 });
+});
+
+test("closing what you opened puts the page back where it was", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await run(page);
+  await page.getByTestId("stack").getByTestId("approve").click(HOLD);
+  const sent = page.getByTestId("sent").getByTestId("outbox-item");
+  await expect(sent).toHaveCount(1);
+  await expect(sent).toHaveAttribute("data-state", "sent", { timeout: 30_000 }); // from then on it keeps its size
+  await page.waitForTimeout(3500);
+  const thereAndBack = async (open: ReturnType<Page["locator"]>, close = open) => {
+    await wheelTo(page, open);
+    const top = (l: typeof open) => l.evaluate((el) => el.getBoundingClientRect().top);
+    const was = await top(open);
+    await pressInPlace(page, open);
+    await page.waitForTimeout(1800);
+    expect(Math.abs((await top(close)) - was)).toBeGreaterThan(40); // opening moved the page
+    await pressInPlace(page, close);
+    await expect(async () => expect(Math.abs((await top(open)) - was)).toBeLessThan(4)).toPass({ timeout: 6000 });
+    await page.waitForTimeout(1200);
+    expect(Math.abs((await top(open)) - was)).toBeLessThan(4); // and it stays there
+  };
+  await thereAndBack(sent.getByRole("button", { name: /Read email|Hide/ }));
+  await page.goto("/runs");
+  const row = page.getByTestId("trace").locator('li[data-kind="tool_end"]').first().getByRole("button");
+  await expect(row).toBeVisible();
+  await thereAndBack(row);
+});
+
+test("the trace starts with the latest step, and a recorded run says why its times are equal", async ({ page }) => {
+  await run(page);
+  await page.getByTestId("stack").getByTestId("reject").click();
+  await page.getByTestId("stack").getByTestId("confirm-reject").click();
+  await expect(page.getByTestId("summary-card")).toContainText("2 of 3 drafts still to decide");
+  await page.goto("/runs");
+  const rows = page.getByTestId("trace").locator("li");
+  await expect(rows.first()).toHaveAttribute("data-kind", "decision");
+  await expect(rows.last()).toContainText("Reading tracker");
+  await expect(page.getByTestId("recorded-note")).toContainText("answers were saved earlier");
+});
+
+test("on the Approvals page the next waiting draft comes up after a decision", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await approvals(page);
+  const all = page.locator("article");
+  await wheelTo(page, all.first().getByTestId("approve"));
+  await pressInPlace(page, all.first().getByTestId("approve"), 900);
+  await expect(async () => {
+    const top = await all.nth(1).evaluate((el) => el.getBoundingClientRect().top);
+    expect(top).toBeGreaterThan(68);
+    expect(top).toBeLessThan(200);
+  }).toPass({ timeout: 8000 });
+});
 
 test("steps that arrive all at once are shown one at a time, and the page glides", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 });
@@ -531,7 +873,7 @@ test("keyboard focus comes back after editing or rejecting", async ({ page }) =>
   await expect(card(page).getByLabel("Reason for rejecting (optional)")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(card(page).getByTestId("reject")).toBeFocused();
-  const why = card(page).getByRole("button", { name: "Show evidence" });
+  const why = card(page).getByRole("button", { name: "Why this draft" });
   await expect(why).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -1176,7 +1518,8 @@ test("a note about a waiting client, which has no task, can be read and approved
   await page.reload();
   const note = page.getByTestId("proposal-task_note");
   await expect(note).toContainText("Demo Customer is waiting for a reply");
-  await expect(note.getByRole("button", { name: "Show evidence" })).toHaveCount(0); // there is none to show
+  await note.getByRole("button", { name: "Why this draft" }).click();
+  await expect(note.getByTestId("evidence")).toHaveCount(0); // a reason, but no task to show
   await expect(note.getByTestId("approve")).toBeEnabled();
 });
 
@@ -1187,8 +1530,8 @@ test("a draft marks its dates and task names, and lists what is wrong", async ({
   expect(await message.locator(".mark:not(.mark-late)").count()).toBeGreaterThan(0); // dates still to come look different
   await expect(message.locator("strong").filter({ hasText: "Homepage hero copy (v2)" })).toHaveCount(1);
   await expect(message.locator("strong").filter({ hasText: "Online ordering integration" })).toHaveCount(1); // not one of the late tasks
-  await expect(card(page).getByTestId("problems").getByRole("listitem")).toHaveText([/Homepage hero copy.*5 days late/, /Product photo retouching.*3 days late/, /Menu page content.*2 days late/]);
-  await card(page).getByRole("button", { name: "Show evidence" }).click();
+  await card(page).getByRole("button", { name: "Why this draft" }).click();
+  await expect(card(page).getByTestId("evidence").getByRole("listitem").filter({ hasText: "late" })).toHaveText([/Homepage hero copy.*5 days late/, /Product photo retouching.*3 days late/, /Menu page content.*2 days late/]);
   await expect(card(page).getByText("Demo Photographer (freelance)")).toBeVisible();
 });
 
@@ -1201,6 +1544,9 @@ test("what a person must check stands apart from the reason, and any way of writ
   });
   await page.reload();
   await expect(card(page).getByTestId("must-check")).toHaveText([/^\s*Check the date: AI read “aiming for 28”/, /^\s*Check before sending: it says "on track", which the tracker doesn't\.$/]);
+  await expect(card(page).getByTestId("must-check").first()).toBeVisible(); // without opening anything
+  await expect(card(page).getByText("The task is late.", { exact: true })).toHaveCount(0);
+  await card(page).getByRole("button", { name: "Why this draft" }).click();
   await expect(card(page).getByText("The task is late.", { exact: true })).toBeVisible();
   await expect(card(page).getByTestId("message").locator(".mark")).toHaveText(["19 dec", "DEC 20", "2026-12-21"]);
 });
