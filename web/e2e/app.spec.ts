@@ -562,19 +562,47 @@ test("the trace starts with the latest step, and a recorded run says why its tim
   await expect(page.getByTestId("recorded-note")).toContainText("answers were saved earlier");
 });
 
-test("a model step says in plain words what it read last and what it decided", async ({ page }) => {
+test("a model step shows how much history it had, the latest prompt in full, and what it decided", async ({ page }) => {
   await run(page);
   await page.goto("/runs");
   const rows = page.getByTestId("trace").locator('li[data-kind="llm"]');
   await expect(rows.first()).toBeVisible();
   await rows.last().getByRole("button").click(); // the first reply
-  await expect(rows.last().getByTestId("model-read")).toContainText("this is the first message");
+  await expect(rows.last().getByTestId("model-read")).toContainText("Homepage hero copy");
   await expect(rows.last().getByTestId("model-decided")).toContainText("Call ");
   await rows.first().getByRole("button").click(); // the last reply
   const read = rows.first().getByTestId("model-read");
-  await expect(read).toContainText(/History: \d+ earlier messages/);
-  await expect(read).toContainText("Drafted ");
-  await expect(read).not.toContainText("{"); // no raw code
+  await expect(read).toContainText(/\d+ messages from the chat history loaded/);
+  await expect(read).toContainText("status: pending human approval");
+  await rows.nth(-2 + (await rows.count())).getByRole("button").click(); // the second reply: the overdue tasks, in full
+  const second = rows.nth(-2 + (await rows.count())).getByTestId("model-read");
+  await expect(second).toContainText("notes: Waiting on final tagline from brand doc");
+  await expect(second).not.toContainText("{"); // no raw code
+  const box = second.getByRole("group", { name: "Latest prompt" });
+  await expect(box).toHaveAttribute("data-more"); // says there is more below
+  await page.waitForTimeout(1500);
+  await box.hover();
+  const pageWas = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - pageWas)).toBeLessThan(4); // the box scrolled, not the page
+  await box.press("End");
+  await expect(box).not.toHaveAttribute("data-more");
+});
+
+test("a run saved before prompts were kept still shows the latest prompt", async ({ page }) => {
+  await run(page);
+  await page.route("**/api/runs/*/trace", async (r) => {
+    const res = await r.fetch();
+    const body = await res.json();
+    for (const e of body.events) if (e.kind === "llm") e.input = { messages: 12 };
+    await r.fulfill({ response: res, json: body });
+  });
+  await page.goto("/runs");
+  const row = page.getByTestId("trace").locator('li[data-kind="llm"]').first();
+  await row.getByRole("button").click();
+  await expect(row.getByTestId("model-read")).toContainText("11 messages from the chat history loaded");
+  await expect(row.getByTestId("model-read")).toContainText("status: pending human approval");
 });
 
 test("on the Approvals page the next waiting draft comes up after a decision", async ({ page }) => {

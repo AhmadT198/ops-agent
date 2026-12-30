@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, type ApiError, modelLabel, money, type RunSummary, type TraceEvent } from "@/lib/api";
 import { LoadError, useLoad } from "./LoadError";
 import { Icon, type IconName } from "./Icon";
@@ -63,31 +63,98 @@ function withInputs(events: TraceEvent[]): TraceEvent[] {
   return rows;
 }
 
-const BOX = "text-[15px] panel p-4 overflow-auto max-h-80 [overflow-wrap:anywhere]";
+/** A long text in a box of its own: the scrollbar always shows, and the text fades at the bottom while there is more. */
+function ScrollBox({ label, children }: { label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const look = useCallback(() => {
+    const el = box.current;
+    if (el) setMore(el.scrollHeight - el.clientHeight - el.scrollTop > 4);
+  }, []);
+  useEffect(() => {
+    const seen = new ResizeObserver(look); // also runs once at the start
+    if (box.current) seen.observe(box.current);
+    return () => seen.disconnect();
+  }, [look]);
+  return (
+    <div ref={box} onScroll={look} data-more={more || undefined} tabIndex={0} role="group" aria-label={label}
+      className="scroll-box mt-1 max-h-96 overflow-auto space-y-4 pr-3">
+      {children}
+    </div>
+  );
+}
 
-/** One AI reply in plain words: the newest thing it read (earlier messages are only counted), and what it decided. */
-function ModelDetail({ e }: { e: TraceEvent }) {
-  const read = (e.input ?? {}) as { history?: number; latest?: { from: string; text: string }[]; messages?: number };
+type Prompt = { from: string; text: string };
+
+/** JSON as indented "name: value" lines, without brackets and quotes. */
+function lines(v: unknown, pad = ""): string {
+  if (Array.isArray(v)) {
+    if (!v.length) return `${pad}none`;
+    if (v.every((x) => x === null || typeof x !== "object")) return pad + v.join(", ");
+    return v.map((x) => lines(x, pad)).join("\n\n");
+  }
+  if (v === null || typeof v !== "object") return pad + String(v ?? "none").replaceAll("\n", `\n${pad}`);
+  return Object.entries(v).map(([k, x]) => {
+    const name = pad + k.replaceAll("_", " ");
+    const nested = x !== null && typeof x === "object" && Object.keys(x).length > 0
+      && !(Array.isArray(x) && x.every((y) => y === null || typeof y !== "object"));
+    if (nested || (typeof x === "string" && x.includes("\n"))) return `${name}:\n${lines(x, `${pad}  `)}`;
+    return `${name}: ${lines(x)}`;
+  }).join("\n");
+}
+
+/** A message the model was sent, made readable. Anything that isn't JSON stays exactly as it was. */
+function readable(text: string): string {
+  try {
+    return lines(JSON.parse(text));
+  } catch {
+    return text.replace(/<(\w+)>\n([\s\S]*?)\n<\/\1>/g, (all, tag: string, json: string) => {
+      try {
+        return `${tag.replaceAll("_", " ").toUpperCase()}\n${lines(JSON.parse(json))}`;
+      } catch {
+        return all;
+      }
+    });
+  }
+}
+
+/** What each model step read. Runs saved before the prompt was kept get it from the tool results just before the step. */
+function promptOf(e: TraceEvent, all: TraceEvent[]): { history: number; prompt: Prompt[] } {
+  const saved = (e.input ?? {}) as { history?: number; prompt?: Prompt[]; messages?: number };
+  if (saved.prompt) return { history: saved.history ?? 0, prompt: saved.prompt };
+  const before = all.filter((x) => x.seq < e.seq);
+  const last = before.findLastIndex((x) => x.kind === "llm");
+  const since = before.slice(last + 1);
+  const results = since.filter((x) => x.kind === "tool_end" || (x.kind === "error" && x.label.startsWith("Rejected draft")));
+  const prompt = last < 0
+    ? [{ from: "app", text: "Today's data: the people, the project tracker and the client emails.\nPrepare today's drafts." }]
+    : results.length
+      ? results.map((x) => ({ from: x.name, text: JSON.stringify(x.output) }))
+      : since.filter((x) => x.name === "coverage_check").map((x) => ({ from: "app", text: x.label }));
+  return { history: last < 0 ? 1 : saved.messages ? saved.messages - prompt.length : saved.history ?? 0, prompt };
+}
+
+/** One AI reply: how much history was loaded, the latest prompt in full, and what the model decided. */
+function ModelDetail({ e, all }: { e: TraceEvent; all: TraceEvent[] }) {
+  const { history, prompt } = promptOf(e, all);
   const said = (e.output ?? {}) as { tool_calls?: string[]; text?: string; tokens?: { input_tokens?: number; output_tokens?: number } | null };
   const calls = said.tool_calls ?? [];
   const { input_tokens: tin, output_tokens: tout } = said.tokens ?? {};
   return (
     <>
-      <div className={BOX} data-testid="model-read">
-        <b className="block text-faint text-[13px] mb-1">What it read</b>
-        {read.latest ? (
-          <>
-            <p className="text-muted">{read.history ? `History: ${read.history} earlier messages` : "History: none, this is the first message"}</p>
-            <p className="text-muted mt-2">Latest input:</p>
-            <ul className="space-y-1">
-              {read.latest.map((m, i) => (
-                <li key={i}>{m.from !== "app" && <span className="font-mono text-[13px]">{m.from}: </span>}{m.text}</li>
-              ))}
-            </ul>
-          </>
-        ) : <p>{read.messages ?? 0} messages. Older runs saved only the count.</p>}
+      <div className="panel p-4 md:col-span-2" data-testid="model-read">
+        <p className="text-[15px] text-muted">{history} {history === 1 ? "message" : "messages"} from the chat history loaded</p>
+        <b className="block text-[15px] mt-3">Latest prompt</b>
+        <ScrollBox label="Latest prompt">
+          {prompt.map((m, i) => (
+            <div key={i}>
+              {m.from !== "app" && <p className="text-sm text-muted">Result of <span className="font-mono">{m.from}</span></p>}
+              <p className="text-[15px] whitespace-pre-wrap [overflow-wrap:anywhere]">{readable(m.text)}</p>
+            </div>
+          ))}
+        </ScrollBox>
       </div>
-      <div className={BOX} data-testid="model-decided">
+      <div className="text-[15px] panel p-4 md:col-span-2 [overflow-wrap:anywhere]" data-testid="model-decided">
         <b className="block text-faint text-[13px] mb-1">What it decided</b>
         <p>{calls.length ? <>Call <span className="font-mono text-[13px]">{calls.join(", ")}</span></> : "No more tools to call"}</p>
         {said.text && <p className="mt-2 whitespace-pre-wrap">“{said.text}”</p>}
@@ -232,9 +299,9 @@ export function RunsView() {
                         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                           className="overflow-hidden">
                           <div className="mt-3 grid md:grid-cols-2 gap-3">
-                            {e.kind === "llm" ? <ModelDetail e={e} /> : <>
-                            {e.input != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
-                            {e.output != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
+                            {e.kind === "llm" ? <ModelDetail e={e} all={trace.events} /> : <>
+                            {e.input != null && <pre className="text-[13px] panel scroll-box p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
+                            {e.output != null && <pre className="text-[13px] panel scroll-box p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
                             </>}
                           </div>
                         </motion.div>

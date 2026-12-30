@@ -36,6 +36,7 @@ from opsagent.workspace import get as get_workspace
 from opsagent.workspace import load_context as load_ws_context
 
 MAX_AGENT_STEPS = 14
+MAX_PROMPT_IN_TRACE = 20_000  # characters of one message
 MAX_NUDGES = 2
 MAX_TONE_REWRITES = 2  # then the draft goes to the human with a warning, rather than not at all
 
@@ -234,13 +235,10 @@ def _next_message(state: RunState) -> tuple[AIMessage, str]:
 
 
 def _what_it_read(messages: list[AnyMessage]) -> dict[str, Any]:
-    """The model's input, for the trace: how many messages came earlier, and the newest ones in a line each."""
-    start = next((i for i in range(len(messages), 0, -1) if isinstance(messages[i - 1], AIMessage)), 0)
-    if start == 0:
-        return {"history": 0, "latest": [{"from": "app", "text": "Its instructions, the project tracker and the recent client emails"}]}
-    return {"history": start, "latest": [
-        {"from": m.name or "tool", "text": _short(m.artifact or str(m.content))} if isinstance(m, ToolMessage)
-        else {"from": "app", "text": _short(str(m.content))}
+    """The model's input, for the trace: how many messages came earlier, and the newest ones in full."""
+    start = next((i for i in range(len(messages), 0, -1) if not isinstance(messages[i - 1], (ToolMessage, HumanMessage))), 0)
+    return {"history": start, "prompt": [
+        {"from": (m.name or "tool") if isinstance(m, ToolMessage) else "app", "text": str(m.content)[:MAX_PROMPT_IN_TRACE]}
         for m in messages[start:]
     ]}
 
@@ -340,13 +338,11 @@ def tools(state: RunState) -> RunState:
                     span["label"] = f"Drafted {_KIND_LABEL[kind]} for {draft.to_name or 'ops lead'}"
             else:
                 raise T.ToolError(f"Unknown tool {name}")
-            # the artifact is for the trace; the model is not sent it
-            out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name, artifact=span["label"]))
+            out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name))
         except T.ToolError as e:
             told = f"{e.why}. The agent is rewriting it" if isinstance(e, T.ToneError) else re.sub(r"[\[\]']", "", str(e))
             emit(run_id, "error", name, f"Rejected draft: {told}", output={"error": str(e)})
-            out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error",
-                                        artifact=f"Rejected draft: {told}"))
+            out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error"))
     return {"messages": out_msgs, "proposal_ids": new_ids}
 
 
