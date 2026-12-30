@@ -852,6 +852,23 @@ test("the outbox tells queued, failed and sent apart, and each can be retried", 
   for (const row of [queued, failed]) await expect(row.getByTestId("retry-send")).toBeEnabled();
 });
 
+for (const [when, paced] of [["just after the page arrives at the drafts", false], ["while the agent works", true]] as const) {
+  test(`what Tab moves to stays on screen ${when}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    if (!paced) await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.getByTestId("run-now").click();
+    if (paced) await expect.poll(() => page.evaluate(() => scrollY), { timeout: 20_000 }).toBeGreaterThan(400);
+    else await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
+    await page.keyboard.press("Tab"); // on from Run now, which is above the screen by now
+    const focused = page.locator(":focus");
+    await expect(focused).toHaveText("Reset demo");
+    await expect(focused).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(2000);
+    await expect(focused).toBeInViewport({ ratio: 1, timeout: 500 });
+  });
+}
+
 test("a refused run keeps the last one on screen", async ({ page }) => {
   await run(page);
   await page.route("**/api/demo/runs", (r) =>
