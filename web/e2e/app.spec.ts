@@ -829,6 +829,7 @@ test("a refused run keeps the last one on screen", async ({ page }) => {
   await run(page);
   await page.route("**/api/demo/runs", (r) =>
     r.request().method() === "POST" ? r.fulfill(json({ detail: "That's 5 runs this hour from your network." }, 429)) : r.continue());
+  await page.mouse.wheel(0, -20_000); // scroll up like a visitor: the page pulls back from Playwright's own scrolling for a second after it arrives
   await page.getByTestId("run-now").click();
   await expect(page.getByText("That's 5 runs this hour")).toBeVisible();
   await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review");
