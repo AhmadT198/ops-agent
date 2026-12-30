@@ -64,7 +64,7 @@ jobs:
       - name: Start the QStash dev server  # if its registry refuses the image, run the same server from Upstash's npm package
         env: { QSTASH_CLI: "@upstash/qstash-cli@2.44.2" }
         run: |
-          if docker compose -f infra/docker-compose.yml pull -q qstash; then
+          if false; then  # TEMPORARY: force the backup, to prove it works
             docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 90 qstash
           else
             echo "::notice::The QStash image was refused; using $QSTASH_CLI instead"
