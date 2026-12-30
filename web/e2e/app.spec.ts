@@ -13,8 +13,25 @@ async function run(page: Page, paced = false) {
   await page.goto("/");
   await page.getByTestId("run-now").click();
   await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
-  if (!paced) await page.emulateMedia({ reducedMotion: null });
+  if (!paced) {
+    await settled(page);
+    await page.emulateMedia({ reducedMotion: null });
+  }
 }
+
+/** The page holds its place for a second after it arrives. Playwright's own scrolling isn't a visitor's, so until then
+ * the page pulls back from it, and on a slow machine a click never lands. Counted like glide.ts does: at most 0.05 s a frame. */
+const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => {
+  let y = scrollY, then = performance.now(), still = 0;
+  const look = (now: number) => {
+    still = Math.abs(scrollY - y) < 0.5 ? still + Math.min(0.05, (now - then) / 1000) : 0;
+    y = scrollY;
+    then = now;
+    if (still > 1.2) done();
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}));
 
 async function approvals(page: Page) {
   await run(page);
@@ -829,7 +846,6 @@ test("a refused run keeps the last one on screen", async ({ page }) => {
   await run(page);
   await page.route("**/api/demo/runs", (r) =>
     r.request().method() === "POST" ? r.fulfill(json({ detail: "That's 5 runs this hour from your network." }, 429)) : r.continue());
-  await page.mouse.wheel(0, -20_000); // scroll up like a visitor: the page pulls back from Playwright's own scrolling for a second after it arrives
   await page.getByTestId("run-now").click();
   await expect(page.getByText("That's 5 runs this hour")).toBeVisible();
   await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review");
