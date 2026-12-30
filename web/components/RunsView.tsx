@@ -63,6 +63,40 @@ function withInputs(events: TraceEvent[]): TraceEvent[] {
   return rows;
 }
 
+const BOX = "text-[15px] panel p-4 overflow-auto max-h-80 [overflow-wrap:anywhere]";
+
+/** One AI reply in plain words: the newest thing it read (earlier messages are only counted), and what it decided. */
+function ModelDetail({ e }: { e: TraceEvent }) {
+  const read = (e.input ?? {}) as { history?: number; latest?: { from: string; text: string }[]; messages?: number };
+  const said = (e.output ?? {}) as { tool_calls?: string[]; text?: string; tokens?: { input_tokens?: number; output_tokens?: number } | null };
+  const calls = said.tool_calls ?? [];
+  const { input_tokens: tin, output_tokens: tout } = said.tokens ?? {};
+  return (
+    <>
+      <div className={BOX} data-testid="model-read">
+        <b className="block text-faint text-[13px] mb-1">What it read</b>
+        {read.latest ? (
+          <>
+            <p className="text-muted">{read.history ? `History: ${read.history} earlier messages` : "History: none, this is the first message"}</p>
+            <p className="text-muted mt-2">Latest input:</p>
+            <ul className="space-y-1">
+              {read.latest.map((m, i) => (
+                <li key={i}>{m.from !== "app" && <span className="font-mono text-[13px]">{m.from}: </span>}{m.text}</li>
+              ))}
+            </ul>
+          </>
+        ) : <p>{read.messages ?? 0} messages. Older runs saved only the count.</p>}
+      </div>
+      <div className={BOX} data-testid="model-decided">
+        <b className="block text-faint text-[13px] mb-1">What it decided</b>
+        <p>{calls.length ? <>Call <span className="font-mono text-[13px]">{calls.join(", ")}</span></> : "No more tools to call"}</p>
+        {said.text && <p className="mt-2 whitespace-pre-wrap">“{said.text}”</p>}
+        {tin != null && tout != null && <p className="text-muted mt-2">{tin.toLocaleString()} tokens read, {tout.toLocaleString()} written</p>}
+      </div>
+    </>
+  );
+}
+
 export function RunsView() {
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
   const [id, setId] = useState<string | null>(null);
@@ -198,8 +232,10 @@ export function RunsView() {
                         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
                           className="overflow-hidden">
                           <div className="mt-3 grid md:grid-cols-2 gap-3">
+                            {e.kind === "llm" ? <ModelDetail e={e} /> : <>
                             {e.input != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">input</b>{JSON.stringify(e.input, null, 2)}</pre>}
                             {e.output != null && <pre className="text-[13px] panel p-4 overflow-auto max-h-80 whitespace-pre-wrap [overflow-wrap:anywhere]"><b className="block text-faint mb-1">output</b>{JSON.stringify(e.output, null, 2)}</pre>}
+                            </>}
                           </div>
                         </motion.div>
                       )}
