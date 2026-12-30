@@ -436,13 +436,23 @@ test("dragging the scrollbar stops the page's own movement too", async ({ page }
   await pressInPlace(page, stack.getByTestId("approve"), 900);
   await page.waitForTimeout(400); // on its way back to the top of the draft
   // a drag moves the page a little on every frame, and the page gets no wheel, touch or key event
-  const end = await page.evaluate(() => new Promise<number>((done) => {
-    let y = scrollY, n = 0;
-    const drag = () => { scrollTo(0, (y += 12)); if (++n < 50) requestAnimationFrame(drag); else done(scrollY); };
-    drag();
+  const pulled = await page.evaluate(() => new Promise<number>((done) => {
+    let y = scrollY, tall = 0, n = 0, sum = 0;
+    const until = performance.now() + 5000;
+    const look = () => {
+      const now = document.documentElement.scrollHeight;
+      if (n++ < 50) scrollTo(0, (y += 12));
+      else {
+        if (now === tall) sum += Math.abs(scrollY - y); // when the next draft comes, the browser moves the page itself: not counted
+        y = scrollY;
+      }
+      tall = now;
+      if (performance.now() < until) requestAnimationFrame(look);
+      else done(sum);
+    };
+    look();
   }));
-  await page.waitForTimeout(3500);
-  expect(Math.abs((await page.evaluate(() => scrollY)) - end)).toBeLessThan(150); // the drafts above may change height
+  expect(pulled).toBeLessThan(20);
 });
 
 for (const [name, width, height] of [["a laptop", 1440, 800], ["a phone", 390, 664]] as const) {
