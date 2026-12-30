@@ -168,6 +168,16 @@ h1, h2, h3 { text-wrap: balance; }
 
   .title { font-size: clamp(2.1rem, 4.4vw, 3rem); font-weight: 650; letter-spacing: -0.038em; line-height: 1.06; }
   .heading { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.028em; line-height: 1.15; }
+  /* a box that scrolls by itself: its scrollbar always shows (phones hide theirs, so the text also fades while there is more) */
+  .scroll-box::-webkit-scrollbar { width: 10px; height: 10px; }
+  .scroll-box::-webkit-scrollbar-track { background: var(--line); border-radius: 5px; }
+  .scroll-box::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 5px; }
+  @supports not selector(::-webkit-scrollbar) { .scroll-box { scrollbar-color: var(--faint) var(--line); } }
+  .scroll-box[data-more] {
+    mask: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent) left / calc(100% - 10px) 100% no-repeat,
+      linear-gradient(#000, #000) right / 10px 100% no-repeat;
+  }
+
   .label { font-size: 0.875rem; font-weight: 550; color: var(--faint); }
 
   .btn {
