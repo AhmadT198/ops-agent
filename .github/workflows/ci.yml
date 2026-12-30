@@ -58,9 +58,20 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: { enable-cache: true, cache-dependency-glob: backend/uv.lock }
       - run: cp .env.example .env && cd backend && uv sync --frozen
-      - name: Download the images  # the public registry limits anonymous downloads, so one refusal isn't a failure
-        run: for wait in 20 60 120 0; do docker compose -f infra/docker-compose.yml pull -q && exit 0; sleep $wait; done; exit 1
-      - run: docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 90 postgres redis redis-http qstash
+      - name: Download the images  # public registries limit anonymous downloads, so one refusal isn't a failure
+        run: for wait in 20 60 120 0; do docker compose -f infra/docker-compose.yml pull -q postgres redis redis-http && exit 0; sleep $wait; done; exit 1
+      - run: docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 90 postgres redis redis-http
+      - name: Start the QStash dev server  # if its registry refuses the image, run the same server from Upstash's npm package
+        env: { QSTASH_CLI: "@upstash/qstash-cli@2.44.2" }
+        run: |
+          if docker compose -f infra/docker-compose.yml pull -q qstash; then
+            docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 90 qstash
+          else
+            echo "::notice::The QStash image was refused; using $QSTASH_CLI instead"
+            echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts  # the name the server uses to reach the API
+            nohup npx --yes "$QSTASH_CLI" dev -port 8080 > qstash.log 2>&1 &
+          fi
+          curl -sS -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080
       - run: make migrate
       - run: make kill-test  # real process kill, real QStash server; no LLM key, so it uses the recorded run
       - uses: pnpm/action-setup@v4
@@ -79,7 +90,7 @@ jobs:
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/api/health
           cd web && pnpm exec playwright test
       - if: failure()
-        run: tail -100 api.log web.log || true
+        run: tail -n 100 api.log web.log qstash.log || true
 
   web:
     name: Web lint + build

@@ -13,8 +13,25 @@ async function run(page: Page, paced = false) {
   await page.goto("/");
   await page.getByTestId("run-now").click();
   await expect(page.getByTestId("summary-card")).toContainText("Drafts are ready for review", { timeout: 30_000 });
-  if (!paced) await page.emulateMedia({ reducedMotion: null });
+  if (!paced) {
+    await settled(page);
+    await page.emulateMedia({ reducedMotion: null });
+  }
 }
+
+/** The page holds its place for a second after it arrives. Playwright's own scrolling isn't a visitor's, so until then
+ * the page pulls back from it, and on a slow machine a click never lands. Counted like glide.ts does: at most 0.05 s a frame. */
+const settled = (page: Page) => page.evaluate(() => new Promise<void>((done) => {
+  let y = scrollY, then = performance.now(), still = 0;
+  const look = (now: number) => {
+    still = Math.abs(scrollY - y) < 0.5 ? still + Math.min(0.05, (now - then) / 1000) : 0;
+    y = scrollY;
+    then = now;
+    if (still > 1.2) done();
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}));
 
 async function approvals(page: Page) {
   await run(page);
@@ -419,13 +436,23 @@ test("dragging the scrollbar stops the page's own movement too", async ({ page }
   await pressInPlace(page, stack.getByTestId("approve"), 900);
   await page.waitForTimeout(400); // on its way back to the top of the draft
   // a drag moves the page a little on every frame, and the page gets no wheel, touch or key event
-  const end = await page.evaluate(() => new Promise<number>((done) => {
-    let y = scrollY, n = 0;
-    const drag = () => { scrollTo(0, (y += 12)); if (++n < 50) requestAnimationFrame(drag); else done(scrollY); };
-    drag();
+  const pulled = await page.evaluate(() => new Promise<number>((done) => {
+    let y = scrollY, tall = 0, n = 0, sum = 0;
+    const until = performance.now() + 5000;
+    const look = () => {
+      const now = document.documentElement.scrollHeight;
+      if (n++ < 50) scrollTo(0, (y += 12));
+      else {
+        if (now === tall) sum += Math.abs(scrollY - y); // when the next draft comes, the browser moves the page itself: not counted
+        y = scrollY;
+      }
+      tall = now;
+      if (performance.now() < until) requestAnimationFrame(look);
+      else done(sum);
+    };
+    look();
   }));
-  await page.waitForTimeout(3500);
-  expect(Math.abs((await page.evaluate(() => scrollY)) - end)).toBeLessThan(150); // the drafts above may change height
+  expect(pulled).toBeLessThan(20);
 });
 
 for (const [name, width, height] of [["a laptop", 1440, 800], ["a phone", 390, 664]] as const) {
