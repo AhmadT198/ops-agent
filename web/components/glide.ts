@@ -176,7 +176,9 @@ class Glide {
   private hand = (e: Event) => {
     if (e instanceof WheelEvent) this.up = e.deltaY < 0;
     else if (e instanceof KeyboardEvent) {
-      if (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) return;
+      const tab = e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey; // the browser brings what gets the focus into view
+      if (!tab && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) return;
+      // Tab scrolls only if what comes next is off the screen, so by itself it is not yet a turn upwards
       this.up = ["ArrowUp", "PageUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey);
     } else if (e.type === "touchmove") {
       const y = (e as TouchEvent).touches[0].clientY;
