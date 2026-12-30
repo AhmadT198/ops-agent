@@ -233,6 +233,18 @@ def _next_message(state: RunState) -> tuple[AIMessage, str]:
     return msg, model_name
 
 
+def _what_it_read(messages: list[AnyMessage]) -> dict[str, Any]:
+    """The model's input, for the trace: how many messages came earlier, and the newest ones in a line each."""
+    start = next((i for i in range(len(messages), 0, -1) if isinstance(messages[i - 1], AIMessage)), 0)
+    if start == 0:
+        return {"history": 0, "latest": [{"from": "app", "text": "Its instructions, the project tracker and the recent client emails"}]}
+    return {"history": start, "latest": [
+        {"from": m.name or "tool", "text": _short(m.artifact or str(m.content))} if isinstance(m, ToolMessage)
+        else {"from": "app", "text": _short(str(m.content))}
+        for m in messages[start:]
+    ]}
+
+
 def agent(state: RunState) -> RunState:
     run_id = state["run_id"]
     t0 = time.perf_counter()
@@ -265,7 +277,7 @@ def agent(state: RunState) -> RunState:
     text = msg.text if isinstance(msg.text, str) else str(msg.content)
     emit(
         run_id, "llm", model_name, "",
-        input={"messages": len(state["messages"])},
+        input=_what_it_read(state["messages"]),
         output={"tool_calls": calls, "text": text[:600], "tokens": um}, duration_ms=ms,
     )
     return {"messages": [msg], "steps": state.get("steps", 0) + 1, "usage": usage}
@@ -328,11 +340,13 @@ def tools(state: RunState) -> RunState:
                     span["label"] = f"Drafted {_KIND_LABEL[kind]} for {draft.to_name or 'ops lead'}"
             else:
                 raise T.ToolError(f"Unknown tool {name}")
-            out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name))
+            # the artifact is for the trace; the model is not sent it
+            out_msgs.append(ToolMessage(json.dumps(result, default=str), tool_call_id=tcid, name=name, artifact=span["label"]))
         except T.ToolError as e:
             told = f"{e.why}. The agent is rewriting it" if isinstance(e, T.ToneError) else re.sub(r"[\[\]']", "", str(e))
             emit(run_id, "error", name, f"Rejected draft: {told}", output={"error": str(e)})
-            out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error"))
+            out_msgs.append(ToolMessage(json.dumps({"ok": False, "error": str(e)}), tool_call_id=tcid, name=name, status="error",
+                                        artifact=f"Rejected draft: {told}"))
     return {"messages": out_msgs, "proposal_ids": new_ids}
 
 

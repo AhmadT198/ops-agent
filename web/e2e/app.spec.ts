@@ -562,6 +562,21 @@ test("the trace starts with the latest step, and a recorded run says why its tim
   await expect(page.getByTestId("recorded-note")).toContainText("answers were saved earlier");
 });
 
+test("a model step says in plain words what it read last and what it decided", async ({ page }) => {
+  await run(page);
+  await page.goto("/runs");
+  const rows = page.getByTestId("trace").locator('li[data-kind="llm"]');
+  await expect(rows.first()).toBeVisible();
+  await rows.last().getByRole("button").click(); // the first reply
+  await expect(rows.last().getByTestId("model-read")).toContainText("this is the first message");
+  await expect(rows.last().getByTestId("model-decided")).toContainText("Call ");
+  await rows.first().getByRole("button").click(); // the last reply
+  const read = rows.first().getByTestId("model-read");
+  await expect(read).toContainText(/History: \d+ earlier messages/);
+  await expect(read).toContainText("Drafted ");
+  await expect(read).not.toContainText("{"); // no raw code
+});
+
 test("on the Approvals page the next waiting draft comes up after a decision", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
   await approvals(page);
